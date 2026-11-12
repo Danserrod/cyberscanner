@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Evidencias · CyberScanner</title>
+  <link rel="stylesheet" href="/estilos.css">
+</head>
+<body>
+  <header class="bar"><div class="wrap brand"><a href="/">CyberScanner</a></div></header>
+  <main class="wrap content">
+    <div class="page-heading">
+      <div>
+        <h1>Evidencias</h1>
+        <p class="intro filename">{{.Entry.Source}} · {{.Entry.Date}}</p>
+      </div>
+      <a href="/#historial">Volver al historial</a>
+    </div>
+    <div class="compare-grid">
+      <section class="panel" aria-labelledby="integrity-title">
+        <h2 id="integrity-title">Integridad del XML</h2>
+        {{if .Matches}}
+          <p class="integrity-ok">El XML coincide con la huella guardada.</p>
+        {{else}}
+          <p class="error" role="alert">El XML ha cambiado respecto a la huella guardada.</p>
+        {{end}}
+        <dl class="integrity-hashes">
+          <dt>SHA-256 guardado</dt><dd><code>{{.SavedHash}}</code></dd>
+          {{if not .Matches}}<dt>SHA-256 calculado ahora</dt><dd><code>{{.ActualHash}}</code></dd>{{end}}
+        </dl>
+      </section>
+      <section class="panel" aria-labelledby="archive-title">
+        <h2 id="archive-title">Paquete de evidencias</h2>
+        <ul class="evidence-files">
+          <li>Informe HTML</li>
+          <li>XML original de Nmap</li>
+          <li>Inventario normalizado en JSON</li>
+          <li>Huellas SHA-256 de los tres archivos</li>
+        </ul>
+        <div class="actions">
+          {{if .Matches}}<a class="button" href="/informes/{{.Entry.ID}}/evidencias.zip">Descargar ZIP</a>{{end}}
+          <a href="/informes/{{.Entry.ID}}">Abrir informe</a>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

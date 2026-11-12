@@ -1,0 +1,92 @@
+{{define "comparison-observation"}}
+  {{if .State.Value}}
+    <span class="observation-state">{{.State.Value}}</span>
+    {{with .Service.Detail}}<span class="observation-detail">{{.}}</span>{{end}}
+    {{with .Service.MethodLabel}}<span class="observation-method">{{.}}</span>{{end}}
+  {{else}}<span class="observation-method">Sin detalle de este puerto</span>{{end}}
+{{end}}
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Comparar informes · CyberScanner</title>
+  <link rel="stylesheet" href="/estilos.css">
+</head>
+<body>
+  <header class="bar"><div class="wrap brand"><a href="/">CyberScanner</a></div></header>
+  <main class="wrap content">
+    <div class="page-heading">
+      <div>
+        <h1>Comparar informes</h1>
+        <p class="intro">Elige dos informes del historial para ver diferencias por IP, protocolo y puerto.</p>
+      </div>
+      <a href="/#historial">Volver al historial</a>
+    </div>
+    {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+    {{if ge (len .Entries) 2}}
+    <form class="panel" action="/comparar" method="get">
+      <div class="compare-grid">
+        <div class="field">
+          <label for="base">Informe base</label>
+          <select id="base" name="base" required>
+            <option value="">Selecciona un informe</option>
+            {{range .Entries}}<option value="{{.ID}}" {{if eq .ID $.BaseID}}selected{{end}}>{{.Source}} · {{.Date}}</option>{{end}}
+          </select>
+        </div>
+        <div class="field">
+          <label for="comparado">Informe comparado</label>
+          <select id="comparado" name="comparado" required>
+            <option value="">Selecciona un informe</option>
+            {{range .Entries}}<option value="{{.ID}}" {{if eq .ID $.CurrentID}}selected{{end}}>{{.Source}} · {{.Date}}</option>{{end}}
+          </select>
+        </div>
+      </div>
+      <button type="submit">Comparar</button>
+    </form>
+    {{else}}
+    <p class="empty">Guarda o importa al menos dos informes para poder compararlos.</p>
+    {{end}}
+    {{if .Result}}
+    <section class="history" aria-labelledby="differences-title">
+      <h2 id="differences-title">Puertos abiertos y servicios</h2>
+      <dl class="stats" aria-label="Resumen de puertos abiertos">
+        <div><dt>Abiertos solo en el base</dt><dd>{{.Result.OnlyBase}}</dd></div>
+        <div><dt>Abiertos solo en el comparado</dt><dd>{{.Result.OnlyCurrent}}</dd></div>
+        <div><dt>Datos de servicio distintos</dt><dd>{{.Result.Updated}}</dd></div>
+        <div><dt>Sin diferencias</dt><dd>{{.Result.Same}}</dd></div>
+      </dl>
+      <div class="compare-grid compare-reports">
+        <p><a href="/informes/{{.BaseReport.Entry.ID}}">Abrir informe base</a><br>{{.BaseReport.Date}} · {{.BaseReport.Status}}</p>
+        <p><a href="/informes/{{.CurrentReport.Entry.ID}}">Abrir informe comparado</a><br>{{.CurrentReport.Date}} · {{.CurrentReport.Status}}</p>
+      </div>
+      <p class="hint">La comparación usa la primera IP de cada equipo y los puertos TCP, UDP o SCTP enumerados individualmente. Si un puerto figura abierto solo en un informe, comprueba su estado en el otro y el alcance de ambos escaneos.</p>
+      {{if or .BaseReport.HasGroupedOpen .CurrentReport.HasGroupedOpen}}<p class="hint">Nmap agrupó puertos abiertos en al menos uno de los informes. El resumen de la comparación cuenta solo los puertos enumerados individualmente.</p>{{end}}
+      {{if .Result.Differences}}
+      <div class="table-frame" tabindex="0" role="region" aria-label="Diferencias de puertos y servicios">
+        <table>
+          <thead><tr><th scope="col">IP y puerto</th><th scope="col">Diferencia</th><th scope="col">Informe base</th><th scope="col">Informe comparado</th></tr></thead>
+          <tbody>{{range .Result.Differences}}<tr>
+            <th scope="row"><code>{{.Endpoint.IP}}</code><br><code>{{.Endpoint.Port}}/{{.Endpoint.Protocol}}</code></th>
+            <td>{{.Label}}</td>
+            <td>{{template "comparison-observation" .Base}}</td>
+            <td>{{template "comparison-observation" .Current}}</td>
+          </tr>{{end}}</tbody>
+        </table>
+      </div>
+      {{else if .Result.Same}}<p class="empty">Los puertos abiertos enumerados coinciden en ambos informes.</p>
+      {{else}}<p class="empty">Los informes carecen de puertos abiertos enumerados individualmente.</p>{{end}}
+    </section>
+    {{if or .Result.AddressesOnlyBase .Result.AddressesOnlyCurrent}}
+    <section class="history" aria-labelledby="addresses-title">
+      <h2 id="addresses-title">Direcciones presentes en un solo informe</h2>
+      <div class="compare-grid">
+        {{if .Result.AddressesOnlyBase}}<div class="panel"><h3>Solo en el base</h3><ul class="address-list">{{range .Result.AddressesOnlyBase}}<li><code>{{.}}</code></li>{{end}}</ul></div>{{end}}
+        {{if .Result.AddressesOnlyCurrent}}<div class="panel"><h3>Solo en el comparado</h3><ul class="address-list">{{range .Result.AddressesOnlyCurrent}}<li><code>{{.}}</code></li>{{end}}</ul></div>{{end}}
+      </div>
+    </section>
+    {{end}}
+    {{end}}
+  </main>
+</body>
+</html>

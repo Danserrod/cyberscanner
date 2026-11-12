@@ -1,0 +1,128 @@
+#requires -Version 7.0
+param(
+    [Parameter(Mandatory)]
+    [ValidatePattern('^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$')]
+    [string] $Version,
+    [string] $GoCommand = 'go',
+    [string] $OutputDirectory = (Join-Path $PSScriptRoot '../dist/paquetes')
+)
+
+$ErrorActionPreference = 'Stop'
+$projectRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+$outputRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
+$binRoot = Join-Path $projectRoot 'dist'
+$noticePattern = '^(LICENSE|COPYING|COPYRIGHT|NOTICE|PATENTS)([.-]|$)'
+$fixedDate = [DateTimeOffset]::new(2000, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
+$invocation = [guid]::NewGuid().ToString('N')
+$staged = [ordered]@{}
+
+function Invoke-Go([string[]] $GoArguments) {
+    & $GoCommand @GoArguments
+    if ($LASTEXITCODE -ne 0) { throw "Go terminó con código $LASTEXITCODE al ejecutar $($GoArguments[0])." }
+}
+
+function Write-ZipEntry($Archive, [string] $EntryName, [IO.Stream] $Source) {
+    $entry = $Archive.CreateEntry($EntryName, [IO.Compression.CompressionLevel]::Optimal)
+    $entry.LastWriteTime = $fixedDate
+    $destination = $entry.Open()
+    try { $Source.CopyTo($destination) } finally { $destination.Dispose() }
+}
+
+New-Item -ItemType Directory -Force -Path $outputRoot, $binRoot | Out-Null
+$savedEnvironment = @{}
+foreach ($key in 'GOOS', 'GOARCH', 'GOAMD64', 'CGO_ENABLED', 'GOTOOLCHAIN') {
+    $savedEnvironment[$key] = [Environment]::GetEnvironmentVariable($key)
+}
+Push-Location -LiteralPath $projectRoot
+try {
+    $env:GOTOOLCHAIN = 'local'
+    $env:GOARCH = 'amd64'
+    $env:GOAMD64 = 'v1'
+    $env:CGO_ENABLED = '0'
+    $goRoot = Invoke-Go @('env', 'GOROOT')
+    $goVersion = Invoke-Go @('env', 'GOVERSION')
+    $checksumLines = foreach ($target in 'windows', 'linux') {
+        $env:GOOS = $target
+        $binary = if ($target -eq 'windows') { 'cyberscanner.exe' } else { 'cyberscanner-linux-amd64' }
+        $binaryPath = Join-Path $binRoot $binary
+        Invoke-Go @('build', '-mod=readonly', '-trimpath', '-buildvcs=false', '-ldflags', "-X main.version=$Version", '-o', $binaryPath, '.') | Out-Host
+        $files = @{
+            $binary = $binaryPath
+            'README.md' = (Join-Path $projectRoot 'docs/INSTALACION.md')
+            'CHANGELOG.md' = (Join-Path $projectRoot 'CHANGELOG.md')
+            'LICENCIAS.md' = (Join-Path $projectRoot 'docs/LICENCIAS.md')
+            'licenses/Go/LICENSE' = (Join-Path $goRoot 'LICENSE')
+            'licenses/Go/PATENTS' = (Join-Path $goRoot 'PATENTS')
+        }
+        $ownLicense = Join-Path $projectRoot 'LICENSE'
+        if (Test-Path -LiteralPath $ownLicense -PathType Leaf) { $files['LICENSE'] = $ownLicense }
+        foreach ($example in Get-ChildItem -LiteralPath (Join-Path $projectRoot 'examples') -File -Filter '*.xml') {
+            $files["examples/$($example.Name)"] = $example.FullName
+        }
+        $vendorRoot = Join-Path $goRoot 'src/vendor'
+        foreach ($notice in Get-ChildItem -LiteralPath $vendorRoot -File -Recurse | Where-Object Name -Match $noticePattern) {
+            $relative = [IO.Path]::GetRelativePath($vendorRoot, $notice.FullName).Replace('\', '/')
+            $files["licenses/Go/vendor/$relative"] = $notice.FullName
+        }
+
+        $modules = [Collections.Generic.HashSet[string]]::new()
+        $visited = [Collections.Generic.HashSet[string]]::new()
+        $format = '{{if .Module}}{{if not .Module.Main}}{{.Module.Path}}|{{.Module.Version}}|{{.Module.Dir}}|{{.Dir}}{{end}}{{end}}'
+        foreach ($row in Invoke-Go @('list', '-mod=readonly', '-deps', '-f', $format, '.')) {
+            if ([string]::IsNullOrWhiteSpace($row)) { continue }
+            $module, $revision, $moduleRoot, $packageDir = $row -split '\|', 4
+            $component = "$module@$revision"
+            [void] $modules.Add($component)
+            $directory = $packageDir
+            while ($visited.Add("$component|$directory")) {
+                $relative = [IO.Path]::GetRelativePath($moduleRoot, $directory)
+                if ($relative -eq '..' -or $relative.StartsWith('../') -or $relative.StartsWith('..\') -or [IO.Path]::IsPathRooted($relative)) {
+                    throw "Directorio fuera del módulo $component."
+                }
+                foreach ($notice in Get-ChildItem -LiteralPath $directory -File | Where-Object Name -Match $noticePattern) {
+                    $name = [IO.Path]::GetRelativePath($moduleRoot, $notice.FullName).Replace('\', '/')
+                    $files["licenses/$component/$name"] = $notice.FullName
+                }
+                if ($relative -eq '.') { break }
+                $directory = Split-Path -LiteralPath $directory
+            }
+        }
+        $buildInfo = @("CyberScanner $Version", "Objetivo $target/amd64", "Compilador $goVersion", 'CGO_ENABLED=0', '',
+            'Módulos usados por la compilación') + @($modules | Sort-Object) + @('', 'Los textos de terceros están en licenses/.',
+            'Nmap se instala por separado. Consulte LICENCIAS.md.')
+
+        $zipName = "CyberScanner-$Version-$target-amd64.zip"
+        $zipPath = Join-Path $outputRoot $zipName
+        $partialPath = "$zipPath.$invocation.partial"
+        $staged[$zipPath] = $partialPath
+        $stream = [IO.File]::Create($partialPath)
+        try {
+            $archive = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Create, $true)
+            try {
+                foreach ($entryName in $files.Keys | Sort-Object -CaseSensitive) {
+                    $inputFile = [IO.File]::OpenRead($files[$entryName])
+                    try { Write-ZipEntry $archive $entryName $inputFile } finally { $inputFile.Dispose() }
+                }
+                $text = [IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes(($buildInfo -join [char]10) + [char]10))
+                try { Write-ZipEntry $archive 'COMPONENTES.txt' $text } finally { $text.Dispose() }
+            } finally { $archive.Dispose() }
+        } finally { $stream.Dispose() }
+        $hash = (Get-FileHash -LiteralPath $partialPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        "$hash  $zipName"
+    }
+    $manifestPath = Join-Path $outputRoot 'SHA256SUMS'
+    $staged[$manifestPath] = "$manifestPath.$invocation.partial"
+    [IO.File]::WriteAllText($staged[$manifestPath], ($checksumLines -join [char]10) + [char]10)
+    foreach ($finalPath in $staged.Keys) {
+        Move-Item -LiteralPath $staged[$finalPath] -Destination $finalPath -Force
+    }
+    Write-Host "Paquetes y sumas SHA-256 en $outputRoot"
+} finally {
+    Pop-Location
+    foreach ($partialPath in $staged.Values) {
+        if (Test-Path -LiteralPath $partialPath -PathType Leaf) { Remove-Item -LiteralPath $partialPath }
+    }
+    foreach ($key in $savedEnvironment.Keys) {
+        [Environment]::SetEnvironmentVariable($key, $savedEnvironment[$key])
+    }
+}

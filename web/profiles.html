@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Perfiles de escaneo · CyberScanner</title>
+  <link rel="stylesheet" href="/estilos.css">
+</head>
+<body>
+  <header class="bar"><div class="wrap brand"><a href="/">CyberScanner</a></div></header>
+  <main class="wrap content">
+    <div class="page-heading">
+      <div>
+        <h1>Perfiles de escaneo</h1>
+        <p class="intro">Guarda listas de puertos TCP para usarlas en tus próximos escaneos.</p>
+      </div>
+      <a class="button" href="/escaneos/nuevo">Nuevo escaneo</a>
+    </div>
+    {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+    <div class="profile-grid">
+      {{if .Delete}}
+      <section class="panel" aria-labelledby="delete-title">
+        <h2 id="delete-title">Eliminar perfil</h2>
+        <p class="job-message">¿Quieres eliminar <strong>{{.Delete.Name}}</strong> de la lista de perfiles?</p>
+        <form action="/perfiles/{{.Delete.ID}}/eliminar" method="post">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <div class="actions">
+            <button type="submit" class="danger">Eliminar perfil</button>
+            <a href="/perfiles">Cancelar</a>
+          </div>
+        </form>
+      </section>
+      {{else}}
+      <section class="panel" aria-labelledby="profile-form-title">
+        <h2 id="profile-form-title">{{if .Form.ID}}Editar perfil{{else}}Crear perfil{{end}}</h2>
+        <form action="{{if .Form.ID}}/perfiles/{{.Form.ID}}/editar{{else}}/perfiles/crear{{end}}" method="post">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <div class="field">
+            <label for="name">Nombre</label>
+            <input id="name" name="name" value="{{.Form.Name}}" placeholder="Mi perfil web" maxlength="64" required>
+          </div>
+          <div class="field">
+            <label for="ports">Puertos TCP</label>
+            <input id="ports" name="ports" value="{{.Form.Ports}}" placeholder="80,443" maxlength="256" aria-describedby="ports-hint" spellcheck="false" required>
+            <p class="hint" id="ports-hint">Hasta 32 números separados por comas.</p>
+          </div>
+          <div class="actions">
+            <button type="submit">Guardar perfil</button>
+            {{if or .Form.ID .Form.Name}}<a href="/perfiles">Cancelar</a>{{end}}
+          </div>
+        </form>
+      </section>
+      {{end}}
+      <section aria-labelledby="profiles-title">
+        <h2 id="profiles-title">Perfiles guardados</h2>
+        {{if .Profiles}}
+        <div class="table-frame" tabindex="0" role="region" aria-label="Perfiles guardados">
+          <table>
+            <thead><tr><th scope="col">Nombre</th><th scope="col">Puertos TCP</th><th scope="col">Acciones</th></tr></thead>
+            <tbody>{{range .Profiles}}<tr>
+              <th scope="row">{{.Name}}</th>
+              <td><code>{{.Ports}}</code></td>
+              <td><div class="actions">
+                <a href="/perfiles/{{.ID}}/editar" aria-label="Editar {{.Name}}">Editar</a>
+                <a href="/perfiles/{{.ID}}/duplicar" aria-label="Duplicar {{.Name}}">Duplicar</a>
+                <a href="/perfiles/{{.ID}}/eliminar" aria-label="Eliminar {{.Name}}">Eliminar</a>
+              </div></td>
+            </tr>{{end}}</tbody>
+          </table>
+        </div>
+        {{else}}<p class="empty">Aquí aparecerán los perfiles que guardes.</p>{{end}}
+      </section>
+    </div>
+  </main>
+</body>
+</html>

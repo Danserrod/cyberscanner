@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Diagnóstico de Nmap · CyberScanner</title>
+  <link rel="stylesheet" href="/estilos.css">
+</head>
+<body>
+  <header class="bar"><div class="wrap brand"><a href="/">CyberScanner</a></div></header>
+  <main class="wrap content">
+    <h1>Diagnóstico de Nmap</h1>
+    <p class="intro">Comprueba qué instalación encuentra CyberScanner y si puede consultar su versión.</p>
+    <section class="panel scan-panel" aria-labelledby="nmap-status">
+      <h2 id="nmap-status">{{.Status}}</h2>
+      {{if .Detail}}<p class="error" role="alert">{{.Detail}}</p>{{end}}
+      {{if .Path}}
+      <dl class="metadata diagnostics-details">
+        <div><dt>Ejecutable</dt><dd><code>{{.Path}}</code></dd></div>
+        {{if .Version}}<div><dt>Versión</dt><dd>{{.Version}}</dd></div>{{end}}
+        {{if .Platform}}<div><dt>Plataforma de Nmap</dt><dd>{{.Platform}}</dd></div>{{end}}
+      </dl>
+      {{end}}
+      <div class="actions">
+        {{if .Available}}<a class="button" href="/escaneos/nuevo">Nuevo escaneo</a>{{else}}<a class="button" href="/diagnostico">Volver a comprobar</a>{{end}}
+        <a href="/">Volver al inventario</a>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

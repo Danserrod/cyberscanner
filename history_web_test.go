@@ -1,0 +1,106 @@
+package main
+
+import (
+	"database/sql"
+	"errors"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestHistoryFiltersUseUTCAndRecordedPorts(t *testing.T) {
+	t.Parallel()
+	history, err := openHistory(t.Context(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer history.db.Close()
+	date := time.Date(2026, time.November, 12, 0, 0, 0, 0, time.UTC)
+	for _, entry := range []historyEntry{
+		{ID: "red-previa", Source: "Red MÉXICO anterior.xml", ImportedAt: date.Add(-time.Millisecond), OpenPorts: 1},
+		{ID: "red-principal", Source: "Red MÉXICO.xml", ImportedAt: date.Add(24*time.Hour - time.Millisecond), OpenPorts: 2},
+		{ID: "red-siguiente", Source: "Red MÉXICO siguiente.xml", ImportedAt: date.Add(24 * time.Hour), OpenPorts: 1},
+		{ID: "equipo-sin-puertos", Source: "Inventario sin puertos.xml", ImportedAt: date, OpenPorts: 0},
+	} {
+		if err := history.save(t.Context(), entry, sha256Hex(exampleXML), exampleXML, []byte("informe")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a := newApp(history, "127.0.0.1:8080")
+	call := localTestHandler(a)
+	query := url.Values{"q": {"méxico"}, "desde": {"2026-11-12"}, "hasta": {"2026-11-12"}, "puertos": {"abiertos"}}
+	body := assertResponse(t, call(http.MethodGet, "/?"+query.Encode(), nil).Result(), http.StatusOK,
+		"Red MÉXICO.xml", "1 de 4 informes", "HTML y XML guardados", "Archivo SQLite")
+	for _, excluded := range []string{"Red MÉXICO anterior.xml", "Red MÉXICO siguiente.xml", "Inventario sin puertos.xml"} {
+		if strings.Contains(body, excluded) {
+			t.Errorf("el filtro incluyó %s", excluded)
+		}
+	}
+	assertResponse(t, call(http.MethodGet, "/?q=EQUIPO-SIN-PUERTOS&puertos=sin-abiertos", nil).Result(), http.StatusOK,
+		"Inventario sin puertos.xml", "1 de 4 informes")
+	assertResponse(t, call(http.MethodGet, "/?q=no-existe", nil).Result(), http.StatusOK,
+		"No hay informes que coincidan con los filtros")
+	assertResponse(t, call(http.MethodGet, "/?desde=2026-11-13&hasta=2026-11-12", nil).Result(), http.StatusUnprocessableEntity,
+		"La fecha final debe ser igual o posterior")
+}
+
+func TestDeleteReportRequiresPostAndRemovesEvidence(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	history, err := openHistory(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer history.db.Close()
+	a := newApp(history, "127.0.0.1:8080")
+	call := localTestHandler(a)
+	removedID, err := a.persistReport(t.Context(), "Informe para eliminar.xml", exampleXML, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keepID, err := a.persistReport(t.Context(), "Informe que se conserva.xml", exampleXML, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := "/informes/" + removedID
+	assertResponse(t, call(http.MethodGet, base+"/eliminar", nil).Result(), http.StatusOK,
+		"Eliminar informe", "Informe para eliminar.xml", "Tamaño del HTML y XML")
+	assertResponse(t, call(http.MethodPost, base+"/eliminar", nil).Result(), http.StatusForbidden)
+	assertResponse(t, call(http.MethodGet, base+"/evidencias", nil).Result(), http.StatusOK)
+	keep, err := history.entry(t.Context(), keepID)
+	if err != nil || keep.EvidenceBytes <= int64(len(exampleXML)) {
+		t.Fatalf("tamaño de informe inesperado: %d (%v)", keep.EvidenceBytes, err)
+	}
+
+	form := url.Values{"csrf": {a.csrfKey}}
+	response := call(http.MethodPost, base+"/eliminar", form)
+	assertResponse(t, response.Result(), http.StatusSeeOther)
+	if response.Header().Get("Location") != "/?eliminado=1#historial" {
+		t.Fatal("el borrado debe volver al historial")
+	}
+	for _, suffix := range []string{"", "/xml", "/descargar", "/evidencias", "/evidencias.zip", "/eliminar"} {
+		assertResponse(t, call(http.MethodGet, base+suffix, nil).Result(), http.StatusNotFound)
+	}
+	assertResponse(t, call(http.MethodPost, base+"/eliminar", form).Result(), http.StatusNotFound)
+	body := assertResponse(t, call(http.MethodGet, "/?eliminado=1", nil).Result(), http.StatusOK,
+		"Informe eliminado del historial", "Informe que se conserva.xml", keep.Size())
+	if strings.Contains(body, "Informe para eliminar.xml") {
+		t.Error("el historial aún muestra el informe eliminado")
+	}
+	if err := history.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := openHistory(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.db.Close()
+	if _, err := reopened.entry(t.Context(), removedID); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("el informe eliminado reapareció: %v", err)
+	}
+	if _, err := reopened.entry(t.Context(), keepID); err != nil {
+		t.Fatalf("faltó el otro informe tras reabrir: %v", err)
+	}
+}

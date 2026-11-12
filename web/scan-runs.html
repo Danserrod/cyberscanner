@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ejecuciones · CyberScanner</title>
+  <link rel="stylesheet" href="/estilos.css">
+</head>
+<body>
+  <header class="bar"><div class="wrap brand"><a href="/">CyberScanner</a></div></header>
+  <main class="wrap content">
+    <div class="page-heading">
+      <div>
+        <h1>Ejecuciones</h1>
+        <p class="intro">Consulta el estado de los escaneos iniciados desde CyberScanner.</p>
+      </div>
+      <div class="actions page-actions">
+        <a href="/#historial">Volver al historial</a>
+        <a class="button" href="/escaneos/nuevo">Nuevo escaneo</a>
+      </div>
+    </div>
+    {{if .}}
+    <div class="table-frame" tabindex="0" role="region" aria-label="Historial de ejecuciones">
+      <table>
+        <thead><tr><th scope="col">Objetivo</th><th scope="col">Inicio</th><th scope="col">Perfil</th><th scope="col">Estado</th><th scope="col">Acciones</th></tr></thead>
+        <tbody>{{range .}}<tr>
+          <th scope="row"><code>{{.Spec.Target}}</code></th>
+          <td>{{.StartedDate}}</td>
+          <td>{{if .Spec.ProfileName}}{{.Spec.ProfileName}}{{else}}Personalizado{{end}}</td>
+          <td>{{.State}}</td>
+          <td><div class="actions">
+            <a href="/escaneos/{{.ID}}" aria-label="Ver estado de {{.Spec.Target}}, {{.StartedDate}}">Ver estado</a>
+            {{if .ReportID}}<a href="/informes/{{.ReportID}}">Informe</a>{{end}}
+          </div></td>
+        </tr>{{end}}</tbody>
+      </table>
+    </div>
+    {{else}}
+    <p class="empty">Aquí aparecerán las ejecuciones que inicies desde Nuevo escaneo.</p>
+    {{end}}
+  </main>
+</body>
+</html>

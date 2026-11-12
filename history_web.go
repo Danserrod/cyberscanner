@@ -1,0 +1,128 @@
+package main
+
+import (
+	"errors"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+type historyFilter struct {
+	Query, From, To, Ports string
+	start, endExclusive    time.Time
+}
+
+func (filter historyFilter) Active() bool {
+	return filter.Query != "" || filter.From != "" || filter.To != "" || filter.Ports != ""
+}
+
+func readHistoryFilter(query url.Values) (historyFilter, error) {
+	filter := historyFilter{
+		Query: strings.TrimSpace(query.Get("q")), From: query.Get("desde"), To: query.Get("hasta"), Ports: query.Get("puertos"),
+	}
+	if utf8.RuneCountInString(filter.Query) > 160 {
+		return filter, errors.New("Escribe hasta 160 caracteres en la búsqueda.")
+	}
+	var err error
+	if filter.From != "" {
+		filter.start, err = time.Parse(time.DateOnly, filter.From)
+		if err != nil {
+			return filter, errors.New("La fecha inicial no es válida.")
+		}
+	}
+	if filter.To != "" {
+		end, err := time.Parse(time.DateOnly, filter.To)
+		if err != nil {
+			return filter, errors.New("La fecha final no es válida.")
+		}
+		if end.Before(filter.start) && !filter.start.IsZero() {
+			return filter, errors.New("La fecha final debe ser igual o posterior a la inicial.")
+		}
+		filter.endExclusive = end.AddDate(0, 0, 1)
+	}
+	switch filter.Ports {
+	case "", "abiertos", "sin-abiertos":
+		return filter, nil
+	default:
+		return filter, errors.New("Elige un filtro de puertos válido.")
+	}
+}
+
+func (filter historyFilter) selectEntries(entries []historyEntry) []historyEntry {
+	if !filter.Active() {
+		return entries
+	}
+	query := strings.ToLower(filter.Query)
+	var selected []historyEntry
+	for _, entry := range entries {
+		if (!filter.start.IsZero() && entry.ImportedAt.Before(filter.start)) ||
+			(!filter.endExclusive.IsZero() && !entry.ImportedAt.Before(filter.endExclusive)) {
+			continue
+		}
+		if (filter.Ports == "abiertos" && entry.OpenPorts == 0) || (filter.Ports == "sin-abiertos" && entry.OpenPorts != 0) {
+			continue
+		}
+		if strings.Contains(strings.ToLower(entry.Source), query) || strings.Contains(strings.ToLower(entry.ID), query) {
+			selected = append(selected, entry)
+		}
+	}
+	return selected
+}
+
+type homeHistory struct {
+	Entries     []historyEntry
+	Total       int
+	DataSize    string
+	DBSize      string
+	Filter      historyFilter
+	FilterError string
+	Deleted     bool
+}
+
+func (a *app) homeHistory(r *http.Request, entries []historyEntry) homeHistory {
+	var bytes int64
+	for _, entry := range entries {
+		bytes += entry.EvidenceBytes
+	}
+	view := homeHistory{Entries: entries, Total: len(entries), DataSize: formatByteSize(bytes)}
+	if info, err := os.Stat(a.history.path); err == nil {
+		view.DBSize = formatByteSize(info.Size())
+	}
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
+		query := r.URL.Query()
+		view.Deleted = query.Get("eliminado") == "1"
+		filter, err := readHistoryFilter(query)
+		view.Filter = filter
+		if err == nil {
+			view.Entries = filter.selectEntries(entries)
+		} else {
+			view.FilterError = err.Error()
+		}
+	}
+	return view
+}
+
+func (a *app) confirmReportDeletion(w http.ResponseWriter, r *http.Request) {
+	entry, err := a.history.entry(r.Context(), r.PathValue("id"))
+	if respondLookupError(w, r, err) {
+		return
+	}
+	view := struct {
+		Entry historyEntry
+		CSRF  string
+	}{Entry: entry, CSRF: a.csrfKey}
+	renderPage(w, http.StatusOK, "delete-report.html", view)
+}
+
+func (a *app) deleteReport(w http.ResponseWriter, r *http.Request) {
+	if !a.checkForm(w, r) {
+		return
+	}
+	err := a.history.deleteReport(r.Context(), r.PathValue("id"))
+	if !respondLookupError(w, r, err) {
+		http.Redirect(w, r, "/?eliminado=1#historial", http.StatusSeeOther)
+	}
+}

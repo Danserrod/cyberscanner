@@ -1,0 +1,364 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"database/sql"
+	"embed"
+	"errors"
+	"html/template"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"path"
+	"strings"
+	"time"
+	"unicode"
+)
+
+const maxXMLSize = 4 << 20
+
+var errInvalidInventory = errors.New("El archivo no es una salida XML de Nmap válida o está incompleto.")
+
+//go:embed web/*.html web/style.css web/scan.js examples/nmap-ejemplo.xml
+var assets embed.FS
+
+var (
+	pages      = template.Must(template.ParseFS(assets, "web/*.html"))
+	stylesheet = asset("web/style.css")
+	exampleXML = asset("examples/nmap-ejemplo.xml")
+)
+
+type app struct {
+	history    *historyStore
+	scanner    *scanner
+	host       string
+	cookieName string
+	launchKey  string
+	sessionKey string
+	csrfKey    string
+}
+
+type reportView struct {
+	Entry     historyEntry
+	Inventory inventory
+	StartedAt string
+	Status    string
+	XMLHash   string
+	Style     template.CSS
+	Scan      *scanSpec
+}
+
+func asset(name string) []byte {
+	data, err := assets.ReadFile(name)
+	if err != nil {
+		panic(err)
+	}
+	return data
+}
+
+func newApp(history *historyStore, host string) *app {
+	_, port, _ := net.SplitHostPort(host)
+	a := &app{
+		history: history, host: host, cookieName: "cyberscanner_" + port,
+		launchKey: rand.Text(), sessionKey: rand.Text(), csrfKey: rand.Text(),
+	}
+	a.scanner = &scanner{
+		store: history, timeout: time.Minute, resolve: findNmap, run: runNmap,
+		save: func(ctx context.Context, job scanJob, data []byte) (string, error) {
+			return a.persistReport(ctx, "Nmap · "+job.Spec.Target.String(), data, &job)
+		},
+	}
+	return a
+}
+
+func (a *app) launchURL() string { return "http://" + a.host + "/inicio/" + a.launchKey }
+
+func (a *app) handler() http.Handler {
+	routes := http.NewServeMux()
+	routes.HandleFunc("GET /inicio/{key}", a.startSession)
+	routes.HandleFunc("GET /{$}", a.withSession(a.home))
+	routes.HandleFunc("GET /comparar", a.withSession(a.compareReports))
+	routes.HandleFunc("GET /diagnostico", a.withSession(a.diagnoseNmap))
+	routes.HandleFunc("GET /estilos.css", a.withSession(a.style))
+	routes.HandleFunc("GET /escaneo.js", a.withSession(a.scanScript))
+	routes.HandleFunc("GET /perfiles", a.withSession(a.viewProfiles))
+	routes.HandleFunc("GET /perfiles/{id}/{action}", a.withSession(a.profileAction))
+	routes.HandleFunc("POST /perfiles/crear", a.withSession(a.saveProfile))
+	routes.HandleFunc("POST /perfiles/{id}/editar", a.withSession(a.saveProfile))
+	routes.HandleFunc("POST /perfiles/{id}/eliminar", a.withSession(a.deleteProfile))
+	routes.HandleFunc("GET /escaneos/nuevo", a.withSession(a.newScan))
+	routes.HandleFunc("GET /escaneos", a.withSession(a.listScans))
+	routes.HandleFunc("POST /escaneos/revisar", a.withSession(a.reviewScan))
+	routes.HandleFunc("POST /escaneos/iniciar", a.withSession(a.startScan))
+	routes.HandleFunc("GET /escaneos/{id}", a.withSession(a.viewScan))
+	routes.HandleFunc("GET /escaneos/{id}/estado", a.withSession(a.scanStatus))
+	routes.HandleFunc("GET /escaneos/{id}/xml-parcial", a.withSession(a.downloadPartialScan))
+	routes.HandleFunc("POST /escaneos/{id}/cancelar", a.withSession(a.cancelScan))
+	routes.HandleFunc("GET /ejemplo.xml", a.withSession(a.downloadExample))
+	routes.HandleFunc("POST /importar", a.withSession(a.importXML))
+	routes.HandleFunc("POST /importar-ejemplo", a.withSession(a.importExample))
+	routes.HandleFunc("GET /informes/{id}", a.withSession(a.viewReport))
+	routes.HandleFunc("GET /informes/{id}/descargar", a.withSession(a.downloadReport))
+	routes.HandleFunc("GET /informes/{id}/xml", a.withSession(a.downloadOriginal))
+	routes.HandleFunc("GET /informes/{id}/evidencias", a.withSession(a.viewEvidence))
+	routes.HandleFunc("GET /informes/{id}/evidencias.zip", a.withSession(a.downloadEvidence))
+	routes.HandleFunc("GET /informes/{id}/eliminar", a.withSession(a.confirmReportDeletion))
+	routes.HandleFunc("POST /informes/{id}/eliminar", a.withSession(a.deleteReport))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "same-origin")
+		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
+		w.Header().Set("Cache-Control", "no-store")
+		if r.Host != a.host {
+			http.Error(w, "Dirección local no válida.", http.StatusBadRequest)
+			return
+		}
+		routes.ServeHTTP(w, r)
+	})
+}
+
+func (a *app) startSession(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	if !sameToken(r.PathValue("key"), a.launchKey) {
+		http.NotFound(w, r)
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name: a.cookieName, Value: a.sessionKey, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode,
+	})
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+func (a *app) withSession(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		cookie, err := r.Cookie(a.cookieName)
+		if err != nil || !sameToken(cookie.Value, a.sessionKey) {
+			http.Error(w, "Abre el enlace de sesión que aparece en la terminal de CyberScanner.", http.StatusUnauthorized)
+			return
+		}
+		if r.Method == http.MethodPost {
+			origin := r.Header.Get("Origin")
+			site := r.Header.Get("Sec-Fetch-Site")
+			if (origin != "" && origin != "http://"+a.host) || site == "cross-site" {
+				http.Error(w, "Origen no permitido.", http.StatusForbidden)
+				return
+			}
+		}
+		next(w, r)
+	}
+}
+
+func sameToken(received, expected string) bool {
+	return subtle.ConstantTimeCompare([]byte(received), []byte(expected)) == 1
+}
+
+func (a *app) home(w http.ResponseWriter, r *http.Request) {
+	a.renderHome(w, r, http.StatusOK, "")
+}
+
+func (a *app) renderHome(w http.ResponseWriter, r *http.Request, status int, message string) {
+	entries, err := a.history.list(r.Context())
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	history := a.homeHistory(r, entries)
+	if status == http.StatusOK && history.FilterError != "" {
+		status = http.StatusUnprocessableEntity
+	}
+	view := struct {
+		History homeHistory
+		CSRF    string
+		Error   string
+		Scan    scanJob
+	}{History: history, CSRF: a.csrfKey, Error: message, Scan: a.scanner.current()}
+	renderPage(w, status, "home.html", view)
+}
+
+func renderPage(w http.ResponseWriter, status int, name string, view any) {
+	var page bytes.Buffer
+	if err := pages.ExecuteTemplate(&page, name, view); err != nil {
+		serverError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	w.Write(page.Bytes())
+}
+
+func (a *app) style(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/css; charset=utf-8")
+	w.Write(stylesheet)
+}
+
+func (a *app) downloadExample(w http.ResponseWriter, _ *http.Request) {
+	download(w, "nmap-ejemplo.xml", exampleXML)
+}
+
+func (a *app) importExample(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	if err := r.ParseForm(); err != nil || !sameToken(r.PostForm.Get("csrf"), a.csrfKey) {
+		http.Error(w, "La solicitud de importación no es válida. Recarga la página.", http.StatusForbidden)
+		return
+	}
+	a.saveImport(w, r, "nmap-ejemplo.xml", exampleXML)
+}
+
+func (a *app) importXML(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxXMLSize+(64<<10))
+	if err := r.ParseMultipartForm(maxXMLSize + (64 << 10)); err != nil {
+		var limit *http.MaxBytesError
+		if errors.As(err, &limit) {
+			a.renderHome(w, r, http.StatusRequestEntityTooLarge, "El archivo supera el límite de 4 MiB.")
+			return
+		}
+		a.renderHome(w, r, http.StatusBadRequest, "Selecciona un archivo XML de Nmap.")
+		return
+	}
+	defer r.MultipartForm.RemoveAll()
+	if !sameToken(r.PostForm.Get("csrf"), a.csrfKey) {
+		http.Error(w, "La solicitud de importación no es válida. Recarga la página.", http.StatusForbidden)
+		return
+	}
+	file, header, err := r.FormFile("xml")
+	if err != nil {
+		a.renderHome(w, r, http.StatusBadRequest, "Selecciona un archivo XML de Nmap.")
+		return
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, maxXMLSize+1))
+	if err != nil {
+		a.renderHome(w, r, http.StatusBadRequest, "No se pudo leer el archivo seleccionado.")
+		return
+	}
+	if len(data) > maxXMLSize {
+		a.renderHome(w, r, http.StatusRequestEntityTooLarge, "El archivo supera el límite de 4 MiB.")
+		return
+	}
+	a.saveImport(w, r, sourceName(header.Filename), data)
+}
+
+func sourceName(name string) string {
+	name = path.Base(strings.ReplaceAll(name, `\`, "/"))
+	name = strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
+			return -1
+		}
+		return r
+	}, name))
+	if name == "" || name == "." || name == "/" {
+		return "resultado.xml"
+	}
+	if runes := []rune(name); len(runes) > 160 {
+		return string(runes[:157]) + "…"
+	}
+	return name
+}
+
+func (a *app) saveImport(w http.ResponseWriter, r *http.Request, source string, data []byte) {
+	id, err := a.persistReport(r.Context(), source, data, nil)
+	if errors.Is(err, errInvalidInventory) {
+		a.renderHome(w, r, http.StatusUnprocessableEntity, errInvalidInventory.Error())
+		return
+	}
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	http.Redirect(w, r, "/informes/"+id, http.StatusSeeOther)
+}
+
+func (a *app) persistReport(ctx context.Context, source string, data []byte, job *scanJob) (string, error) {
+	inv, err := readInventory(data)
+	if err != nil {
+		return "", errInvalidInventory
+	}
+	if job != nil && inv.Finished.Exit != "success" {
+		return "", errors.New("Nmap no confirmó que el escaneo se completara.")
+	}
+	var spec *scanSpec
+	if job != nil {
+		spec = &job.Spec
+	}
+	entry := historyEntry{
+		ID: rand.Text(), Source: source, Version: inv.Version,
+		ImportedAt: time.Now().UTC(), Hosts: len(inv.Hosts),
+	}
+	for _, host := range inv.Hosts {
+		for _, port := range host.Ports {
+			if port.State.Value == "open" {
+				entry.OpenPorts++
+			}
+		}
+		for _, group := range host.Grouped {
+			if group.State == "open" && group.Count > 0 && group.Count <= 65535 {
+				entry.OpenPorts += group.Count
+			}
+		}
+	}
+	view := reportView{
+		Entry: entry, Inventory: inv, StartedAt: inv.startedAt(), Status: inv.sourceStatus(),
+		XMLHash: sha256Hex(data), Style: template.CSS(stylesheet), Scan: spec,
+	}
+	var report bytes.Buffer
+	if err := pages.ExecuteTemplate(&report, "report.html", view); err != nil {
+		return "", err
+	}
+	if job == nil {
+		err = a.history.save(ctx, entry, view.XMLHash, data, report.Bytes())
+	} else {
+		err = a.history.saveCompletedScan(ctx, *job, entry, view.XMLHash, data, report.Bytes())
+	}
+	if err != nil {
+		return "", err
+	}
+	return entry.ID, nil
+}
+
+func (a *app) viewReport(w http.ResponseWriter, r *http.Request) {
+	report, err := a.history.report(r.Context(), r.PathValue("id"))
+	if respondLookupError(w, r, err) {
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write(report)
+}
+
+func (a *app) downloadReport(w http.ResponseWriter, r *http.Request) {
+	report, err := a.history.report(r.Context(), r.PathValue("id"))
+	if !respondLookupError(w, r, err) {
+		download(w, "informe-cyberscanner.html", report)
+	}
+}
+
+func (a *app) downloadOriginal(w http.ResponseWriter, r *http.Request) {
+	original, err := a.history.original(r.Context(), r.PathValue("id"))
+	if !respondLookupError(w, r, err) {
+		download(w, "resultado-nmap.xml", original)
+	}
+}
+
+func download(w http.ResponseWriter, filename string, content []byte) {
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
+	w.Write(content)
+}
+
+func respondLookupError(w http.ResponseWriter, r *http.Request, err error) bool {
+	if errors.Is(err, sql.ErrNoRows) {
+		http.NotFound(w, r)
+	} else if err != nil {
+		serverError(w, err)
+	}
+	return err != nil
+}
+
+func serverError(w http.ResponseWriter, err error) {
+	log.Printf("CyberScanner: %v", err)
+	http.Error(w, "No se pudo completar la operación. Consulta la terminal de CyberScanner.", http.StatusInternalServerError)
+}

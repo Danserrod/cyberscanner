@@ -1,0 +1,321 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"log"
+	"net/netip"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+const maxScanPorts = 32
+
+var (
+	errReviewExpired = errors.New("La revisión ha caducado. Vuelve a revisar la IP y los puertos.")
+	errScanBusy      = errors.New("Ya hay un escaneo activo. Espera a que termine o cancélalo.")
+	errScanOutput    = errors.New("La salida XML de Nmap supera el límite de 4 MiB.")
+)
+
+type scanSpec struct {
+	Target      netip.Addr
+	Ports       string
+	ProfileName string
+}
+
+func parseScan(target, ports string) (scanSpec, error) {
+	ip, err := netip.ParseAddr(strings.TrimSpace(target))
+	if err != nil || ip.Zone() != "" {
+		return scanSpec{}, errors.New("Introduce una única dirección IPv4 o IPv6, por ejemplo 127.0.0.1.")
+	}
+	ip = ip.Unmap()
+	if !ip.IsGlobalUnicast() && !ip.IsLoopback() {
+		return scanSpec{}, errors.New("El objetivo debe ser una dirección individual o de bucle local.")
+	}
+	normalized, err := normalizeScanPorts(ports)
+	if err != nil {
+		return scanSpec{}, err
+	}
+	return scanSpec{Target: ip, Ports: normalized}, nil
+}
+
+func normalizeScanPorts(ports string) (string, error) {
+	fields := strings.Split(ports, ",")
+	if len(fields) > maxScanPorts {
+		return "", fmt.Errorf("Indica como máximo %d puertos TCP.", maxScanPorts)
+	}
+	seen := make(map[uint64]bool, len(fields))
+	normalized := make([]string, 0, len(fields))
+	for _, field := range fields {
+		port, err := strconv.ParseUint(strings.TrimSpace(field), 10, 16)
+		if err != nil || port == 0 {
+			return "", errors.New("Escribe números de puerto entre 1 y 65535, separados por comas.")
+		}
+		if !seen[port] {
+			seen[port] = true
+			normalized = append(normalized, strconv.FormatUint(port, 10))
+		}
+	}
+	return strings.Join(normalized, ","), nil
+}
+
+func findNmap() (string, error) {
+	path, err := exec.LookPath("nmap")
+	if err == nil && filepath.IsAbs(path) {
+		return resolveNmapPath(path)
+	}
+	if runtime.GOOS == "windows" {
+		for _, env := range []string{"ProgramFiles", "ProgramFiles(x86)"} {
+			if root := os.Getenv(env); filepath.IsAbs(root) {
+				if path, err := resolveNmapPath(filepath.Join(root, "Nmap", "nmap.exe")); err == nil {
+					return path, nil
+				}
+			}
+		}
+	}
+	return "", errors.New("No se encontró Nmap. Comprueba que esté instalado y disponible en PATH.")
+}
+
+func resolveNmapPath(path string) (string, error) {
+	var err error
+	path, err = filepath.EvalSymlinks(path)
+	if err != nil || (runtime.GOOS == "windows" && !strings.EqualFold(filepath.Ext(path), ".exe")) {
+		return "", errors.New("No se pudo localizar un ejecutable de Nmap válido.")
+	}
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return "", errors.New("No se pudo localizar un ejecutable de Nmap válido.")
+	}
+	return path, nil
+}
+
+func nmapCommand(ctx context.Context, executable string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, executable, args...)
+	cmd.Dir = filepath.Dir(executable)
+	cmd.WaitDelay = 2 * time.Second
+	return cmd
+}
+
+func runNmap(ctx context.Context, executable string, spec scanSpec) ([]byte, error) {
+	args := []string{"-sT", "-n", "-Pn", "--host-timeout", "75s", "--no-stylesheet", "-p", spec.Ports, "-oX", "-"}
+	if spec.Target.Is6() {
+		args = append(args, "-6")
+	}
+	args = append(args, spec.Target.String())
+	processCtx, stop := context.WithCancel(ctx)
+	defer stop()
+	cmd := nmapCommand(processCtx, executable, args...)
+	xml := limitedScanBuffer{limit: maxXMLSize, onLimit: stop}
+	diagnostic := limitedScanBuffer{limit: 2048}
+	cmd.Stdout = &xml
+	cmd.Stderr = &diagnostic
+	err := runNmapProcess(cmd)
+	if xml.exceeded {
+		return xml.data.Bytes(), errScanOutput
+	}
+	if err != nil {
+		if details := strings.TrimSpace(diagnostic.data.String()); details != "" {
+			return xml.data.Bytes(), fmt.Errorf("Nmap terminó con error: %s", details)
+		}
+		return xml.data.Bytes(), fmt.Errorf("No se pudo completar la ejecución de Nmap: %w", err)
+	}
+	return xml.data.Bytes(), nil
+}
+
+type limitedScanBuffer struct {
+	data     bytes.Buffer
+	limit    int
+	onLimit  func()
+	exceeded bool
+}
+
+func (b *limitedScanBuffer) Write(p []byte) (int, error) {
+	remaining := b.limit - b.data.Len()
+	if len(p) > remaining {
+		b.exceeded = true
+		if b.onLimit != nil {
+			b.data.Write(p[:remaining])
+			b.onLimit()
+			return remaining, errScanOutput
+		}
+		b.data.Write(p[:remaining])
+		return len(p), nil
+	}
+	return b.data.Write(p)
+}
+
+type scanReview struct {
+	ID      string
+	Spec    scanSpec
+	expires time.Time
+}
+
+type scanJob struct {
+	ID, State, Message, ReportID string
+	Spec                         scanSpec
+	StartedAt, FinishedAt        time.Time
+	HasPartialXML                bool
+}
+
+func (job scanJob) Active() bool {
+	return job.State == "en curso" || job.State == "cancelando" || job.State == "guardando resultado"
+}
+
+func (job scanJob) StartedDate() string { return job.StartedAt.UTC().Format(dateLayout) }
+
+func (job scanJob) FinishedDate() string {
+	if job.FinishedAt.IsZero() {
+		return ""
+	}
+	return job.FinishedAt.UTC().Format(dateLayout)
+}
+
+type scanner struct {
+	mu      sync.Mutex
+	store   *historyStore
+	review  scanReview
+	job     scanJob
+	cancel  context.CancelFunc
+	done    chan struct{}
+	closed  bool
+	timeout time.Duration
+	resolve func() (string, error)
+	run     func(context.Context, string, scanSpec) ([]byte, error)
+	save    func(context.Context, scanJob, []byte) (string, error)
+}
+
+func (s *scanner) prepare(spec scanSpec) scanReview {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.review = scanReview{ID: rand.Text(), Spec: spec, expires: time.Now().Add(5 * time.Minute)}
+	return s.review
+}
+
+func (s *scanner) start(ctx context.Context, reviewID string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.done != nil {
+		return "", errScanBusy
+	}
+	if reviewID == "" || !sameToken(reviewID, s.review.ID) || time.Now().After(s.review.expires) {
+		return "", errReviewExpired
+	}
+	executable, err := s.resolve()
+	if err != nil {
+		return "", err
+	}
+	lock, err := s.store.lockScan()
+	if err != nil {
+		return "", err
+	}
+	job := scanJob{ID: rand.Text(), State: "en curso", Spec: s.review.Spec, StartedAt: time.Now().UTC()}
+	if err := s.store.markInterruptedScans(ctx); err != nil {
+		lock.Close()
+		return "", fmt.Errorf("recuperar ejecuciones anteriores: %w", err)
+	}
+	if err := s.store.beginScan(ctx, job); err != nil {
+		lock.Close()
+		return "", fmt.Errorf("registrar el inicio del escaneo: %w", err)
+	}
+	s.job = job
+	s.review = scanReview{}
+	runCtx, cancel := context.WithTimeout(context.Background(), s.timeout)
+	s.cancel = cancel
+	s.done = make(chan struct{})
+	go s.execute(runCtx, executable, job, lock)
+	return job.ID, nil
+}
+
+func (s *scanner) execute(ctx context.Context, executable string, job scanJob, lock *os.File) {
+	data, err := s.run(ctx, executable, job.Spec)
+	s.mu.Lock()
+	contextErr := ctx.Err()
+	s.cancel()
+	job.FinishedAt = time.Now().UTC()
+	switch {
+	case errors.Is(contextErr, context.Canceled) && s.closed && s.job.State != "cancelando":
+		job.State, job.Message = "interrumpido", "CyberScanner se cerró antes de completar el escaneo."
+	case errors.Is(contextErr, context.Canceled):
+		job.State, job.Message = "cancelado", "El escaneo se detuvo."
+	case errors.Is(contextErr, context.DeadlineExceeded):
+		job.State, job.Message = "tiempo agotado", "Nmap alcanzó el límite de duración."
+	case err != nil:
+		job.State, job.Message = "fallido", err.Error()
+	default:
+		job.State, job.Message = "completado", "El informe se guardó en el historial."
+	}
+	// El proceso ya terminó; la ejecución sigue ocupada mientras se guarda su resultado.
+	s.job.State = "guardando resultado"
+	s.mu.Unlock()
+
+	if job.State == "completado" {
+		saveCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		reportID, saveErr := s.save(saveCtx, job, data)
+		cancel()
+		if saveErr != nil {
+			job.State, job.Message = "fallido", saveErr.Error()
+		} else {
+			job.ReportID = reportID
+		}
+	}
+	if job.State != "completado" {
+		saveCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		err := s.store.finishScan(saveCtx, job, data)
+		cancel()
+		if err != nil {
+			log.Printf("CyberScanner: registrar el estado de %s: %v", job.ID, err)
+			job.Message += "\nNo se pudo guardar el estado en el historial."
+		} else {
+			job.HasPartialXML = len(data) != 0
+		}
+	}
+
+	s.mu.Lock()
+	lock.Close()
+	s.job = job
+	close(s.done)
+	s.done = nil
+	s.cancel = nil
+	s.mu.Unlock()
+}
+
+func (s *scanner) current() scanJob {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.job
+}
+
+func (s *scanner) stop(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if id == "" || id != s.job.ID {
+		return false
+	}
+	if s.job.State == "en curso" {
+		s.job.State = "cancelando"
+		s.cancel()
+	}
+	return true
+}
+
+func (s *scanner) shutdown() {
+	s.mu.Lock()
+	s.closed = true
+	done := s.done
+	if s.cancel != nil {
+		s.cancel()
+	}
+	s.mu.Unlock()
+	if done != nil {
+		<-done
+	}
+}

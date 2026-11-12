@@ -1,0 +1,8 @@
+/dist/
+/cyberscanner
+/cyberscanner.exe
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+*.db.escaneo.lock

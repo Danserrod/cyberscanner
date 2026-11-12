@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>{{.Entry.Source}} · CyberScanner</title>
+  <style>{{.Style}}</style>
+</head>
+<body>
+  <header class="bar"><div class="wrap brand">CyberScanner</div></header>
+  <main class="wrap content">
+    <h1>Informe de inventario</h1>
+    <p class="intro filename">{{.Entry.Source}}</p>
+    <dl class="stats" aria-label="Resumen del informe">
+      <div><dt>Equipos registrados</dt><dd>{{.Entry.Hosts}}</dd></div>
+      <div><dt>Puertos abiertos</dt><dd>{{.Entry.OpenPorts}}</dd></div>
+    </dl>
+    <dl class="metadata">
+      <div><dt>Origen</dt><dd>Nmap {{if .Entry.Version}}{{.Entry.Version}}{{else}}· versión sin indicar{{end}}</dd></div>
+      <div><dt>Inicio del escaneo</dt><dd>{{.StartedAt}}</dd></div>
+      <div><dt>{{if .Scan}}Registro{{else}}Importación{{end}}</dt><dd>{{.Entry.Date}}</dd></div>
+      <div><dt>Estado de origen</dt><dd>{{.Status}}</dd></div>
+      {{if .Scan}}
+      <div><dt>IP revisada</dt><dd><code>{{.Scan.Target}}</code></dd></div>
+      {{if .Scan.ProfileName}}<div><dt>Perfil utilizado</dt><dd>{{.Scan.ProfileName}}</dd></div>{{end}}
+      <div><dt>Puertos TCP solicitados</dt><dd><code>{{.Scan.Ports}}</code></dd></div>
+      {{end}}
+    </dl>
+    <section aria-labelledby="hosts-title">
+      <h2 id="hosts-title">Equipos y servicios</h2>
+      {{range .Inventory.Hosts}}
+      <article class="panel host">
+        <h3>{{if .Names}}{{(index .Names 0).Name}}{{else if .Addresses}}{{(index .Addresses 0).Value}}{{else}}Equipo sin identificar{{end}}</h3>
+        <div class="host-meta">
+          {{range .Addresses}}<span class="address"><code>{{.Value}}</code> <small>{{.Type}}</small></span>{{end}}
+          {{if eq .State.Reason "user-set"}}<span>Objetivo indicado</span>{{else if .State.Value}}<span>Estado <code>{{.State.Value}}</code></span>{{end}}
+        </div>
+        {{if .Ports}}
+        <div class="table-frame" tabindex="0" role="region" aria-label="Puertos del equipo">
+          <table>
+            <thead><tr><th scope="col">Puerto</th><th scope="col">Estado</th><th scope="col">Servicio</th><th scope="col">Producto y versión</th><th scope="col">Identificación</th></tr></thead>
+            <tbody>{{range .Ports}}<tr>
+              <th scope="row"><code>{{.Number}}/{{.Protocol}}</code></th>
+              <td>{{if .State.Value}}{{.State.Value}}{{else}}—{{end}}</td>
+              <td>{{if .Service.Name}}{{.Service.Name}}{{else}}—{{end}}</td>
+              <td>{{if or .Service.Product .Service.Version}}{{.Service.Product}} {{.Service.Version}}{{else}}—{{end}}</td>
+              <td>{{if eq .Service.Method "probed"}}Por sondeo{{else if eq .Service.Method "table"}}Estimada por puerto{{else}}—{{end}}</td>
+            </tr>{{end}}</tbody>
+          </table>
+        </div>
+        {{else if not .Grouped}}<p class="hint">El archivo no contiene puertos para este equipo.</p>{{end}}
+        {{range .Grouped}}<p class="hint">Nmap agrupó {{.Count}} puertos con estado <code>{{.State}}</code>.</p>{{end}}
+      </article>
+      {{else}}<p class="empty">El archivo no contiene equipos.</p>{{end}}
+    </section>
+    <footer class="metadata fingerprint">
+      <div><span>SHA-256 del XML original</span> <code>{{.XMLHash}}</code></div>
+      <div><span>Identificador del informe</span> <code>{{.Entry.ID}}</code></div>
+    </footer>
+  </main>
+</body>
+</html>

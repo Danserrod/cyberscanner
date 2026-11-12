@@ -1,0 +1,212 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	_ "modernc.org/sqlite"
+)
+
+const dateLayout = "02/01/2006 · 15:04:05 UTC"
+
+type historyStore struct {
+	db   *sql.DB
+	path string
+}
+
+type historyEntry struct {
+	ID, Source, Version string
+	ImportedAt          time.Time
+	Hosts, OpenPorts    int
+	EvidenceBytes       int64
+}
+
+func (entry historyEntry) Date() string {
+	return entry.ImportedAt.UTC().Format(dateLayout)
+}
+
+func (entry historyEntry) Size() string {
+	return formatByteSize(entry.EvidenceBytes)
+}
+
+func formatByteSize(n int64) string {
+	size := float64(n)
+	units := []string{"B", "KiB", "MiB", "GiB", "TiB"}
+	unit := 0
+	for size >= 1024 && unit < len(units)-1 {
+		size /= 1024
+		unit++
+	}
+	if unit == 0 {
+		return fmt.Sprintf("%d B", n)
+	}
+	return fmt.Sprintf("%.1f %s", size, units[unit])
+}
+
+func openHistory(ctx context.Context, dir string) (*historyStore, error) {
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, fmt.Errorf("crear la carpeta del historial: %w", err)
+	}
+	path := filepath.Join(dir, "historial.db")
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("abrir el archivo del historial: %w", err)
+	}
+	if err := file.Close(); err != nil {
+		return nil, err
+	}
+	dbPath := filepath.ToSlash(path)
+	if !strings.HasPrefix(dbPath, "/") {
+		dbPath = "/" + dbPath
+	}
+	dsn := url.URL{Scheme: "file", Path: dbPath, RawQuery: "_pragma=busy_timeout%285000%29&_pragma=foreign_keys%281%29&_txlock=immediate"}
+	db, err := sql.Open("sqlite", dsn.String())
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	if err := migrateHistory(ctx, db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("preparar el historial SQLite: %w", err)
+	}
+	return &historyStore{db: db, path: path}, nil
+}
+
+func migrateHistory(ctx context.Context, db *sql.DB) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var version int
+	if err := tx.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil {
+		return err
+	}
+	switch version {
+	case 0:
+		if _, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS imports (
+			id TEXT PRIMARY KEY,
+			source TEXT NOT NULL,
+			version TEXT NOT NULL,
+			imported_at INTEGER NOT NULL,
+			hosts INTEGER NOT NULL,
+			open_ports INTEGER NOT NULL,
+			xml_sha256 TEXT NOT NULL,
+			original_xml BLOB NOT NULL,
+			report_html BLOB NOT NULL
+		)`); err != nil {
+			return err
+		}
+		fallthrough
+	case 1:
+		if _, err := tx.ExecContext(ctx, `CREATE TABLE scan_profiles (
+			id TEXT PRIMARY KEY,
+			name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+			ports TEXT NOT NULL
+		)`); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO scan_profiles (id, name, ports) VALUES
+			('web', 'Web', '80,443'),
+			('acceso-remoto', 'Acceso remoto', '22,3389')`); err != nil {
+			return err
+		}
+		fallthrough
+	case 2:
+		if _, err := tx.ExecContext(ctx, `CREATE TABLE scan_runs (
+			id TEXT PRIMARY KEY,
+			target TEXT NOT NULL,
+			ports TEXT NOT NULL,
+			profile_name TEXT NOT NULL,
+			state TEXT NOT NULL,
+			message TEXT NOT NULL DEFAULT '',
+			started_at INTEGER NOT NULL,
+			finished_at INTEGER,
+			report_id TEXT REFERENCES imports(id) ON DELETE SET NULL,
+			partial_xml BLOB
+		)`); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `PRAGMA user_version = 3`); err != nil {
+			return err
+		}
+	case 3:
+	default:
+		return fmt.Errorf("versión de historial no compatible: %d", version)
+	}
+	return tx.Commit()
+}
+
+func (store *historyStore) save(ctx context.Context, entry historyEntry, xmlHash string, original, report []byte) error {
+	return saveHistoryEntry(ctx, store.db, entry, xmlHash, original, report)
+}
+
+func saveHistoryEntry(ctx context.Context, db interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}, entry historyEntry, xmlHash string, original, report []byte) error {
+	_, err := db.ExecContext(ctx, `INSERT INTO imports
+		(id, source, version, imported_at, hosts, open_ports, xml_sha256, original_xml, report_html)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		entry.ID, entry.Source, entry.Version, entry.ImportedAt.UnixMilli(), entry.Hosts, entry.OpenPorts,
+		xmlHash, original, report)
+	return err
+}
+
+const selectHistoryEntry = `SELECT id, source, version, imported_at, hosts, open_ports,
+	length(original_xml) + length(report_html) FROM imports`
+
+func readHistoryEntry(row interface{ Scan(...any) error }) (historyEntry, error) {
+	var entry historyEntry
+	var importedAt int64
+	err := row.Scan(&entry.ID, &entry.Source, &entry.Version, &importedAt, &entry.Hosts, &entry.OpenPorts, &entry.EvidenceBytes)
+	entry.ImportedAt = time.UnixMilli(importedAt)
+	return entry, err
+}
+
+func (store *historyStore) list(ctx context.Context) ([]historyEntry, error) {
+	rows, err := store.db.QueryContext(ctx, selectHistoryEntry+` ORDER BY imported_at DESC, rowid DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var entries []historyEntry
+	for rows.Next() {
+		entry, err := readHistoryEntry(rows)
+		if err != nil {
+			return nil, err
+		}
+		entries = append(entries, entry)
+	}
+	return entries, rows.Err()
+}
+
+func (store *historyStore) entry(ctx context.Context, id string) (historyEntry, error) {
+	return readHistoryEntry(store.db.QueryRowContext(ctx, selectHistoryEntry+` WHERE id = ?`, id))
+}
+
+func (store *historyStore) deleteReport(ctx context.Context, id string) error {
+	var removed string
+	return store.db.QueryRowContext(ctx, `DELETE FROM imports WHERE id = ? RETURNING id`, id).Scan(&removed)
+}
+
+func (store *historyStore) report(ctx context.Context, id string) ([]byte, error) {
+	var report []byte
+	err := store.db.QueryRowContext(ctx, `SELECT report_html FROM imports WHERE id = ?`, id).Scan(&report)
+	return report, err
+}
+
+func (store *historyStore) original(ctx context.Context, id string) ([]byte, error) {
+	var original []byte
+	err := store.db.QueryRowContext(ctx, `SELECT original_xml FROM imports WHERE id = ?`, id).Scan(&original)
+	return original, err
+}

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nuevo escaneo · CyberScanner</title>
+  <link rel="stylesheet" href="/estilos.css">
+  {{if .Profiles}}<script src="/escaneo.js" defer></script>{{end}}
+</head>
+<body>
+  <header class="bar"><div class="wrap brand"><a href="/">CyberScanner</a></div></header>
+  <main class="wrap content">
+    <h1>{{if .Review}}Revisar escaneo{{else}}Nuevo escaneo{{end}}</h1>
+    {{if .Error}}<p class="error notice" role="alert">{{.Error}}</p>{{end}}
+    {{if .Dependency}}<p class="error notice" role="alert">{{.Dependency}} <a href="/diagnostico">Abrir diagnóstico de Nmap</a></p>{{end}}
+    {{if .Current.Active}}<p class="intro"><a href="/escaneos/{{.Current.ID}}">Ver el escaneo activo</a></p>{{end}}
+    {{if .Review}}
+    <p class="intro">Comprueba el objetivo y los puertos antes de ejecutar Nmap.</p>
+    <section class="panel scan-panel" aria-label="Configuración que se aplicará">
+      <dl class="metadata review-details">
+        <div><dt>IP objetivo</dt><dd><code>{{.Review.Spec.Target}}</code></dd></div>
+        {{if .Review.Spec.ProfileName}}<div><dt>Perfil</dt><dd>{{.Review.Spec.ProfileName}}</dd></div>{{end}}
+        <div><dt>Puertos TCP</dt><dd><code>{{.Review.Spec.Ports}}</code></dd></div>
+        <div><dt>Método</dt><dd>Conexión TCP</dd></div>
+        <div><dt>Límite</dt><dd>{{.Timeout}} segundos</dd></div>
+      </dl>
+      <form action="/escaneos/iniciar" method="post">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <input type="hidden" name="review" value="{{.Review.ID}}">
+        <label class="check" for="authorized"><input id="authorized" name="authorized" value="yes" type="checkbox" required> Tengo permiso para escanear esta dirección.</label>
+        <div class="actions">
+          <button type="submit" {{if or .Dependency .Current.Active}}disabled{{end}}>Iniciar escaneo</button>
+          <a href="/escaneos/nuevo">Cambiar configuración</a>
+        </div>
+      </form>
+    </section>
+    {{else}}
+    <p class="intro">Comprueba puertos TCP en una dirección IP propia o autorizada.</p>
+    <section class="panel scan-panel" aria-label="Configuración del escaneo">
+      <form action="/escaneos/revisar" method="post">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <div class="field">
+          <label for="target">Dirección IP</label>
+          <input id="target" name="target" type="text" value="{{.Target}}" placeholder="127.0.0.1" maxlength="64" spellcheck="false" required>
+        </div>
+        <div class="field">
+          <label for="profile">Perfil</label>
+          <select id="profile" name="profile" aria-describedby="profile-hint">
+            <option value="">Personalizado</option>
+            {{range .Profiles}}<option value="{{.ID}}" data-ports="{{.Ports}}" {{if eq $.ProfileID .ID}}selected{{end}}>{{.Name}}</option>{{end}}
+          </select>
+          <p id="profile-ports" class="hint" aria-live="polite" hidden></p>
+          <p class="hint" id="profile-hint"><a href="/perfiles">Gestionar perfiles</a></p>
+        </div>
+        <div class="field" id="manual-ports">
+          <label for="ports">Puertos TCP</label>
+          <input id="ports" name="ports" type="text" value="{{.Ports}}" placeholder="22,80,443" maxlength="256" aria-describedby="ports-hint" spellcheck="false" {{if not .Profiles}}required{{end}}>
+          <p class="hint" id="ports-hint">Para un escaneo personalizado, escribe hasta 32 números separados por comas.</p>
+        </div>
+        <div class="actions">
+          <button type="submit" {{if .Dependency}}disabled{{end}}>Revisar escaneo</button>
+          <a href="/">Volver al inventario</a>
+        </div>
+      </form>
+    </section>
+    {{end}}
+  </main>
+</body>
+</html>

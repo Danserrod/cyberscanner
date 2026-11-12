@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Eliminar informe · CyberScanner</title>
+  <link rel="stylesheet" href="/estilos.css">
+</head>
+<body>
+  <header class="bar"><div class="wrap brand"><a href="/">CyberScanner</a></div></header>
+  <main class="wrap content">
+    <h1>Eliminar informe</h1>
+    <p class="intro">Se eliminará de forma permanente la copia guardada en CyberScanner.</p>
+    <section class="panel scan-panel" aria-label="Informe que se va a eliminar">
+      <dl class="metadata">
+        <div><dt>Informe</dt><dd>{{.Entry.Source}}</dd></div>
+        <div><dt>Registro</dt><dd>{{.Entry.Date}}</dd></div>
+        <div><dt>Tamaño del HTML y XML</dt><dd>{{.Entry.Size}}</dd></div>
+      </dl>
+      <form action="/informes/{{.Entry.ID}}/eliminar" method="post">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <div class="actions">
+          <button class="danger" type="submit">Eliminar informe</button>
+          <a href="/#historial">Cancelar</a>
+          <a href="/informes/{{.Entry.ID}}/evidencias">Ver evidencias</a>
+        </div>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

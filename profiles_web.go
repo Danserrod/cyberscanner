@@ -1,0 +1,77 @@
+package main
+
+import (
+	"errors"
+	"net/http"
+)
+
+type profilesPage struct {
+	Profiles []scanProfile
+	Form     scanProfile
+	Delete   *scanProfile
+	CSRF     string
+	Error    string
+}
+
+func (a *app) renderProfiles(w http.ResponseWriter, r *http.Request, status int, page profilesPage) {
+	profiles, err := a.history.profiles(r.Context())
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	page.Profiles, page.CSRF = profiles, a.csrfKey
+	renderPage(w, status, "profiles.html", page)
+}
+
+func (a *app) viewProfiles(w http.ResponseWriter, r *http.Request) {
+	a.renderProfiles(w, r, http.StatusOK, profilesPage{})
+}
+
+func (a *app) profileAction(w http.ResponseWriter, r *http.Request) {
+	profile, err := a.history.profile(r.Context(), r.PathValue("id"))
+	if respondLookupError(w, r, err) {
+		return
+	}
+	var page profilesPage
+	switch r.PathValue("action") {
+	case "editar":
+		page.Form = profile
+	case "duplicar":
+		name := []rune("Copia de " + profile.Name)
+		page.Form = scanProfile{Name: string(name[:min(len(name), maxProfileName)]), Ports: profile.Ports}
+	case "eliminar":
+		page.Delete = &profile
+	default:
+		http.NotFound(w, r)
+		return
+	}
+	a.renderProfiles(w, r, http.StatusOK, page)
+}
+
+func (a *app) saveProfile(w http.ResponseWriter, r *http.Request) {
+	if !a.checkForm(w, r) {
+		return
+	}
+	profile := scanProfile{ID: r.PathValue("id"), Name: r.PostForm.Get("name"), Ports: r.PostForm.Get("ports")}
+	if err := profile.validate(); err != nil {
+		a.renderProfiles(w, r, http.StatusUnprocessableEntity, profilesPage{Form: profile, Error: err.Error()})
+		return
+	}
+	err := a.history.saveProfile(r.Context(), profile)
+	if errors.Is(err, errProfileNameTaken) {
+		a.renderProfiles(w, r, http.StatusConflict, profilesPage{Form: profile, Error: err.Error()})
+		return
+	}
+	if !respondLookupError(w, r, err) {
+		http.Redirect(w, r, "/perfiles", http.StatusSeeOther)
+	}
+}
+
+func (a *app) deleteProfile(w http.ResponseWriter, r *http.Request) {
+	if !a.checkForm(w, r) {
+		return
+	}
+	if err := a.history.deleteProfile(r.Context(), r.PathValue("id")); !respondLookupError(w, r, err) {
+		http.Redirect(w, r, "/perfiles", http.StatusSeeOther)
+	}
+}

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Estado del escaneo · CyberScanner</title>
+  <link rel="stylesheet" href="/estilos.css">
+  {{if .Job.Active}}<script src="/escaneo.js" defer></script>{{end}}
+</head>
+<body>
+  <header class="bar"><div class="wrap brand"><a href="/">CyberScanner</a></div></header>
+  <main class="wrap content">
+    <h1>Estado del escaneo</h1>
+    <p class="intro"><code>{{.Job.Spec.Target}}</code> · Puertos TCP <code>{{.Job.Spec.Ports}}</code>{{if .Job.Spec.ProfileName}} · Perfil {{.Job.Spec.ProfileName}}{{end}}</p>
+    <section class="panel scan-panel" aria-labelledby="estado" {{if .Job.Active}}data-scan-state="{{.Job.State}}"{{end}}>
+      <h2 id="estado">Escaneo {{.Job.State}}</h2>
+      {{if .Job.Message}}<p class="job-message">{{.Job.Message}}</p>{{end}}
+      <dl class="metadata">
+        <div><dt>Inicio</dt><dd>{{.Job.StartedDate}}</dd></div>
+        {{if .Job.FinishedDate}}<div><dt>Cierre registrado</dt><dd>{{.Job.FinishedDate}}</dd></div>{{end}}
+      </dl>
+      <div class="actions">
+        {{if .CanCancel}}
+        <form action="/escaneos/{{.Job.ID}}/cancelar" method="post">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <button class="secondary" type="submit">Cancelar escaneo</button>
+        </form>
+        {{end}}
+        {{if .Job.Active}}<a href="/escaneos/{{.Job.ID}}">Actualizar estado</a>{{end}}
+        {{if .Job.ReportID}}<a class="button" href="/informes/{{.Job.ReportID}}">Abrir informe</a>{{end}}
+        {{if .Job.HasPartialXML}}<a href="/escaneos/{{.Job.ID}}/xml-parcial">Descargar XML parcial</a>{{end}}
+        <a href="/escaneos">Ver ejecuciones</a>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

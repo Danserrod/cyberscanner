@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Inventario · CyberScanner</title>
+  <link rel="stylesheet" href="/estilos.css">
+</head>
+<body>
+  <header class="bar"><div class="wrap brand">CyberScanner</div></header>
+  <main class="wrap content">
+    <div class="page-heading">
+      <div>
+        <h1>Inventario de red</h1>
+        <p class="intro">Inicia un escaneo de puertos TCP o importa un resultado de Nmap.</p>
+      </div>
+      <div class="actions page-actions">
+        <a href="/diagnostico">Diagnóstico de Nmap</a>
+        <a href="/perfiles">Perfiles</a>
+        <a class="button" href="/escaneos/nuevo">Nuevo escaneo</a>
+      </div>
+    </div>
+    {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+    {{if .Scan.Active}}<p class="notice"><a href="/escaneos/{{.Scan.ID}}">Ver el escaneo activo</a></p>{{end}}
+    <div class="import-grid">
+      <section class="panel" aria-labelledby="import-title">
+        <h2 id="import-title">Importar resultado</h2>
+        <form action="/importar" method="post" enctype="multipart/form-data">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <label for="xml">Archivo XML de Nmap</label>
+          <input id="xml" name="xml" type="file" accept=".xml,text/xml,application/xml" aria-describedby="file-hint" required>
+          <p class="hint" id="file-hint">Hasta 4 MiB.</p>
+          <button type="submit">Importar XML</button>
+        </form>
+      </section>
+      <section class="panel example" aria-labelledby="example-title">
+        <h2 id="example-title">Probar con un ejemplo</h2>
+        <p>Abre un informe con dos equipos ficticios y tres puertos abiertos.</p>
+        <form action="/importar-ejemplo" method="post">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <div class="actions">
+            <button class="secondary" type="submit">Cargar ejemplo</button>
+            <a href="/ejemplo.xml" download>Descargar XML</a>
+          </div>
+        </form>
+      </section>
+    </div>
+    <section class="history" id="historial" aria-labelledby="history-title">
+      <div class="section-heading">
+        <h2 id="history-title">Historial</h2>
+        <div class="actions"><a href="/escaneos">Ejecuciones</a><a href="/comparar">Comparar informes</a></div>
+      </div>
+      {{with .History}}
+      {{if .Deleted}}<p class="notice-ok" role="status">Informe eliminado del historial.</p>{{end}}
+      <dl class="metadata history-summary" aria-label="Uso del historial">
+        <div><dt>Informes guardados</dt><dd>{{.Total}}</dd></div>
+        <div><dt>HTML y XML guardados</dt><dd>{{.DataSize}}</dd></div>
+        {{if .DBSize}}<div><dt>Archivo SQLite</dt><dd>{{.DBSize}}</dd></div>{{end}}
+      </dl>
+      {{if .FilterError}}<p class="error" role="alert">{{.FilterError}}</p>{{end}}
+      {{if .Total}}
+      <form class="panel history-filters" action="/#historial" method="get" role="search" aria-label="Buscar informes">
+        <div class="history-fields">
+          <div class="field">
+            <label for="q">Nombre del informe o ID</label>
+            <input id="q" name="q" type="search" value="{{.Filter.Query}}" maxlength="160">
+          </div>
+          <div class="field">
+            <label for="desde">Desde (UTC)</label>
+            <input id="desde" name="desde" type="date" value="{{.Filter.From}}">
+          </div>
+          <div class="field">
+            <label for="hasta">Hasta (UTC)</label>
+            <input id="hasta" name="hasta" type="date" value="{{.Filter.To}}">
+          </div>
+          <div class="field">
+            <label for="puertos">Puertos abiertos</label>
+            <select id="puertos" name="puertos">
+              <option value="">Todos los informes</option>
+              <option value="abiertos" {{if eq .Filter.Ports "abiertos"}}selected{{end}}>Con puertos abiertos</option>
+              <option value="sin-abiertos" {{if eq .Filter.Ports "sin-abiertos"}}selected{{end}}>Sin puertos abiertos registrados</option>
+            </select>
+          </div>
+        </div>
+        <div class="actions">
+          <button type="submit">Filtrar historial</button>
+          {{if .Filter.Active}}<a href="/#historial">Limpiar filtros</a>{{end}}
+        </div>
+      </form>
+      {{end}}
+      {{if and .Filter.Active (not .FilterError)}}<p class="hint">{{len .Entries}} de {{.Total}} informes coinciden con los filtros.</p>{{end}}
+      {{if .Entries}}
+      <div class="table-frame" tabindex="0" role="region" aria-label="Historial de informes">
+        <table>
+          <thead><tr><th scope="col">Informe</th><th scope="col">Registro</th><th scope="col">Equipos</th><th scope="col">Puertos abiertos</th><th scope="col">Tamaño</th><th scope="col">Acciones</th></tr></thead>
+          <tbody>
+            {{range .Entries}}<tr>
+              <th scope="row"><a href="/informes/{{.ID}}">{{.Source}}</a></th>
+              <td>{{.Date}}</td><td>{{.Hosts}}</td><td>{{.OpenPorts}}</td><td>{{.Size}}</td>
+              <td><div class="actions">
+                <a href="/informes/{{.ID}}/descargar" aria-label="Descargar informe HTML de {{.Source}}">HTML</a>
+                <a href="/informes/{{.ID}}/xml" aria-label="Descargar XML original de {{.Source}}">XML</a>
+                <a href="/informes/{{.ID}}/evidencias" aria-label="Evidencias de {{.Source}}">Evidencias</a>
+                <a class="danger-link" href="/informes/{{.ID}}/eliminar" aria-label="Eliminar {{.Source}}">Eliminar</a>
+              </div></td>
+            </tr>{{end}}
+          </tbody>
+        </table>
+      </div>
+      {{else if .Total}}
+      <p class="empty">No hay informes que coincidan con los filtros.</p>
+      {{else}}
+      <p class="empty">Aquí aparecerán los informes que importes o generes con un escaneo.</p>
+      {{end}}
+      {{end}}
+    </section>
+  </main>
+</body>
+</html>
