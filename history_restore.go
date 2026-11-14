@@ -1,0 +1,123 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+)
+
+func restoreHistory(ctx context.Context, source, dir string) error {
+	if dir == "" {
+		return errors.New("indica con -data-dir una carpeta nueva para la copia")
+	}
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	// El directorio nuevo reserva el destino y evita reemplazar un historial existente.
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		if errors.Is(err, os.ErrExist) {
+			return errors.New("la carpeta indicada con -data-dir ya existe. Elige una carpeta nueva")
+		}
+		return fmt.Errorf("crear la carpeta de recuperación: %w", err)
+	}
+	pending := filepath.Join(dir, "copia.pendiente")
+	defer os.Remove(dir)
+	defer os.Remove(pending)
+
+	if err := copyHistoryBackup(source, pending); err != nil {
+		return fmt.Errorf("leer la copia del historial: %w", err)
+	}
+	if err := validateHistoryBackup(ctx, pending); err != nil {
+		return fmt.Errorf("validar la copia del historial: %w", err)
+	}
+	if err := os.Rename(pending, filepath.Join(dir, historyFilename)); err != nil {
+		return fmt.Errorf("guardar la copia validada: %w", err)
+	}
+	return nil
+}
+
+func copyHistoryBackup(source, destination string) error {
+	info, err := os.Stat(source)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return errors.New("selecciona un archivo de copia del historial")
+	}
+	input, err := os.Open(source)
+	if err != nil {
+		return err
+	}
+	defer input.Close()
+	output, err := os.OpenFile(destination, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	_, copyErr := io.Copy(output, input)
+	return errors.Join(copyErr, output.Close())
+}
+
+func validateHistoryBackup(ctx context.Context, file string) error {
+	db, err := sql.Open("sqlite", historyDSN(file, "mode=ro&immutable=1&_pragma=trusted_schema%280%29"))
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	var schema int
+	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&schema); err != nil {
+		return err
+	}
+	// La primera versión que permitía descargar copias ya usaba el esquema 6.
+	if schema < 6 || schema > historySchemaVersion {
+		return fmt.Errorf("versión de copia no compatible: %d", schema)
+	}
+	var validTables, unexpectedObjects int
+	err = db.QueryRowContext(ctx, `SELECT count(*) FILTER (
+		WHERE type = 'table' AND name IN ('imports', 'scan_profiles', 'scan_runs')
+			AND upper(ltrim(sql)) LIKE 'CREATE TABLE %'),
+		count(*) FILTER (WHERE name NOT LIKE 'sqlite\_%' ESCAPE '\'
+			AND (type != 'table' OR name NOT IN ('imports', 'scan_profiles', 'scan_runs')))
+		FROM sqlite_schema`).Scan(&validTables, &unexpectedObjects)
+	if err != nil {
+		return err
+	}
+	if validTables != 3 || unexpectedObjects != 0 {
+		return errors.New("el archivo no contiene las tablas de una copia de CyberScanner")
+	}
+	observedColumn := ""
+	if schema >= 7 {
+		observedColumn = ", observed_at"
+	}
+	for _, query := range []string{
+		"SELECT id, source, version, imported_at, hosts, open_ports, xml_sha256, original_xml, report_html, html_sha256, host_search" + observedColumn + " FROM imports LIMIT 0",
+		"SELECT id, name, ports FROM scan_profiles LIMIT 0",
+		selectScanRun + " LIMIT 0",
+	} {
+		rows, err := db.QueryContext(ctx, query)
+		if err != nil {
+			return fmt.Errorf("estructura de la copia no compatible: %w", err)
+		}
+		rows.Close()
+	}
+	var integrity string
+	if err := db.QueryRowContext(ctx, "PRAGMA integrity_check(1)").Scan(&integrity); err != nil {
+		return err
+	}
+	if integrity != "ok" {
+		return errors.New("SQLite detectó daños en la copia")
+	}
+	rows, err := db.QueryContext(ctx, "PRAGMA foreign_key_check")
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	if rows.Next() {
+		return errors.New("la copia tiene referencias a registros que faltan")
+	}
+	return rows.Err()
+}

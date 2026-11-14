@@ -1,0 +1,35 @@
+# CyberScanner
+
+## Estado del proyecto
+
+Actualizado el 14 de noviembre de 2026.
+
+- **Candidato local validado** `v0.1.0-rc.16`. Se generaron los ZIP x86-64 de Windows y Linux con su manifiesto `SHA256SUMS`.
+- **Versión pública** [`v0.1.0-rc.2`](https://github.com/Danserrod/cyberscanner/releases/tag/v0.1.0-rc.2), marcada como versión previa en GitHub. Al documentar este estado, `main`, `origin/main` y la etiqueta pública apuntaban a `4b84ebf`. El desarrollo posterior hasta `rc.16` estaba en el árbol de trabajo local, pendiente de registrar en Git.
+- La aplicación importa XML de Nmap e incluye dos inventarios ficticios. Admite escaneo TCP manual de una IP revisada, perfiles reutilizables, cancelación, diagnóstico y recuperación de ejecuciones interrumpidas.
+- El historial permite buscar y filtrar informes y ejecuciones, eliminar registros y sus evidencias locales, comparar inventarios y seguir un equipo por IP o nombre exacto. El seguimiento muestra las direcciones observadas para un nombre y pagina por fecha de observación.
+- Los informes admiten descarga en HTML, XML original, PDF y ZIP de evidencias con JSON y SHA-256. La comparación también se exporta a PDF. Los escaneos incompletos admiten un ZIP con el estado, el XML parcial y el diagnóstico disponible. En los completados, el diagnóstico se incluye en el ZIP cuando el usuario lo elige.
+- La copia del historial descarga una instantánea SQLite. `-restore` valida la copia y arranca una sesión con ella en un directorio nuevo indicado mediante `-data-dir`.
+
+## Decisiones técnicas
+
+- **Aplicación local.** Go 1.26 o posterior, servidor HTTP en `127.0.0.1`, plantillas HTML, CSS y JavaScript integrados en el binario. El arranque imprime el enlace de sesión. Conserva las comprobaciones de sesión, origen y CSRF, especialmente al añadir rutas que modifican el historial.
+- **Persistencia.** SQLite mediante `modernc.org/sqlite` con esquema 7. Los informes y sus evidencias se guardan en `historial.db`. Las migraciones se aplican dentro de una transacción. La finalización de un escaneo y su informe se registran juntos. La copia se genera con `VACUUM INTO`. La recuperación comprueba el esquema y la integridad SQLite antes de instalar la copia en el directorio nuevo.
+- **Alcance de escaneo.** Una IPv4 o IPv6 y hasta 32 puertos TCP, con revisión y confirmación manual. Nmap se invoca mediante argumentos estructurados, con una ejecución activa por carpeta de datos, un límite de 60 segundos en CyberScanner y diagnóstico limitado a 2 KiB. El ciclo de vida del proceso y el bloqueo de ejecuciones tienen implementaciones para Windows y Linux.
+- **Exportación.** El XML original se conserva byte a byte. El ZIP comprueba las huellas guardadas, genera un manifiesto para sus archivos y añade enlaces relativos a la copia HTML. Los PDF se generan en Go mediante `fpdf` con fuentes Go incrustadas.
+- **Distribución.** El código propio está bajo MIT. `scripts/package.ps1` compila para Windows y Linux x86-64 con `CGO_ENABLED=0` y empaqueta los avisos de terceros. Nmap y Npcap se instalan por separado. Consulta [las licencias](docs/LICENCIAS.md) al cambiar dependencias o el contenido de los paquetes.
+
+## Desarrollo y validación
+
+- Ejecuta las pruebas de plataforma únicamente en **Windows y Kali GNU/Linux Rolling**. Cuando ambas pasen, continúa con el siguiente trabajo acordado y reúne los avances hasta el siguiente hito relevante.
+- Desde la raíz, usa `go test ./...`, `go vet ./...` y `go mod verify` según el cambio. En la VM de Kali se puede ejecutar la batería compilada para Linux desde Windows. Una compilación cruzada confirma que el código compila, y el resultado en Kali se registra al ejecutar la batería dentro de la VM.
+- Para las pruebas del ejecutable, usa `-port 0`, una carpeta temporal con `-data-dir` y los archivos de `examples/`. Para verificar Nmap de extremo a extremo, usa un servicio temporal en `127.0.0.1` dentro de la plataforma de prueba.
+- En `rc.16` pasaron las 30 pruebas automatizadas en Windows y Kali. En ambos se restauró con el ejecutable empaquetado una copia creada con `rc.12`. En Kali Rolling x86-64, Nmap 7.991 detectó un servicio local y el diagnóstico persistió tras reiniciar.
+- Para generar los paquetes, sigue [la guía de publicación](docs/PUBLICACION.md). Registra la versión probada, el sistema, la versión de Nmap y el resultado. Usa [el README](README.md) para el uso de la aplicación y [el changelog](CHANGELOG.md) para los cambios por candidato.
+
+## Tareas pendientes
+
+1. Revisar y registrar en Git los cambios locales posteriores a `rc.2`. Preparar una versión previa consolidada con su código, sus dos ZIP y `SHA256SUMS`. Publicarla en GitHub cuando se solicite esa publicación.
+2. Cerrar la matriz para la primera estable. Repetir el recorrido del paquete desde una instalación limpia en Windows 11 25H2 x64, referencia del PRD, y comprobar en Kali el cierre forzado con un proceso simulado, además de la recuperación del estado ya cubierta por la batería.
+3. Completar la documentación para colaboradores y habilitar un canal para reportar problemas de seguridad antes de la primera estable.
+4. Evaluar una recuperación desde la interfaz. Hoy la pantalla ofrece la descarga y las instrucciones de `-restore`. Conservar la validación del archivo y el uso de un directorio nuevo si se añade ese flujo.

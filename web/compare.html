@@ -49,7 +49,10 @@
     {{end}}
     {{if .Result}}
     <section class="history" aria-labelledby="differences-title">
-      <h2 id="differences-title">Puertos abiertos y servicios</h2>
+      <div class="section-heading">
+        <h2 id="differences-title">Puertos abiertos y servicios</h2>
+        <a href="/comparar?base={{.BaseID}}&amp;comparado={{.CurrentID}}&amp;formato=pdf">Descargar comparación en PDF</a>
+      </div>
       <dl class="stats" aria-label="Resumen de puertos abiertos">
         <div><dt>Abiertos solo en el base</dt><dd>{{.Result.OnlyBase}}</dd></div>
         <div><dt>Abiertos solo en el comparado</dt><dd>{{.Result.OnlyCurrent}}</dd></div>

@@ -59,6 +59,15 @@ func (a *app) compareReports(w http.ResponseWriter, r *http.Request) {
 	page.BaseReport = describeComparisonReport(base, baseInventory)
 	page.CurrentReport = describeComparisonReport(current, currentInventory)
 	result := compareInventories(baseInventory, currentInventory)
+	if query.Get("formato") == "pdf" {
+		data, err := comparisonPDF(page.BaseReport, page.CurrentReport, result)
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		downloadPDF(w, "comparacion-"+base.ID+"-"+current.ID+".pdf", data)
+		return
+	}
 	page.Result = &result
 	renderPage(w, http.StatusOK, "compare.html", page)
 }

@@ -19,22 +19,56 @@
         <a class="button" href="/escaneos/nuevo">Nuevo escaneo</a>
       </div>
     </div>
-    {{if .}}
+    {{if .Deleted}}<p class="notice-ok" role="status">Ejecución eliminada del historial.</p>{{end}}
+    {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+    {{if or .Total .Target .State}}
+    <form class="panel history-filters" action="/escaneos" method="get" role="search" aria-label="Filtrar ejecuciones">
+      <div class="history-fields scan-run-fields">
+        <div class="field">
+          <label for="objetivo">Dirección IP del objetivo</label>
+          <input id="objetivo" name="objetivo" type="search" value="{{.Target}}" maxlength="64" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="estado">Estado</label>
+          <select id="estado" name="estado">
+            <option value="">Todos los estados</option>
+            {{range .States}}<option value="{{.}}" {{if eq . $.State}}selected{{end}}>{{.}}</option>{{end}}
+          </select>
+        </div>
+      </div>
+      <div class="actions">
+        <button type="submit">Filtrar ejecuciones</button>
+        {{if or .Target .State}}<a href="/escaneos">Limpiar filtros</a>{{end}}
+      </div>
+    </form>
+    {{end}}
+    {{if and (not .Error) (or .Target .State)}}<p class="hint">{{len .Jobs}} de {{.Total}} ejecuciones coinciden con los filtros.</p>{{end}}
+    {{if .Jobs}}
     <div class="table-frame" tabindex="0" role="region" aria-label="Historial de ejecuciones">
       <table>
-        <thead><tr><th scope="col">Objetivo</th><th scope="col">Inicio</th><th scope="col">Perfil</th><th scope="col">Estado</th><th scope="col">Acciones</th></tr></thead>
-        <tbody>{{range .}}<tr>
+        <thead><tr><th scope="col">Objetivo</th><th scope="col">Inicio</th><th scope="col">Duración</th><th scope="col">Perfil</th><th scope="col">Estado</th><th scope="col">Evidencias</th><th scope="col">Acciones</th></tr></thead>
+        <tbody>{{range .Jobs}}<tr>
           <th scope="row"><code>{{.Spec.Target}}</code></th>
           <td>{{.StartedDate}}</td>
+          <td>{{if .FinishedDate}}{{.Duration}}{{else}}—{{end}}</td>
           <td>{{if .Spec.ProfileName}}{{.Spec.ProfileName}}{{else}}Personalizado{{end}}</td>
           <td>{{.State}}</td>
           <td><div class="actions">
+            {{if .ReportID}}<a href="/informes/{{.ReportID}}/evidencias">Ver evidencias</a>{{end}}
+            {{if .HasPartialXML}}<a href="/escaneos/{{.ID}}/xml-parcial">XML parcial</a>{{end}}
+            {{if .CanExportIncomplete}}<a href="/escaneos/{{.ID}}/evidencias.zip">Descargar ZIP</a>{{end}}
+            {{if not (or .ReportID .HasPartialXML .CanExportIncomplete)}}—{{end}}
+          </div></td>
+          <td><div class="actions">
             <a href="/escaneos/{{.ID}}" aria-label="Ver estado de {{.Spec.Target}}, {{.StartedDate}}">Ver estado</a>
             {{if .ReportID}}<a href="/informes/{{.ReportID}}">Informe</a>{{end}}
+            {{if .CanDelete}}<a class="danger-link" href="/escaneos/{{.ID}}/eliminar" aria-label="Eliminar ejecución de {{.Spec.Target}}, {{.StartedDate}}">Eliminar</a>{{end}}
           </div></td>
         </tr>{{end}}</tbody>
       </table>
     </div>
+    {{else if or .Target .State}}
+    {{if not .Error}}<p class="empty">No hay ejecuciones que coincidan con los filtros.</p>{{end}}
     {{else}}
     <p class="empty">Aquí aparecerán las ejecuciones que inicies desde Nuevo escaneo.</p>
     {{end}}

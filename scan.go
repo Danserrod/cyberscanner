@@ -19,6 +19,7 @@ import (
 )
 
 const maxScanPorts = 32
+const maxScanDiagnosticSize = 2048
 
 var (
 	errReviewExpired = errors.New("La revisión ha caducado. Vuelve a revisar la IP y los puertos.")
@@ -105,7 +106,17 @@ func nmapCommand(ctx context.Context, executable string, args ...string) *exec.C
 	return cmd
 }
 
-func runNmap(ctx context.Context, executable string, spec scanSpec) ([]byte, error) {
+type scanDiagnostic struct {
+	ExitCode  *int
+	Output    string
+	Truncated bool
+}
+
+func (diagnostic scanDiagnostic) Available() bool {
+	return diagnostic.ExitCode != nil || diagnostic.Output != "" || diagnostic.Truncated
+}
+
+func runNmap(ctx context.Context, executable string, spec scanSpec) ([]byte, scanDiagnostic, error) {
 	args := []string{"-sT", "-n", "-Pn", "--host-timeout", "75s", "--no-stylesheet", "-p", spec.Ports, "-oX", "-"}
 	if spec.Target.Is6() {
 		args = append(args, "-6")
@@ -115,20 +126,26 @@ func runNmap(ctx context.Context, executable string, spec scanSpec) ([]byte, err
 	defer stop()
 	cmd := nmapCommand(processCtx, executable, args...)
 	xml := limitedScanBuffer{limit: maxXMLSize, onLimit: stop}
-	diagnostic := limitedScanBuffer{limit: 2048}
+	diagnostic := limitedScanBuffer{limit: maxScanDiagnosticSize}
 	cmd.Stdout = &xml
 	cmd.Stderr = &diagnostic
 	err := runNmapProcess(cmd)
+	details := scanDiagnostic{
+		Output:    strings.TrimSpace(strings.ToValidUTF8(diagnostic.data.String(), "?")),
+		Truncated: diagnostic.exceeded,
+	}
+	if cmd.ProcessState != nil {
+		if code := cmd.ProcessState.ExitCode(); code >= 0 {
+			details.ExitCode = &code
+		}
+	}
 	if xml.exceeded {
-		return xml.data.Bytes(), errScanOutput
+		return xml.data.Bytes(), details, errScanOutput
 	}
 	if err != nil {
-		if details := strings.TrimSpace(diagnostic.data.String()); details != "" {
-			return xml.data.Bytes(), fmt.Errorf("Nmap terminó con error: %s", details)
-		}
-		return xml.data.Bytes(), fmt.Errorf("No se pudo completar la ejecución de Nmap: %w", err)
+		return xml.data.Bytes(), details, fmt.Errorf("No se pudo completar la ejecución de Nmap: %w", err)
 	}
-	return xml.data.Bytes(), nil
+	return xml.data.Bytes(), details, nil
 }
 
 type limitedScanBuffer struct {
@@ -164,6 +181,7 @@ type scanJob struct {
 	Spec                         scanSpec
 	StartedAt, FinishedAt        time.Time
 	HasPartialXML                bool
+	Diagnostic                   scanDiagnostic
 }
 
 func (job scanJob) Active() bool {
@@ -189,7 +207,7 @@ type scanner struct {
 	closed  bool
 	timeout time.Duration
 	resolve func() (string, error)
-	run     func(context.Context, string, scanSpec) ([]byte, error)
+	run     func(context.Context, string, scanSpec) ([]byte, scanDiagnostic, error)
 	save    func(context.Context, scanJob, []byte) (string, error)
 }
 
@@ -236,7 +254,8 @@ func (s *scanner) start(ctx context.Context, reviewID string) (string, error) {
 }
 
 func (s *scanner) execute(ctx context.Context, executable string, job scanJob, lock *os.File) {
-	data, err := s.run(ctx, executable, job.Spec)
+	data, diagnostic, err := s.run(ctx, executable, job.Spec)
+	job.Diagnostic = diagnostic
 	s.mu.Lock()
 	contextErr := ctx.Err()
 	s.cancel()

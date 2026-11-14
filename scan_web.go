@@ -6,6 +6,9 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/netip"
+	"slices"
+	"strings"
 )
 
 type scanForm struct {
@@ -142,7 +145,71 @@ func (a *app) listScans(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	renderPage(w, http.StatusOK, "scan-runs.html", jobs)
+	query := r.URL.Query()
+	view := struct {
+		Jobs                 []scanJob
+		Total                int
+		Target, State, Error string
+		States               []string
+		Deleted              bool
+	}{
+		Jobs: jobs, Total: len(jobs), Deleted: query.Get("eliminada") == "1",
+		Target: strings.TrimSpace(query.Get("objetivo")), State: query.Get("estado"),
+		States: []string{"en curso", "completado", "cancelado", "fallido", "tiempo agotado", "interrumpido"},
+	}
+	var target netip.Addr
+	if view.Target != "" {
+		ip, err := netip.ParseAddr(view.Target)
+		if err != nil || ip.Zone() != "" {
+			view.Error = "Introduce una dirección IPv4 o IPv6 válida."
+		} else {
+			target = ip.Unmap()
+		}
+	}
+	if view.State != "" && !slices.Contains(view.States, view.State) {
+		view.Error = "Elige un estado de la lista."
+	}
+	if view.Error != "" {
+		renderPage(w, http.StatusUnprocessableEntity, "scan-runs.html", view)
+		return
+	}
+	if target.IsValid() || view.State != "" {
+		view.Jobs = slices.DeleteFunc(jobs, func(job scanJob) bool {
+			return (target.IsValid() && job.Spec.Target != target) ||
+				(view.State != "" && job.State != view.State)
+		})
+	}
+	renderPage(w, http.StatusOK, "scan-runs.html", view)
+}
+
+func (a *app) confirmScanDeletion(w http.ResponseWriter, r *http.Request) {
+	job, err := a.history.scanRun(r.Context(), r.PathValue("id"))
+	if respondLookupError(w, r, err) {
+		return
+	}
+	if !job.CanDelete() {
+		http.Error(w, errScanStillActive.Error(), http.StatusConflict)
+		return
+	}
+	view := struct {
+		Job  scanJob
+		CSRF string
+	}{Job: job, CSRF: a.csrfKey}
+	renderPage(w, http.StatusOK, "delete-scan.html", view)
+}
+
+func (a *app) deleteScan(w http.ResponseWriter, r *http.Request) {
+	if !a.checkForm(w, r) {
+		return
+	}
+	err := a.history.deleteScanRun(r.Context(), r.PathValue("id"))
+	if errors.Is(err, errScanStillActive) {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	}
+	if !respondLookupError(w, r, err) {
+		http.Redirect(w, r, "/escaneos?eliminada=1", http.StatusSeeOther)
+	}
 }
 
 func (a *app) downloadPartialScan(w http.ResponseWriter, r *http.Request) {

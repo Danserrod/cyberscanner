@@ -10,7 +10,7 @@ Extrae el ZIP de Windows, abre PowerShell en la carpeta extraída y ejecuta:
 .\cyberscanner.exe -port 0
 ```
 
-## Linux Mint y Kali x86-64
+## Linux x86-64
 
 Extrae el ZIP de Linux, abre una terminal en la carpeta extraída y ejecuta:
 
@@ -24,11 +24,17 @@ chmod +x cyberscanner-linux-amd64
 ## Probar el paquete
 
 1. Pulsa **Cargar ejemplo** para comprobar el informe ficticio de dos equipos y tres puertos abiertos.
-2. Abre **Historial → Evidencias** y descarga un ZIP. El paquete de evidencias contiene su propio manifiesto SHA-256.
+2. Abre **Historial → Evidencias** y descarga un ZIP. Extrae el paquete completo y abre `informe.html`. La sección **Archivos de evidencias** enlaza al XML, al inventario JSON y al manifiesto SHA-256.
 3. Cierra y vuelve a abrir CyberScanner. El informe de ejemplo debe seguir en el historial.
 4. Para ejecutar escaneos, instala Nmap por separado y comprueba su ruta y versión en **Diagnóstico de Nmap**. Usa **Nuevo escaneo** con una IP propia o autorizada. Para una prueba local puedes usar `127.0.0.1` y el perfil **Web**. Los puertos abiertos dependen de los servicios que tengas en ejecución. [Descargas oficiales de Nmap](https://nmap.org/download.html)
 
 El historial se guarda en los datos locales del usuario. Puedes seleccionar otra carpeta con `-data-dir`. La importación de XML y la comparación de informes también funcionan con una instalación de CyberScanner sola.
+
+## Actualizar desde una versión anterior
+
+Cierra CyberScanner y guarda una copia de `historial.db` antes de arrancar la versión nueva con la misma carpeta de datos. La aplicación actualiza la base al iniciar y conserva los informes. Para volver a ejecutar la versión anterior con ese historial, usa la copia de la base guardada antes de actualizar.
+
+En **Historial → Copia del historial** puedes descargar un respaldo. Para abrirlo en una carpeta nueva, añade `-port 0 -restore "ruta-del-archivo.db" -data-dir "ruta-de-la-carpeta-nueva"` al comando de arranque. En arranques posteriores, indica la carpeta recuperada únicamente con `-data-dir`.
 
 ## Verificar el ZIP descargado
 

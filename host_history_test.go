@@ -1,0 +1,120 @@
+package main
+
+import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+)
+
+func TestHostHistoryFindsExactNameAndPaginatesObservationDates(t *testing.T) {
+	t.Parallel()
+	ctx, dir := t.Context(), t.TempDir()
+	store, err := openHistory(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+	a := newApp(store, "127.0.0.1:8080")
+	var first, last string
+	for index := 0; index <= hostHistoryLimit; index++ {
+		xml := fmt.Sprintf(`<nmaprun scanner="nmap" start="%d">
+			<host><address addr="192.0.2.30" addrtype="ipv4"/>
+			<address addr="2001:db8::30" addrtype="ipv6"/>
+			<hostnames><hostname name="Estación.EXAMPLE.TEST."/></hostnames></host>
+			<host><address addr="192.0.2.31" addrtype="ipv4"/>
+			<hostnames><hostname name="otra-estación.example.test"/></hostnames></host></nmaprun>`, 1794418200+index*60)
+		id, err := a.persistReport(ctx, fmt.Sprintf("Observación %02d", index), []byte(xml), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.db.ExecContext(ctx, `UPDATE imports SET imported_at = ? WHERE id = ?`, 1000-index, id); err != nil {
+			t.Fatal(err)
+		}
+		if index == 0 {
+			first = id
+		}
+		last = id
+	}
+	if _, err := store.db.ExecContext(ctx, `ALTER TABLE imports DROP COLUMN observed_at; PRAGMA user_version = 6`); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	upgraded, err := openHistory(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer upgraded.db.Close()
+	call := localTestHandler(newApp(upgraded, a.host))
+	route := "/historial/equipo"
+	name := url.Values{"q": {"ESTACIÓN.example.test"}}
+	body := assertResponse(t, call(http.MethodGet, route+"?"+name.Encode(), nil).Result(), http.StatusOK,
+		"Direcciones observadas", "192.0.2.30", "2001:db8::30")
+	if strings.Contains(body, "192.0.2.31") {
+		t.Fatal("se mostró la dirección de otro equipo del mismo informe")
+	}
+	body = assertResponse(t, call(http.MethodGet, route+"?q=192.0.2.30", nil).Result(), http.StatusOK,
+		"Informes anteriores", "/informes/"+last)
+	if strings.Contains(body, "/informes/"+first) {
+		t.Fatal("el informe más antiguo apareció en la primera página")
+	}
+	body = assertResponse(t, call(http.MethodGet, route+"?ip=192.0.2.30&pagina=2", nil).Result(), http.StatusOK,
+		"Informes más recientes", "/informes/"+first)
+	if strings.Contains(body, "/informes/"+last) || strings.Contains(body, "Informes anteriores") {
+		t.Fatal("la última página contiene informes de la anterior o anuncia otra página")
+	}
+	assertResponse(t, call(http.MethodGet, route+"?ip=192.0.2.30&pagina=-1", nil).Result(),
+		http.StatusUnprocessableEntity, "número de página válido")
+}
+
+func TestHostHistoryTracksSecondaryIPv6AndOrdersByObservation(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, err := openHistory(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+	a := newApp(store, "127.0.0.1:8080")
+	newer := []byte(`<nmaprun scanner="nmap" start="1794538200">
+		<host><address addr="192.0.2.55" addrtype="ipv4"/>
+		<address addr="2001:0db8::20" addrtype="ipv6"/>
+		<ports><port protocol="tcp" portid="445"><state state="closed"/></port>
+		<port protocol="tcp" portid="8443"><state state="open"/><service name="https" method="table"/></port></ports></host>
+		<host><address addr="2001:db8::200" addrtype="ipv6"/>
+		<hostnames><hostname name="fuera.example.test"/></hostnames></host></nmaprun>`)
+	newID, err := a.persistReport(ctx, "Informe reciente", newer, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldID, err := a.persistReport(ctx, "Informe anterior", exampleXML, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.db.ExecContext(ctx, `UPDATE imports SET imported_at = 0 WHERE id = ?`, newID); err != nil {
+		t.Fatal(err)
+	}
+	const route = "/historial/equipo"
+	query := url.Values{"ip": {"2001:DB8:0:0:0:0:0:20"}}
+	guest := httptest.NewRecorder()
+	a.handler().ServeHTTP(guest, httptest.NewRequest(http.MethodGet, "http://"+a.host+route+"?"+query.Encode(), nil))
+	assertResponse(t, guest.Result(), http.StatusUnauthorized)
+	call := localTestHandler(a)
+	assertResponse(t, call(http.MethodGet, "/", nil).Result(), http.StatusOK, route)
+	body := assertResponse(t, call(http.MethodGet, route+"?"+query.Encode(), nil).Result(), http.StatusOK,
+		"Informes para <code>2001:db8::20</code>", "Cambios en los puertos abiertos",
+		"445/tcp", "closed", "8443/tcp", "Sin observación individual", "archivos.example.test",
+		"/informes/"+newID, "/informes/"+oldID)
+	if strings.Index(body, "Informe reciente") >= strings.LastIndex(body, "Informe anterior") ||
+		strings.Contains(body, "fuera.example.test") || strings.Contains(body, "web.example.test") {
+		t.Fatal("el orden o el alcance de los informes de la IP es incorrecto")
+	}
+	assertResponse(t, call(http.MethodGet, route+"?ip=incorrecta", nil).Result(), http.StatusUnprocessableEntity,
+		"Introduce una dirección IPv4 o IPv6 válida")
+	assertResponse(t, call(http.MethodGet, route+"?ip=192.0.2.1", nil).Result(), http.StatusOK,
+		"No hay observaciones disponibles")
+}

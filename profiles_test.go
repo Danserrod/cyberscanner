@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -22,7 +24,9 @@ func TestProfilesMigrateExistingHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Reconstruye el estado de la versión anterior en una base de datos temporal.
-	if _, err := old.db.ExecContext(ctx, `DROP TABLE scan_runs; DROP TABLE scan_profiles; PRAGMA user_version = 1`); err != nil {
+	if _, err := old.db.ExecContext(ctx, `DROP TABLE scan_runs; DROP TABLE scan_profiles;
+		ALTER TABLE imports DROP COLUMN observed_at; ALTER TABLE imports DROP COLUMN host_search; ALTER TABLE imports DROP COLUMN html_sha256;
+		PRAGMA user_version = 1`); err != nil {
 		t.Fatal(err)
 	}
 	if err := old.db.Close(); err != nil {
@@ -65,11 +69,11 @@ func TestProfilesCRUDAndReviewedSnapshot(t *testing.T) {
 	a := newApp(history, "127.0.0.1:8080")
 	defer a.scanner.shutdown()
 	a.scanner.resolve = func() (string, error) { return "nmap de prueba", nil }
-	a.scanner.run = func(_ context.Context, _ string, spec scanSpec) ([]byte, error) {
+	a.scanner.run = func(_ context.Context, _ string, spec scanSpec) ([]byte, scanDiagnostic, error) {
 		if spec.Target.String() != "127.0.0.1" || spec.Ports != "8080,443" || spec.ProfileName != "Prueba web" {
 			t.Errorf("la ejecución perdió el perfil revisado: %+v", spec)
 		}
-		return exampleXML, nil
+		return exampleXML, scanDiagnostic{}, nil
 	}
 	call := localTestHandler(a)
 	assertResponse(t, call(http.MethodGet, "/perfiles", nil).Result(), http.StatusOK, "Acceso remoto", "Crear perfil")
@@ -108,5 +112,24 @@ func TestProfilesCRUDAndReviewedSnapshot(t *testing.T) {
 	awaitScan(t, a.scanner)
 	job := a.scanner.current()
 	assertResponse(t, call(http.MethodGet, "/informes/"+job.ReportID, nil).Result(), http.StatusOK,
-		"Perfil utilizado", "Prueba web", "8080,443")
+		"Perfil utilizado", "Prueba web", "8080,443", "Duración de la ejecución", job.Duration(),
+		job.StartedDate(), job.FinishedDate())
+
+	restarted := localTestHandler(newApp(history, a.host))
+	response := restarted(http.MethodGet, "/informes/"+job.ReportID+"/evidencias.zip", nil)
+	if response.Code != http.StatusOK {
+		t.Fatalf("no se pudo exportar el ZIP: %d %s", response.Code, response.Body)
+	}
+	var summary evidenceSummary
+	files := readTestZip(t, response.Body.Bytes())
+	if err := json.Unmarshal(files["evidencias.json"], &summary); err != nil {
+		t.Fatal(err)
+	}
+	run := summary.Execution
+	if run == nil || run.ID != job.ID || run.Target != "127.0.0.1" || run.Profile != "Prueba web" ||
+		!slices.Equal(run.TCPPorts, []uint16{8080, 443}) || run.State != "completado" ||
+		run.StartedAt.UnixMilli() != job.StartedAt.UnixMilli() || run.FinishedAt.UnixMilli() != job.FinishedAt.UnixMilli() ||
+		run.DurationMillis != max(0, job.FinishedAt.UnixMilli()-job.StartedAt.UnixMilli()) {
+		t.Fatalf("instantánea de ejecución exportada: %+v", run)
+	}
 }

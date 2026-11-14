@@ -1,6 +1,6 @@
 # Revisión de licencias de CyberScanner
 
-Revisión del candidato `v0.1.0-rc.2` para Windows y Linux x86-64. El paquete contiene el ejecutable de CyberScanner, documentación, la licencia del proyecto, avisos de terceros y dos inventarios XML ficticios. Nmap y Npcap se instalan por separado.
+Revisión de los paquetes para Windows y Linux x86-64. Cada paquete contiene el ejecutable de CyberScanner, documentación, la licencia del proyecto, avisos de terceros y dos inventarios XML ficticios. Nmap y Npcap se instalan por separado.
 
 ## Nmap y Npcap
 
@@ -14,6 +14,8 @@ Revisión del candidato `v0.1.0-rc.2` para Windows y Linux x86-64. El paquete co
 | Go, `golang.org/x/sys`, `modernc.org/sqlite`, `modernc.org/libc`, `modernc.org/mathutil`, `modernc.org/memory`, `github.com/remyoudompheng/bigfft` y `github.com/google/uuid` | BSD de tres cláusulas, con los avisos adicionales de cada componente. |
 | `github.com/dustin/go-humanize`, `github.com/mattn/go-isatty`, `github.com/ncruces/go-strftime` y musl a través de `modernc.org/libc` | MIT, con atribuciones en sus textos originales. |
 | Núcleo SQLite incorporado por `modernc.org/sqlite` | Dedicación al dominio público. La traducción y el controlador de `modernc.org/sqlite` conservan sus avisos. |
+| `codeberg.org/go-pdf/fpdf` | MIT. |
+| Fuentes Go Regular y Go Bold de `golang.org/x/image` | BSD de tres cláusulas. El paquete incluye el aviso de Bigelow & Holmes. |
 
 `COMPONENTES.txt` enumera los módulos que la compilación de ese sistema utiliza. La carpeta `licenses/` conserva los textos de Go y de los módulos, incluidos los avisos heredados de `modernc.org/sqlite` y `modernc.org/libc`. Los avisos originales pueden mencionar dependencias de prueba y componentes que no se enlazan en CyberScanner. [Avisos de modernc.org/sqlite](https://gitlab.com/cznic/sqlite/-/blob/v1.60.1/LICENSE-3RD-PARTY.md) · [Declaración de SQLite](https://sqlite.org/copyright.html)
 

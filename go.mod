@@ -3,6 +3,8 @@ module cyberscanner
 go 1.26.0
 
 require (
+	codeberg.org/go-pdf/fpdf v0.12.0
+	golang.org/x/image v0.40.0
 	golang.org/x/sys v0.48.0
 	modernc.org/sqlite v1.60.1
 )

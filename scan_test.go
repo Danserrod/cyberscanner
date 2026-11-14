@@ -3,8 +3,10 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"strings"
@@ -44,9 +46,10 @@ func TestScanUsesReviewedScopeAndSavesReport(t *testing.T) {
 	defer a.scanner.shutdown()
 	a.scanner.resolve = func() (string, error) { return "nmap de prueba", nil }
 	started := make(chan scanSpec, 1)
-	a.scanner.run = func(_ context.Context, _ string, spec scanSpec) ([]byte, error) {
+	a.scanner.run = func(_ context.Context, _ string, spec scanSpec) ([]byte, scanDiagnostic, error) {
 		started <- spec
-		return []byte(`<nmaprun scanner="nmap" version="demo"><host><status state="up" reason="user-set"/><address addr="127.0.0.1" addrtype="ipv4"/><ports><extraports state="closed" count="2"/></ports></host><runstats><finished exit="success"/></runstats></nmaprun>`), nil
+		code := 0
+		return []byte(`<nmaprun scanner="nmap" version="demo"><host><status state="up" reason="user-set"/><address addr="127.0.0.1" addrtype="ipv4"/><ports><extraports state="closed" count="2"/></ports></host><runstats><finished exit="success"/></runstats></nmaprun>`), scanDiagnostic{ExitCode: &code}, nil
 	}
 	call := localTestHandler(a)
 	assertResponse(t, call(http.MethodGet, "/escaneos/nuevo", nil).Result(), http.StatusOK, "Dirección IP", "Puertos TCP")
@@ -87,7 +90,8 @@ func TestScanUsesReviewedScopeAndSavesReport(t *testing.T) {
 	assertResponse(t, call(http.MethodGet, "/", nil).Result(), http.StatusOK, "Nmap · 127.0.0.1", job.ReportID)
 	assertResponse(t, call(http.MethodGet, "/escaneos", nil).Result(), http.StatusOK, "completado", job.ID, job.ReportID)
 	restarted := newApp(history, a.host)
-	assertResponse(t, localTestHandler(restarted)(http.MethodGet, route, nil).Result(), http.StatusOK, "Escaneo completado", "Abrir informe")
+	assertResponse(t, localTestHandler(restarted)(http.MethodGet, route, nil).Result(), http.StatusOK,
+		"Escaneo completado", "Abrir informe", "<dt>Código de salida de Nmap</dt><dd>0</dd>")
 	if err := history.deleteReport(t.Context(), job.ReportID); err != nil {
 		t.Fatal(err)
 	}
@@ -118,12 +122,14 @@ func TestScanStopsAndReleasesSlot(t *testing.T) {
 				store:   store,
 				timeout: test.timeout,
 				resolve: func() (string, error) { return "nmap de prueba", nil },
-				run: func(ctx context.Context, _ string, _ scanSpec) ([]byte, error) {
+				run: func(ctx context.Context, _ string, _ scanSpec) ([]byte, scanDiagnostic, error) {
 					if test.fail {
-						return partial, errors.New("error simulado de Nmap")
+						code := 1
+						diagnostic := scanDiagnostic{ExitCode: &code, Output: "<nmap> advertencia", Truncated: true}
+						return partial, diagnostic, errors.New("error simulado de Nmap")
 					}
 					<-ctx.Done()
-					return partial, ctx.Err()
+					return partial, scanDiagnostic{}, ctx.Err()
 				},
 			}
 			defer s.shutdown()
@@ -159,6 +165,48 @@ func TestScanStopsAndReleasesSlot(t *testing.T) {
 			}
 			call := localTestHandler(newApp(store, "127.0.0.1:8080"))
 			assertResponse(t, call(http.MethodGet, "/escaneos/"+id+"/xml-parcial", nil).Result(), http.StatusOK, string(partial))
+			zipRoute := "/escaneos/" + id + "/evidencias.zip"
+			response := call(http.MethodGet, zipRoute, nil)
+			if response.Code != http.StatusOK || response.Header().Get("Content-Type") != "application/zip" {
+				t.Fatalf("descarga ZIP inesperada: %d %s", response.Code, response.Body)
+			}
+			files := readTestZip(t, response.Body.Bytes())
+			var summary incompleteScanSummary
+			if err := json.Unmarshal(files["ejecucion.json"], &summary); err != nil {
+				t.Fatal(err)
+			}
+			if summary.SchemaVersion != 1 || summary.ID != id || summary.State != test.finalState ||
+				summary.Target != "127.0.0.1" || len(summary.TCPPorts) != 1 || summary.TCPPorts[0] != 80 ||
+				summary.FinishedAt.IsZero() || summary.Message != job.Message ||
+				summary.PartialXMLFile != "nmap/resultado-parcial.xml" || !bytes.Equal(files[summary.PartialXMLFile], partial) {
+				t.Fatalf("resumen o XML parcial inesperado: %+v", summary)
+			}
+			manifest := string(files["hashes.sha256"])
+			for name, data := range files {
+				if name != "hashes.sha256" && !strings.Contains(manifest, sha256Hex(data)+"  "+name+"\n") {
+					t.Errorf("falta la huella de %s", name)
+				}
+			}
+			if test.fail {
+				assertResponse(t, call(http.MethodGet, "/escaneos/"+id, nil).Result(), http.StatusOK,
+					"<dt>Código de salida de Nmap</dt><dd>1</dd>", "&lt;nmap&gt; advertencia", "primeros 2 KiB")
+				if len(files) != 4 || summary.ExitCode == nil || *summary.ExitCode != 1 || !summary.DiagnosticTruncated ||
+					summary.DiagnosticFile != "nmap/diagnostico.txt" || string(files[summary.DiagnosticFile]) != "<nmap> advertencia\n" {
+					t.Errorf("el ZIP perdió el diagnóstico: %+v", summary)
+				}
+				guest := httptest.NewRecorder()
+				newApp(store, "127.0.0.1:8080").handler().ServeHTTP(guest,
+					httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+zipRoute, nil))
+				assertResponse(t, guest.Result(), http.StatusUnauthorized)
+			} else {
+				if len(files) != 3 || summary.ExitCode != nil || summary.DiagnosticFile != "" {
+					t.Errorf("el ZIP incluye un diagnóstico inexistente: %+v", summary)
+				}
+				body := assertResponse(t, call(http.MethodGet, "/escaneos/"+id, nil).Result(), http.StatusOK)
+				if strings.Contains(body, "Código de salida de Nmap") {
+					t.Fatal("se mostró un código de salida que no estaba disponible")
+				}
+			}
 			if _, err := s.start(t.Context(), s.prepare(spec).ID); err != nil {
 				t.Fatalf("el escaneo anterior no liberó el turno: %v", err)
 			}

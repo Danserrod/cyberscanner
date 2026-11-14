@@ -8,41 +8,106 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 )
 
+const (
+	evidenceReportName   = "informe.html"
+	evidenceXMLName      = "nmap/resultado.xml"
+	evidenceJSONName     = "evidencias.json"
+	evidenceManifestName = "hashes.sha256"
+)
+
 type storedEvidence struct {
-	Entry     historyEntry
-	Original  []byte
-	Report    []byte
-	XMLSHA256 string
+	Entry      historyEntry
+	Original   []byte
+	Report     []byte
+	XMLSHA256  string
+	HTMLSHA256 string
+	Execution  *evidenceExecution
+	Diagnostic scanDiagnostic
 }
 
 type evidenceSummary struct {
-	SchemaVersion     int       `json:"schema_version"`
-	ReportID          string    `json:"report_id"`
-	Source            string    `json:"source"`
-	RecordedAt        time.Time `json:"recorded_at"`
-	ScanStartedAt     time.Time `json:"scan_started_at,omitzero"`
-	NmapVersion       string    `json:"nmap_version,omitempty"`
-	ScanExit          string    `json:"scan_exit,omitempty"`
-	HostCount         int       `json:"host_count"`
-	OpenPortCount     int       `json:"open_port_count"`
-	OriginalXMLSHA256 string    `json:"original_xml_sha256"`
-	Hosts             []host    `json:"hosts"`
+	SchemaVersion     int                 `json:"schema_version"`
+	ReportID          string              `json:"report_id"`
+	Source            string              `json:"source"`
+	RecordedAt        time.Time           `json:"recorded_at"`
+	ScanStartedAt     time.Time           `json:"scan_started_at,omitzero"`
+	NmapVersion       string              `json:"nmap_version,omitempty"`
+	ScanExit          string              `json:"scan_exit,omitempty"`
+	HostCount         int                 `json:"host_count"`
+	OpenPortCount     int                 `json:"open_port_count"`
+	OriginalXMLSHA256 string              `json:"original_xml_sha256"`
+	Hosts             []host              `json:"hosts"`
+	Execution         *evidenceExecution  `json:"execution,omitempty"`
+	Diagnostic        *evidenceDiagnostic `json:"diagnostic,omitempty"`
+}
+
+type evidenceDiagnostic struct {
+	ExitCode  *int   `json:"exit_code,omitempty"`
+	File      string `json:"file,omitempty"`
+	Truncated bool   `json:"truncated"`
+}
+
+type evidenceExecution struct {
+	ID             string    `json:"id"`
+	Target         string    `json:"target"`
+	Profile        string    `json:"profile,omitempty"`
+	TCPPorts       []uint16  `json:"requested_tcp_ports"`
+	StartedAt      time.Time `json:"started_at"`
+	FinishedAt     time.Time `json:"finished_at"`
+	DurationMillis int64     `json:"duration_ms"`
+	State          string    `json:"state"`
 }
 
 func (store *historyStore) evidence(ctx context.Context, id string) (storedEvidence, error) {
 	var evidence storedEvidence
 	entry := &evidence.Entry
 	entry.ID = id
-	var recordedAt int64
-	err := store.db.QueryRowContext(ctx, `SELECT source, version, imported_at, hosts, open_ports,
-		xml_sha256, original_xml, report_html FROM imports WHERE id = ?`, id).Scan(
+	var recordedAt, startedAt, finishedAt int64
+	var run evidenceExecution
+	var ports string
+	err := store.db.QueryRowContext(ctx, `SELECT i.source, i.version, i.imported_at, i.hosts, i.open_ports,
+		i.xml_sha256, i.original_xml, i.report_html, coalesce(i.html_sha256, ''),
+		coalesce(s.id, ''), coalesce(s.target, ''), coalesce(s.profile_name, ''), coalesce(s.ports, ''),
+		coalesce(s.started_at, 0), coalesce(s.finished_at, 0), coalesce(s.state, ''),
+		s.exit_code, coalesce(s.diagnostic, ''), coalesce(s.diagnostic_truncated, 0)
+		FROM imports i LEFT JOIN scan_runs s ON s.report_id = i.id WHERE i.id = ?`, id).Scan(
 		&entry.Source, &entry.Version, &recordedAt, &entry.Hosts, &entry.OpenPorts,
-		&evidence.XMLSHA256, &evidence.Original, &evidence.Report)
+		&evidence.XMLSHA256, &evidence.Original, &evidence.Report, &evidence.HTMLSHA256,
+		&run.ID, &run.Target, &run.Profile, &ports, &startedAt, &finishedAt, &run.State,
+		&evidence.Diagnostic.ExitCode, &evidence.Diagnostic.Output, &evidence.Diagnostic.Truncated)
+	if err != nil {
+		return storedEvidence{}, err
+	}
 	entry.ImportedAt = time.UnixMilli(recordedAt).UTC()
-	return evidence, err
+	if run.ID != "" {
+		run.TCPPorts, err = evidencePorts(ports)
+		if err != nil {
+			return storedEvidence{}, err
+		}
+		run.StartedAt = time.UnixMilli(startedAt).UTC()
+		run.FinishedAt = time.UnixMilli(finishedAt).UTC()
+		run.DurationMillis = max(0, finishedAt-startedAt)
+		evidence.Execution = &run
+	}
+	return evidence, nil
+}
+
+func evidencePorts(saved string) ([]uint16, error) {
+	fields := strings.Split(saved, ",")
+	ports := make([]uint16, 0, len(fields))
+	for _, field := range fields {
+		port, err := strconv.ParseUint(field, 10, 16)
+		if err != nil || port == 0 {
+			return nil, fmt.Errorf("puerto TCP guardado no válido: %q", field)
+		}
+		ports = append(ports, uint16(port))
+	}
+	return ports, nil
 }
 
 func sha256Hex(data []byte) string {
@@ -50,7 +115,30 @@ func sha256Hex(data []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func createEvidenceZip(evidence storedEvidence) ([]byte, error) {
+func reportWithEvidenceLinks(report []byte, includeDiagnosticFile bool) []byte {
+	links := `    <section class="panel" aria-labelledby="evidence-files-title">
+      <h2 id="evidence-files-title">Archivos de evidencias</h2>
+      <ul class="evidence-files">
+        <li><a href="` + evidenceXMLName + `" download>XML original de Nmap</a></li>
+        <li><a href="` + evidenceJSONName + `" download>Inventario JSON</a></li>
+        <li><a href="` + evidenceManifestName + `" download>Manifiesto SHA-256</a></li>
+`
+	if includeDiagnosticFile {
+		links += `        <li><a href="` + diagnosticName + `" download>Diagnóstico de Nmap</a></li>
+`
+	}
+	links += `      </ul>
+    </section>
+`
+	// El HTML guardado es inmutable. Solo se añade esta sección a la copia del ZIP.
+	end := bytes.LastIndex(report, []byte("  </main>"))
+	if end < 0 {
+		end = len(report)
+	}
+	return bytes.Join([][]byte{report[:end], []byte(links), report[end:]}, nil)
+}
+
+func createEvidenceZip(evidence storedEvidence, includeDiagnostic bool) ([]byte, error) {
 	inv, err := readInventory(evidence.Original)
 	if err != nil {
 		return nil, errInvalidInventory
@@ -60,23 +148,41 @@ func createEvidenceZip(evidence storedEvidence) ([]byte, error) {
 	if hosts == nil {
 		hosts = []host{}
 	}
-	summary, err := json.MarshalIndent(evidenceSummary{
+	summary := evidenceSummary{
 		SchemaVersion: 1, ReportID: entry.ID, Source: entry.Source, RecordedAt: entry.ImportedAt,
 		ScanStartedAt: inv.startTime(), NmapVersion: entry.Version, ScanExit: inv.Finished.Exit,
 		HostCount: entry.Hosts, OpenPortCount: entry.OpenPorts, OriginalXMLSHA256: evidence.XMLSHA256,
-		Hosts: hosts,
-	}, "", "  ")
+		Hosts: hosts, Execution: evidence.Execution,
+	}
+	diagnostic := evidence.Diagnostic
+	if includeDiagnostic && diagnostic.Available() {
+		summary.Diagnostic = &evidenceDiagnostic{ExitCode: diagnostic.ExitCode, Truncated: diagnostic.Truncated}
+		if diagnostic.Output != "" {
+			summary.Diagnostic.File = diagnosticName
+		}
+	}
+	data, err := json.MarshalIndent(summary, "", "  ")
 	if err != nil {
 		return nil, err
 	}
-	files := []struct {
-		name string
-		data []byte
-	}{
-		{"informe.html", evidence.Report},
-		{"nmap/resultado.xml", evidence.Original},
-		{"evidencias.json", append(summary, '\n')},
+	hasDiagnosticFile := summary.Diagnostic != nil && summary.Diagnostic.File != ""
+	files := []evidenceFile{
+		{evidenceReportName, reportWithEvidenceLinks(evidence.Report, hasDiagnosticFile)},
+		{evidenceXMLName, evidence.Original},
+		{evidenceJSONName, append(data, '\n')},
 	}
+	if hasDiagnosticFile {
+		files = append(files, evidenceFile{diagnosticName, []byte(diagnostic.Output + "\n")})
+	}
+	return zipEvidence(files)
+}
+
+type evidenceFile struct {
+	name string
+	data []byte
+}
+
+func zipEvidence(files []evidenceFile) ([]byte, error) {
 	var archive, manifest bytes.Buffer
 	writer := zip.NewWriter(&archive)
 	for _, file := range files {
@@ -85,7 +191,7 @@ func createEvidenceZip(evidence storedEvidence) ([]byte, error) {
 			return nil, err
 		}
 	}
-	if err := writeZipFile(writer, "hashes.sha256", manifest.Bytes()); err != nil {
+	if err := writeZipFile(writer, evidenceManifestName, manifest.Bytes()); err != nil {
 		return nil, err
 	}
 	if err := writer.Close(); err != nil {

@@ -87,6 +87,9 @@ try {
                 $directory = Split-Path -LiteralPath $directory
             }
         }
+        $goFontModule = (Invoke-Go @('list', '-m', '-f', '{{.Path}}@{{.Version}}|{{.Dir}}', 'golang.org/x/image'))
+        $goFontComponent, $goFontRoot = $goFontModule -split '\|', 2
+        $files["licenses/$goFontComponent/font/gofont/ttfs/README"] = Join-Path $goFontRoot 'font/gofont/ttfs/README'
         $buildInfo = @("CyberScanner $Version", "Objetivo $target/amd64", "Compilador $goVersion", 'CGO_ENABLED=0', '',
             'Módulos usados por la compilación') + @($modules | Sort-Object) + @('', 'Los textos de terceros están en licenses/.',
             'Nmap se instala por separado. Consulte LICENCIAS.md.')

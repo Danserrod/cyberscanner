@@ -46,6 +46,58 @@ func TestHistoryFiltersUseUTCAndRecordedPorts(t *testing.T) {
 		"La fecha final debe ser igual o posterior")
 }
 
+func TestHistorySearchByHostAfterUpgrade(t *testing.T) {
+	t.Parallel()
+	ctx, dir := t.Context(), t.TempDir()
+	history, err := openHistory(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer history.db.Close()
+	oldReport, err := newApp(history, "127.0.0.1:8080").persistReport(ctx, "Primer inventario.xml", exampleXML, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := history.db.ExecContext(ctx, `ALTER TABLE imports DROP COLUMN observed_at; ALTER TABLE imports DROP COLUMN host_search;
+		ALTER TABLE scan_runs DROP COLUMN exit_code; ALTER TABLE scan_runs DROP COLUMN diagnostic;
+		ALTER TABLE scan_runs DROP COLUMN diagnostic_truncated; PRAGMA user_version = 4`); err != nil {
+		t.Fatal(err)
+	}
+	if err := history.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	upgraded, err := openHistory(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer upgraded.db.Close()
+	a := newApp(upgraded, "127.0.0.1:8080")
+	newReport, err := a.persistReport(ctx, "Segundo inventario.xml", []byte(`<nmaprun scanner="nmap">
+		<host><address addr="192.0.2.100" addrtype="ipv4"/>
+		<hostnames><hostname name="Otro.example.test"/></hostnames></host></nmaprun>`), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := localTestHandler(a)
+	for _, sample := range []struct{ query, included, excluded string }{
+		{"192.0.2.10", oldReport, newReport},
+		{"  ARCHIVOS.EXAMPLE  ", oldReport, newReport},
+		{"2001:0DB8:0000:0000:0000:0000:0000:0020", oldReport, newReport},
+		{"otro.example.test", newReport, oldReport},
+	} {
+		query := url.Values{"q": {sample.query}}
+		body := assertResponse(t, call(http.MethodGet, "/?"+query.Encode(), nil).Result(),
+			http.StatusOK, "1 de 2 informes", "/informes/"+sample.included)
+		if strings.Contains(body, "/informes/"+sample.excluded) {
+			t.Errorf("la búsqueda %q incluyó el otro informe", sample.query)
+		}
+	}
+	assertResponse(t, call(http.MethodGet, "/?q=192.0.2.1", nil).Result(), http.StatusOK,
+		"No hay informes que coincidan con los filtros")
+	assertResponse(t, call(http.MethodGet, "/?q=192.0.2.10&puertos=sin-abiertos", nil).Result(), http.StatusOK,
+		"No hay informes que coincidan con los filtros")
+}
+
 func TestDeleteReportRequiresPostAndRemovesEvidence(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

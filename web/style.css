@@ -68,10 +68,12 @@ a:hover { text-decoration-thickness: .14em; }
 .review-details { margin-bottom: 1rem; }
 .review-details dd, .job-message { overflow-wrap: anywhere; }
 .job-message { white-space: pre-wrap; margin-bottom: 1rem; }
+.scan-diagnostic { white-space: pre-wrap; overflow-wrap: anywhere; }
 .history { margin-top: 2rem; }
 .history-summary dd { font-weight: 650; }
 .history-filters { margin-bottom: 1rem; }
 .history-fields { display: grid; grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, .8fr)) minmax(0, 1.2fr); gap: 0 .9rem; }
+.scan-run-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .history-fields input, .history-fields select { min-width: 0; }
 .notice-ok { margin: 0 0 1rem; padding: .7rem .9rem; border-radius: .5rem; color: #12604c; background: #e6f2eb; }
 .diagnostics-details { display: grid; gap: .75rem; }

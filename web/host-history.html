@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Seguimiento de equipos · CyberScanner</title>
+  <link rel="stylesheet" href="/estilos.css">
+</head>
+<body>
+  <header class="bar"><div class="wrap brand"><a href="/">CyberScanner</a></div></header>
+  <main class="wrap content">
+    <div class="page-heading">
+      <div>
+        <h1>Seguimiento de equipos</h1>
+        <p class="intro">Consulta las observaciones guardadas por IP o nombre de equipo.</p>
+      </div>
+      <a href="/#historial">Volver al historial</a>
+    </div>
+    {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+    <form class="panel history-filters scan-panel" action="/historial/equipo" method="get" role="search" aria-label="Buscar equipo">
+      <div class="field">
+        <label for="q">Dirección IP o nombre exacto del equipo</label>
+        <input id="q" name="q" type="search" value="{{.Target}}" maxlength="254" spellcheck="false" required>
+      </div>
+      <button type="submit">Ver observaciones</button>
+    </form>
+    {{if and .Target (not .Error)}}
+    {{if .Unreadable}}<p class="hint">Informes que no se pudieron leer: {{.Unreadable}}.</p>{{end}}
+    {{if .ByName}}
+      {{if .Addresses}}
+        <section class="panel scan-panel" aria-labelledby="addresses-title">
+          <h2 id="addresses-title">Direcciones observadas para {{.Target}}</h2>
+          <p class="hint">Elige una IP para abrir su historial.</p>
+          <ul class="address-list">
+            {{range .Addresses}}<li><a href="/historial/equipo?ip={{.String}}"><code>{{.}}</code></a></li>{{end}}
+          </ul>
+        </section>
+      {{else}}
+        <p class="empty">No hay direcciones guardadas para este nombre.</p>
+      {{end}}
+    {{else}}
+    {{if .Reports}}
+    <h2>Informes para <code>{{.Target}}</code></h2>
+    <p class="hint">La misma dirección IP puede corresponder a distintos equipos con el tiempo.</p>
+    {{if .Changes}}
+    <section class="panel host" aria-labelledby="changes-title">
+      <h3 id="changes-title">Cambios en los puertos abiertos y sus servicios</h3>
+      <p class="hint">Un puerto ausente puede estar fuera del alcance o agrupado por Nmap.</p>
+      <div class="table-frame" tabindex="0" role="region" aria-labelledby="changes-title">
+        <table>
+          <thead><tr><th scope="col">Puerto</th><th scope="col">Informe anterior</th><th scope="col">Informe más reciente</th></tr></thead>
+          <tbody>{{range .Changes}}<tr>
+            <th scope="row"><code>{{.Endpoint.Port}}/{{.Endpoint.Protocol}}</code></th>
+            <td>{{if .Base.State.Value}}{{.Base.State.Value}}{{else}}Sin observación individual{{end}} {{.Base.Service.Detail}}</td>
+            <td>{{if .Current.State.Value}}{{.Current.State.Value}}{{else}}Sin observación individual{{end}} {{.Current.Service.Detail}}</td>
+          </tr>{{end}}</tbody>
+        </table>
+      </div>
+    </section>
+    {{end}}
+    {{range .Reports}}
+      <details class="panel host">
+        <summary><strong>{{.DateLabel}}</strong> · {{.Source}}{{if .ByImport}} · Fecha de registro{{end}}</summary>
+        {{range .Hosts}}
+          {{if .Names}}<p class="host-meta">{{range .Names}}<span>{{.Name}}</span>{{end}}</p>{{end}}
+          {{if .Ports}}
+          <div class="table-frame" tabindex="0" role="region" aria-label="Puertos del informe">
+            <table>
+              <thead><tr><th scope="col">Puerto</th><th scope="col">Estado</th><th scope="col">Servicio</th></tr></thead>
+              <tbody>{{range .Ports}}<tr>
+                <th scope="row"><code>{{.Number}}/{{.Protocol}}</code></th>
+                <td>{{if .State.Value}}{{.State.Value}}{{else}}—{{end}}</td>
+                <td>{{if .Service.Detail}}{{.Service.Detail}}{{else}}—{{end}}
+                  {{if .Service.MethodLabel}}<small class="observation-method">{{.Service.MethodLabel}}</small>{{end}}</td>
+              </tr>{{end}}</tbody>
+            </table>
+          </div>
+          {{else if not .Grouped}}<p class="hint">El informe no registra puertos individuales para esta dirección.</p>{{end}}
+          {{range .Grouped}}<p class="hint">Nmap agrupó {{.Count}} puertos con estado <code>{{.State}}</code>.</p>{{end}}
+        {{end}}
+        <p class="hint"><a href="/informes/{{.ID}}">Abrir informe completo</a></p>
+      </details>
+    {{end}}
+    {{else}}
+    <p class="empty">No hay observaciones disponibles para esta dirección IP.</p>
+    {{end}}
+    {{if or .Previous .Next}}
+    <nav class="actions" aria-label="Páginas del historial del equipo">
+      {{if .Previous}}<a href="/historial/equipo?ip={{.Target}}&amp;pagina={{.Previous}}">Informes más recientes</a>{{end}}
+      <span>Página {{.Page}}</span>
+      {{if .Next}}<a href="/historial/equipo?ip={{.Target}}&amp;pagina={{.Next}}">Informes anteriores</a>{{end}}
+    </nav>
+    {{end}}
+    {{end}}
+    {{end}}
+  </main>
+</body>
+</html>

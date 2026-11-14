@@ -22,11 +22,17 @@ var version = "desarrollo"
 func main() {
 	port := flag.Int("port", 8080, "puerto local; 0 elige uno libre")
 	dataDir := flag.String("data-dir", "", "carpeta del historial (por defecto, datos locales del usuario)")
+	restore := flag.String("restore", "", "abrir una copia del historial en la carpeta nueva indicada con -data-dir")
 	showVersion := flag.Bool("version", false, "mostrar la versión y salir")
 	flag.Parse()
 	if *showVersion {
 		fmt.Println("CyberScanner", version)
 		return
+	}
+	if *restore != "" {
+		if err := restoreHistory(context.Background(), *restore, *dataDir); err != nil {
+			log.Fatal(err)
+		}
 	}
 	if err := run(*port, *dataDir); err != nil {
 		log.Fatal(err)

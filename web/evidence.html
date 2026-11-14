@@ -18,16 +18,31 @@
     </div>
     <div class="compare-grid">
       <section class="panel" aria-labelledby="integrity-title">
-        <h2 id="integrity-title">Integridad del XML</h2>
-        {{if .Matches}}
+        <h2 id="integrity-title">Integridad de los archivos</h2>
+        <h3>XML original</h3>
+        {{if eq .XML.Saved .XML.Actual}}
           <p class="integrity-ok">El XML coincide con la huella guardada.</p>
         {{else}}
           <p class="error" role="alert">El XML ha cambiado respecto a la huella guardada.</p>
         {{end}}
         <dl class="integrity-hashes">
-          <dt>SHA-256 guardado</dt><dd><code>{{.SavedHash}}</code></dd>
-          {{if not .Matches}}<dt>SHA-256 calculado ahora</dt><dd><code>{{.ActualHash}}</code></dd>{{end}}
+          <dt>SHA-256 guardado</dt><dd><code>{{.XML.Saved}}</code></dd>
+          {{if ne .XML.Saved .XML.Actual}}<dt>SHA-256 calculado ahora</dt><dd><code>{{.XML.Actual}}</code></dd>{{end}}
         </dl>
+        <h3>Informe HTML</h3>
+        {{if not .HTML.Saved}}
+          <p class="hint">Este informe es anterior al registro de la huella del HTML. Su SHA-256 se calcula al exportar.</p>
+        {{else}}
+          {{if .HTML.Changed}}
+            <p class="error" role="alert">El HTML ha cambiado respecto a la huella guardada.</p>
+          {{else}}
+            <p class="integrity-ok">El HTML coincide con la huella guardada.</p>
+          {{end}}
+          <dl class="integrity-hashes">
+            <dt>SHA-256 guardado</dt><dd><code>{{.HTML.Saved}}</code></dd>
+            {{if .HTML.Changed}}<dt>SHA-256 calculado ahora</dt><dd><code>{{.HTML.Actual}}</code></dd>{{end}}
+          </dl>
+        {{end}}
       </section>
       <section class="panel" aria-labelledby="archive-title">
         <h2 id="archive-title">Paquete de evidencias</h2>
@@ -35,12 +50,22 @@
           <li>Informe HTML</li>
           <li>XML original de Nmap</li>
           <li>Inventario normalizado en JSON</li>
-          <li>Huellas SHA-256 de los tres archivos</li>
+          <li>Manifiesto SHA-256</li>
         </ul>
-        <div class="actions">
-          {{if .Matches}}<a class="button" href="/informes/{{.Entry.ID}}/evidencias.zip">Descargar ZIP</a>{{end}}
-          <a href="/informes/{{.Entry.ID}}">Abrir informe</a>
-        </div>
+        {{if and .CanDownload .HasDiagnostic}}
+          <form method="get" action="/informes/{{.Entry.ID}}/evidencias.zip">
+            <label class="check"><input type="checkbox" name="diagnostico" value="1"> Incluir diagnóstico de Nmap</label>
+            <div class="actions">
+              <button type="submit">Descargar ZIP</button>
+              <a href="/informes/{{.Entry.ID}}">Abrir informe</a>
+            </div>
+          </form>
+        {{else}}
+          <div class="actions">
+            {{if .CanDownload}}<a class="button" href="/informes/{{.Entry.ID}}/evidencias.zip">Descargar ZIP</a>{{end}}
+            <a href="/informes/{{.Entry.ID}}">Abrir informe</a>
+          </div>
+        {{end}}
       </section>
     </div>
   </main>

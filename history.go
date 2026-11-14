@@ -14,6 +14,8 @@ import (
 )
 
 const dateLayout = "02/01/2006 · 15:04:05 UTC"
+const historySchemaVersion = 7
+const historyFilename = "historial.db"
 
 type historyStore struct {
 	db   *sql.DB
@@ -23,8 +25,10 @@ type historyStore struct {
 type historyEntry struct {
 	ID, Source, Version string
 	ImportedAt          time.Time
+	ObservedAt          time.Time
 	Hosts, OpenPorts    int
 	EvidenceBytes       int64
+	HostSearch          string
 }
 
 func (entry historyEntry) Date() string {
@@ -57,7 +61,7 @@ func openHistory(ctx context.Context, dir string) (*historyStore, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("crear la carpeta del historial: %w", err)
 	}
-	path := filepath.Join(dir, "historial.db")
+	path := filepath.Join(dir, historyFilename)
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("abrir el archivo del historial: %w", err)
@@ -65,12 +69,7 @@ func openHistory(ctx context.Context, dir string) (*historyStore, error) {
 	if err := file.Close(); err != nil {
 		return nil, err
 	}
-	dbPath := filepath.ToSlash(path)
-	if !strings.HasPrefix(dbPath, "/") {
-		dbPath = "/" + dbPath
-	}
-	dsn := url.URL{Scheme: "file", Path: dbPath, RawQuery: "_pragma=busy_timeout%285000%29&_pragma=foreign_keys%281%29&_txlock=immediate"}
-	db, err := sql.Open("sqlite", dsn.String())
+	db, err := sql.Open("sqlite", historyDSN(path, "_pragma=busy_timeout%285000%29&_pragma=foreign_keys%281%29&_pragma=trusted_schema%280%29&_txlock=immediate"))
 	if err != nil {
 		return nil, err
 	}
@@ -80,6 +79,15 @@ func openHistory(ctx context.Context, dir string) (*historyStore, error) {
 		return nil, fmt.Errorf("preparar el historial SQLite: %w", err)
 	}
 	return &historyStore{db: db, path: path}, nil
+}
+
+func historyDSN(path, query string) string {
+	dbPath := filepath.ToSlash(path)
+	if !strings.HasPrefix(dbPath, "/") {
+		dbPath = "/" + dbPath
+	}
+	dsn := url.URL{Scheme: "file", Path: dbPath, RawQuery: query}
+	return dsn.String()
 }
 
 func migrateHistory(ctx context.Context, db *sql.DB) error {
@@ -137,10 +145,32 @@ func migrateHistory(ctx context.Context, db *sql.DB) error {
 		)`); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `PRAGMA user_version = 3`); err != nil {
+		fallthrough
+	case 3:
+		if _, err := tx.ExecContext(ctx, `ALTER TABLE imports ADD COLUMN html_sha256 TEXT`); err != nil {
 			return err
 		}
-	case 3:
+		fallthrough
+	case 4:
+		if err := migrateHistoryHostSearch(ctx, tx); err != nil {
+			return err
+		}
+		fallthrough
+	case 5:
+		if _, err := tx.ExecContext(ctx, `ALTER TABLE scan_runs ADD COLUMN exit_code INTEGER;
+			ALTER TABLE scan_runs ADD COLUMN diagnostic TEXT NOT NULL DEFAULT '';
+			ALTER TABLE scan_runs ADD COLUMN diagnostic_truncated INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return err
+		}
+		fallthrough
+	case 6:
+		if err := migrateObservedDates(ctx, tx); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", historySchemaVersion)); err != nil {
+			return err
+		}
+	case historySchemaVersion:
 	default:
 		return fmt.Errorf("versión de historial no compatible: %d", version)
 	}
@@ -154,21 +184,25 @@ func (store *historyStore) save(ctx context.Context, entry historyEntry, xmlHash
 func saveHistoryEntry(ctx context.Context, db interface {
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
 }, entry historyEntry, xmlHash string, original, report []byte) error {
+	var observedAt any
+	if !entry.ObservedAt.IsZero() {
+		observedAt = entry.ObservedAt.UnixMilli()
+	}
 	_, err := db.ExecContext(ctx, `INSERT INTO imports
-		(id, source, version, imported_at, hosts, open_ports, xml_sha256, original_xml, report_html)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		(id, source, version, imported_at, hosts, open_ports, xml_sha256, original_xml, report_html, html_sha256, host_search, observed_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		entry.ID, entry.Source, entry.Version, entry.ImportedAt.UnixMilli(), entry.Hosts, entry.OpenPorts,
-		xmlHash, original, report)
+		xmlHash, original, report, sha256Hex(report), entry.HostSearch, observedAt)
 	return err
 }
 
 const selectHistoryEntry = `SELECT id, source, version, imported_at, hosts, open_ports,
-	length(original_xml) + length(report_html) FROM imports`
+	length(original_xml) + length(report_html), host_search FROM imports`
 
 func readHistoryEntry(row interface{ Scan(...any) error }) (historyEntry, error) {
 	var entry historyEntry
 	var importedAt int64
-	err := row.Scan(&entry.ID, &entry.Source, &entry.Version, &importedAt, &entry.Hosts, &entry.OpenPorts, &entry.EvidenceBytes)
+	err := row.Scan(&entry.ID, &entry.Source, &entry.Version, &importedAt, &entry.Hosts, &entry.OpenPorts, &entry.EvidenceBytes, &entry.HostSearch)
 	entry.ImportedAt = time.UnixMilli(importedAt)
 	return entry, err
 }

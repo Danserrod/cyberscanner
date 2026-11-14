@@ -18,6 +18,7 @@
       <dl class="metadata">
         <div><dt>Inicio</dt><dd>{{.Job.StartedDate}}</dd></div>
         {{if .Job.FinishedDate}}<div><dt>Cierre registrado</dt><dd>{{.Job.FinishedDate}}</dd></div>{{end}}
+        {{if .Job.Diagnostic.ExitCode}}<div><dt>Código de salida de Nmap</dt><dd>{{.Job.Diagnostic.ExitCode}}</dd></div>{{end}}
       </dl>
       <div class="actions">
         {{if .CanCancel}}
@@ -29,9 +30,18 @@
         {{if .Job.Active}}<a href="/escaneos/{{.Job.ID}}">Actualizar estado</a>{{end}}
         {{if .Job.ReportID}}<a class="button" href="/informes/{{.Job.ReportID}}">Abrir informe</a>{{end}}
         {{if .Job.HasPartialXML}}<a href="/escaneos/{{.Job.ID}}/xml-parcial">Descargar XML parcial</a>{{end}}
+        {{if .Job.CanExportIncomplete}}<a class="button" href="/escaneos/{{.Job.ID}}/evidencias.zip">Descargar evidencias ZIP</a>{{end}}
+        {{if .Job.CanDelete}}<a class="danger-link" href="/escaneos/{{.Job.ID}}/eliminar">Eliminar ejecución</a>{{end}}
         <a href="/escaneos">Ver ejecuciones</a>
       </div>
     </section>
+    {{if or .Job.Diagnostic.Output .Job.Diagnostic.Truncated}}
+    <section class="panel scan-panel" aria-labelledby="diagnostico">
+      <h2 id="diagnostico">Mensajes de Nmap</h2>
+      {{if .Job.Diagnostic.Output}}<pre class="scan-diagnostic">{{.Job.Diagnostic.Output}}</pre>{{end}}
+      {{if .Job.Diagnostic.Truncated}}<p class="hint">Se conservaron los primeros 2 KiB de la salida de diagnóstico.</p>{{end}}
+    </section>
+    {{end}}
   </main>
 </body>
 </html>

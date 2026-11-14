@@ -2,11 +2,155 @@ package main
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
+	"strings"
 	"testing"
 	"time"
 )
+
+func TestScanHistoryFiltersAndEvidence(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, err := openHistory(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+	a := newApp(store, "127.0.0.1:8080")
+	start := time.Date(2026, time.November, 14, 10, 0, 0, 0, time.UTC)
+	for _, sample := range []struct {
+		id, target, state string
+	}{
+		{"con-informe", "::1", "completado"},
+		{"con-xml", "::1", "cancelado"},
+		{"activo", "127.0.0.1", "en curso"},
+	} {
+		spec, err := parseScan(sample.target, "443")
+		if err != nil {
+			t.Fatal(err)
+		}
+		job := scanJob{ID: sample.id, Spec: spec, State: "en curso", StartedAt: start}
+		if err := store.beginScan(ctx, job); err != nil {
+			t.Fatal(err)
+		}
+		job.State, job.FinishedAt = sample.state, start.Add(2*time.Second+250*time.Millisecond)
+		switch sample.state {
+		case "completado":
+			if _, err := a.persistReport(ctx, "Escaneo de prueba", exampleXML, &job); err != nil {
+				t.Fatal(err)
+			}
+		case "cancelado":
+			if err := store.finishScan(ctx, job, []byte("<nmaprun>")); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	call := localTestHandler(a)
+	assertResponse(t, call(http.MethodGet, "/escaneos", nil).Result(), http.StatusOK,
+		"2.25s", "/escaneos/con-xml/xml-parcial", "/escaneos/con-xml/evidencias.zip", "Ver evidencias", "/escaneos/activo")
+	for _, id := range []string{"activo", "con-informe"} {
+		assertResponse(t, call(http.MethodGet, "/escaneos/"+id+"/evidencias.zip", nil).Result(), http.StatusConflict)
+	}
+	query := url.Values{"objetivo": {"0:0:0:0:0:0:0:1"}, "estado": {"cancelado"}}
+	body := assertResponse(t, call(http.MethodGet, "/escaneos?"+query.Encode(), nil).Result(), http.StatusOK,
+		"1 de 3 ejecuciones", "/escaneos/con-xml/xml-parcial", "2.25s")
+	if strings.Contains(body, "/escaneos/con-informe") || strings.Contains(body, "/escaneos/activo") {
+		t.Fatal("se mostraron ejecuciones que no coincidían con los filtros")
+	}
+	assertResponse(t, call(http.MethodGet, "/escaneos?objetivo=127.0.0.1&estado=fallido", nil).Result(),
+		http.StatusOK, "No hay ejecuciones que coincidan")
+	assertResponse(t, call(http.MethodGet, "/escaneos?objetivo=no-es-una-ip", nil).Result(),
+		http.StatusUnprocessableEntity, "Introduce una dirección IPv4 o IPv6 válida")
+	assertResponse(t, call(http.MethodGet, "/escaneos?estado=desconocido", nil).Result(),
+		http.StatusUnprocessableEntity, "Elige un estado de la lista")
+}
+
+func TestDeleteFinishedScanAndItsEvidence(t *testing.T) {
+	t.Parallel()
+	ctx, dir := t.Context(), t.TempDir()
+	store, err := openHistory(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+	a := newApp(store, "127.0.0.1:8080")
+	call := localTestHandler(a)
+	csrf := url.Values{"csrf": {a.csrfKey}}
+	spec, err := parseScan("127.0.0.1", "443")
+	if err != nil {
+		t.Fatal(err)
+	}
+	started := time.Now().UTC()
+	complete := scanJob{ID: "completo", Spec: spec, State: "en curso", StartedAt: started}
+	partial := scanJob{ID: "parcial", Spec: spec, State: "en curso", StartedAt: started}
+	for _, job := range []scanJob{complete, partial} {
+		if err := store.beginScan(ctx, job); err != nil {
+			t.Fatal(err)
+		}
+	}
+	partialRoute := "/escaneos/" + partial.ID
+	completeRoute := "/escaneos/" + complete.ID
+	assertResponse(t, call(http.MethodGet, partialRoute+"/eliminar", nil).Result(), http.StatusConflict, "debe terminar")
+	assertResponse(t, call(http.MethodPost, partialRoute+"/eliminar", csrf).Result(), http.StatusConflict, "debe terminar")
+	complete.State, complete.FinishedAt = "completado", started
+	reportID, err := a.persistReport(ctx, "Nmap de ejemplo", exampleXML, &complete)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unrelatedID, err := a.persistReport(ctx, "importado.xml", exampleXML, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	partial.State, partial.FinishedAt = "cancelado", started
+	if err := store.finishScan(ctx, partial, []byte("<nmaprun>")); err != nil {
+		t.Fatal(err)
+	}
+	assertResponse(t, call(http.MethodGet, "/escaneos", nil).Result(), http.StatusOK,
+		completeRoute+"/eliminar", partialRoute+"/eliminar")
+	assertResponse(t, call(http.MethodGet, completeRoute+"/eliminar", nil).Result(), http.StatusOK,
+		"Eliminar ejecución", "127.0.0.1", "completado", "/informes/"+reportID+"/evidencias")
+	assertResponse(t, call(http.MethodGet, partialRoute+"/eliminar", nil).Result(), http.StatusOK,
+		"cancelado", partialRoute+"/xml-parcial")
+	assertResponse(t, call(http.MethodPost, completeRoute+"/eliminar", nil).Result(), http.StatusForbidden)
+
+	// Simula un fallo al borrar el informe después de iniciar la eliminación de la ejecución.
+	if _, err := store.db.ExecContext(ctx, `CREATE TRIGGER report_delete_failure BEFORE DELETE ON imports
+		BEGIN SELECT RAISE(ABORT, 'fallo de prueba'); END`); err != nil {
+		t.Fatal(err)
+	}
+	assertResponse(t, call(http.MethodPost, completeRoute+"/eliminar", csrf).Result(), http.StatusInternalServerError)
+	assertResponse(t, call(http.MethodGet, completeRoute, nil).Result(), http.StatusOK, "/informes/"+reportID)
+	assertResponse(t, call(http.MethodGet, "/informes/"+reportID+"/evidencias.zip", nil).Result(), http.StatusOK)
+	if _, err := store.db.ExecContext(ctx, `DROP TRIGGER report_delete_failure`); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, route := range []string{completeRoute, partialRoute} {
+		response := call(http.MethodPost, route+"/eliminar", csrf)
+		if response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/escaneos?eliminada=1" {
+			t.Fatalf("respuesta de eliminación inesperada para %s: %d %s", route, response.Code, response.Body)
+		}
+	}
+	assertResponse(t, call(http.MethodPost, completeRoute+"/eliminar", csrf).Result(), http.StatusNotFound)
+	assertResponse(t, call(http.MethodGet, "/escaneos?eliminada=1", nil).Result(), http.StatusOK, "Ejecución eliminada")
+
+	reopened, err := openHistory(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.db.Close()
+	call = localTestHandler(newApp(reopened, "127.0.0.1:8080"))
+	for _, route := range []string{completeRoute, partialRoute, partialRoute + "/xml-parcial", "/informes/" + reportID + "/evidencias.zip"} {
+		assertResponse(t, call(http.MethodGet, route, nil).Result(), http.StatusNotFound)
+	}
+	home := assertResponse(t, call(http.MethodGet, "/", nil).Result(), http.StatusOK, "/informes/"+unrelatedID)
+	if strings.Contains(home, "/informes/"+reportID) {
+		t.Fatal("el historial todavía muestra el informe de la ejecución eliminada")
+	}
+}
 
 func TestRecoverScansAfterPreviousInstanceStops(t *testing.T) {
 	t.Parallel()
@@ -63,7 +207,20 @@ func TestRecoverScansAfterPreviousInstanceStops(t *testing.T) {
 	call := localTestHandler(a)
 	assertResponse(t, call(http.MethodGet, "/escaneos", nil).Result(), http.StatusOK, "interrumpido", "127.0.0.1", job.ID)
 	assertResponse(t, call(http.MethodGet, "/escaneos/"+job.ID, nil).Result(), http.StatusOK,
-		"Escaneo interrumpido", "La aplicación se cerró antes de registrar el resultado")
+		"Escaneo interrumpido", "La aplicación se cerró antes de registrar el resultado", "Descargar evidencias ZIP")
+	response := call(http.MethodGet, "/escaneos/"+job.ID+"/evidencias.zip", nil)
+	if response.Code != http.StatusOK {
+		t.Fatalf("no se pudo exportar la ejecución interrumpida: %d %s", response.Code, response.Body)
+	}
+	files := readTestZip(t, response.Body.Bytes())
+	var summary incompleteScanSummary
+	if err := json.Unmarshal(files["ejecucion.json"], &summary); err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 2 || summary.State != "interrumpido" || summary.ExitCode != nil ||
+		summary.PartialXMLFile != "" || summary.DiagnosticFile != "" {
+		t.Fatalf("el ZIP sin salida solo debe contener el estado y su huella: %+v", summary)
+	}
 }
 
 func TestReportSaveRollsBackWithoutMatchingScan(t *testing.T) {

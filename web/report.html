@@ -22,9 +22,13 @@
       <div><dt>{{if .Scan}}Registro{{else}}Importación{{end}}</dt><dd>{{.Entry.Date}}</dd></div>
       <div><dt>Estado de origen</dt><dd>{{.Status}}</dd></div>
       {{if .Scan}}
-      <div><dt>IP revisada</dt><dd><code>{{.Scan.Target}}</code></dd></div>
-      {{if .Scan.ProfileName}}<div><dt>Perfil utilizado</dt><dd>{{.Scan.ProfileName}}</dd></div>{{end}}
-      <div><dt>Puertos TCP solicitados</dt><dd><code>{{.Scan.Ports}}</code></dd></div>
+      <div><dt>IP revisada</dt><dd><code>{{.Scan.Spec.Target}}</code></dd></div>
+      <div><dt>Perfil utilizado</dt><dd>{{if .Scan.Spec.ProfileName}}{{.Scan.Spec.ProfileName}}{{else}}Personalizado{{end}}</dd></div>
+      <div><dt>Puertos TCP solicitados</dt><dd><code>{{.Scan.Spec.Ports}}</code></dd></div>
+      <div><dt>Inicio registrado por CyberScanner</dt><dd>{{.Scan.StartedDate}}</dd></div>
+      <div><dt>Fin registrado por CyberScanner</dt><dd>{{.Scan.FinishedDate}}</dd></div>
+      <div><dt>Duración de la ejecución</dt><dd>{{.Scan.Duration}}</dd></div>
+      <div><dt>Estado de la ejecución</dt><dd>{{.Scan.State}}</dd></div>
       {{end}}
     </dl>
     <section aria-labelledby="hosts-title">

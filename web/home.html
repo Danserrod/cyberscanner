@@ -48,7 +48,7 @@
     <section class="history" id="historial" aria-labelledby="history-title">
       <div class="section-heading">
         <h2 id="history-title">Historial</h2>
-        <div class="actions"><a href="/escaneos">Ejecuciones</a><a href="/comparar">Comparar informes</a></div>
+        <div class="actions"><a href="/escaneos">Ejecuciones</a><a href="/historial/equipo">Seguimiento de equipos</a><a href="/comparar">Comparar informes</a><a href="/historial/copia">Copia del historial</a></div>
       </div>
       {{with .History}}
       {{if .Deleted}}<p class="notice-ok" role="status">Informe eliminado del historial.</p>{{end}}
@@ -62,7 +62,7 @@
       <form class="panel history-filters" action="/#historial" method="get" role="search" aria-label="Buscar informes">
         <div class="history-fields">
           <div class="field">
-            <label for="q">Nombre del informe o ID</label>
+            <label for="q">Informe, ID, dirección IP o nombre de equipo</label>
             <input id="q" name="q" type="search" value="{{.Filter.Query}}" maxlength="160">
           </div>
           <div class="field">
@@ -99,6 +99,7 @@
               <td>{{.Date}}</td><td>{{.Hosts}}</td><td>{{.OpenPorts}}</td><td>{{.Size}}</td>
               <td><div class="actions">
                 <a href="/informes/{{.ID}}/descargar" aria-label="Descargar informe HTML de {{.Source}}">HTML</a>
+                <a href="/informes/{{.ID}}/informe.pdf" aria-label="Descargar informe PDF de {{.Source}}">PDF</a>
                 <a href="/informes/{{.ID}}/xml" aria-label="Descargar XML original de {{.Source}}">XML</a>
                 <a href="/informes/{{.ID}}/evidencias" aria-label="Evidencias de {{.Source}}">Evidencias</a>
                 <a class="danger-link" href="/informes/{{.ID}}/eliminar" aria-label="Eliminar {{.Source}}">Eliminar</a>

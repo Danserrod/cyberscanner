@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Copia del historial · CyberScanner</title>
+  <link rel="stylesheet" href="/estilos.css">
+</head>
+<body>
+  <header class="bar"><div class="wrap brand"><a href="/">CyberScanner</a></div></header>
+  <main class="wrap content">
+    <div class="page-heading">
+      <h1>Copia del historial</h1>
+      <a href="/#historial">Volver al historial</a>
+    </div>
+    <section class="panel scan-panel" aria-labelledby="backup-title">
+      <h2 id="backup-title">Guardar una copia</h2>
+      <p>Descarga un archivo de base de datos con tus informes, ejecuciones y perfiles. Guárdalo en un lugar privado.</p>
+      <form action="/historial/copia" method="post">
+        <input type="hidden" name="csrf" value="{{.}}">
+        <button type="submit">Descargar copia del historial</button>
+      </form>
+    </section>
+    <section class="panel scan-panel" aria-labelledby="restore-title">
+      <h2 id="restore-title">Abrir una copia</h2>
+      <ol>
+        <li>Desde la terminal, añade <code>-port 0 -restore "ruta-del-archivo.db" -data-dir "ruta-de-la-carpeta-nueva"</code> al comando de arranque.</li>
+        <li>CyberScanner valida el archivo y crea la carpeta indicada para el historial recuperado.</li>
+        <li>Abre el enlace de sesión que aparece en la terminal.</li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>

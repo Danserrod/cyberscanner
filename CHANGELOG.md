@@ -1,5 +1,64 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.16
+
+- La opción `-restore` valida una copia descargada del historial y arranca CyberScanner en una carpeta nueva con los informes, ejecuciones y perfiles recuperados.
+
+## v0.1.0-rc.15
+
+- El seguimiento acepta el nombre exacto de un equipo y muestra las IP observadas para elegir su historial.
+- La vista ordena todos los informes de una IP por fecha de observación y permite recorrerlos en páginas de 20.
+
+## v0.1.0-rc.14
+
+- Exportación local a PDF de informes de inventario y comparaciones de puertos y servicios.
+
+## v0.1.0-rc.13
+
+- El seguimiento de equipos reúne las observaciones históricas de una IP y compara sus puertos abiertos y sus servicios entre los dos informes más recientes de la vista.
+
+## v0.1.0-rc.12
+
+- El historial permite descargar una copia SQLite con los informes, las ejecuciones y los perfiles. La pantalla explica cómo abrirla en una carpeta separada.
+
+## v0.1.0-rc.11
+
+- Los escaneos completados permiten incluir el diagnóstico de Nmap en el ZIP mediante una opción desmarcada de inicio.
+
+## v0.1.0-rc.10
+
+- Los escaneos cerrados sin completar se pueden exportar como ZIP con su estado, diagnóstico y XML parcial disponible, junto a un manifiesto SHA-256.
+
+## v0.1.0-rc.9 · 2026-11-14
+
+- El detalle de cada ejecución conserva el código de salida disponible y hasta 2 KiB de mensajes de diagnóstico de Nmap. Si se alcanza ese límite, la interfaz lo indica.
+
+## v0.1.0-rc.8 · 2026-11-14
+
+- El historial de ejecuciones permite combinar filtros por IP y estado. Muestra la duración de las ejecuciones cerradas y enlaza sus evidencias o el XML parcial disponible.
+
+## v0.1.0-rc.7 · 2026-11-14
+
+- El HTML del ZIP incluye enlaces relativos al XML, al inventario JSON y al manifiesto SHA-256 para consultarlos sin conexión tras extraer el paquete.
+
+## v0.1.0-rc.6 · 2026-11-14
+
+- El historial encuentra informes por dirección IPv4, IPv6 y nombre de equipo. Al actualizar, la búsqueda se habilita también para los informes anteriores.
+
+## v0.1.0-rc.5 · 2026-11-14
+
+- Los informes HTML nuevos incluyen el inicio, el fin, el estado y la duración que registra CyberScanner.
+- El JSON exportado de un escaneo incluye su objetivo, perfil, puertos solicitados y marcas de tiempo. También está disponible al exportar escaneos ya guardados.
+
+## v0.1.0-rc.4 · 2026-11-14
+
+- El historial permite eliminar una ejecución finalizada y sus evidencias locales en una sola operación, previa confirmación.
+
+## v0.1.0-rc.3 · 2026-11-14
+
+- CyberScanner guarda la huella SHA-256 del HTML al crear el informe y verifica el HTML y el XML antes de exportar el ZIP.
+- Los informes anteriores conservan sus archivos. Para esos informes, la aplicación verifica la huella histórica del XML y calcula la del HTML al exportar.
+
 ## v0.1.0-rc.2 · 2026-11-12
 
 - Licencia MIT para el código de CyberScanner, con atribución a Daniel Serrano Rodríguez.

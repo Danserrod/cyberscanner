@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Eliminar ejecución · CyberScanner</title>
+  <link rel="stylesheet" href="/estilos.css">
+</head>
+<body>
+  <header class="bar"><div class="wrap brand"><a href="/">CyberScanner</a></div></header>
+  <main class="wrap content">
+    <h1>Eliminar ejecución</h1>
+    <p class="intro">El registro y sus archivos guardados se eliminarán de forma permanente de CyberScanner.</p>
+    <section class="panel scan-panel" aria-label="Ejecución que se va a eliminar">
+      <dl class="metadata">
+        <div><dt>Objetivo</dt><dd><code>{{.Job.Spec.Target}}</code></dd></div>
+        <div><dt>Inicio</dt><dd>{{.Job.StartedDate}}</dd></div>
+        <div><dt>Estado</dt><dd>{{.Job.State}}</dd></div>
+        {{if .Job.ReportID}}<div><dt>Archivos guardados</dt><dd><a href="/informes/{{.Job.ReportID}}/evidencias">Informe y evidencias</a></dd></div>{{end}}
+        {{if .Job.HasPartialXML}}<div><dt>Salida parcial</dt><dd><a href="/escaneos/{{.Job.ID}}/xml-parcial">Descargar XML parcial</a></dd></div>{{end}}
+      </dl>
+      <form action="/escaneos/{{.Job.ID}}/eliminar" method="post">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <div class="actions">
+          <button class="danger" type="submit">Eliminar ejecución</button>
+          <a href="/escaneos/{{.Job.ID}}">Volver al escaneo</a>
+        </div>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

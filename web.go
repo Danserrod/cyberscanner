@@ -49,7 +49,7 @@ type reportView struct {
 	Status    string
 	XMLHash   string
 	Style     template.CSS
-	Scan      *scanSpec
+	Scan      *scanJob
 }
 
 func asset(name string) []byte {
@@ -82,6 +82,9 @@ func (a *app) handler() http.Handler {
 	routes.HandleFunc("GET /inicio/{key}", a.startSession)
 	routes.HandleFunc("GET /{$}", a.withSession(a.home))
 	routes.HandleFunc("GET /comparar", a.withSession(a.compareReports))
+	routes.HandleFunc("GET /historial/copia", a.withSession(a.viewBackup))
+	routes.HandleFunc("GET /historial/equipo", a.withSession(a.viewHostHistory))
+	routes.HandleFunc("POST /historial/copia", a.withSession(a.downloadHistoryBackup))
 	routes.HandleFunc("GET /diagnostico", a.withSession(a.diagnoseNmap))
 	routes.HandleFunc("GET /estilos.css", a.withSession(a.style))
 	routes.HandleFunc("GET /escaneo.js", a.withSession(a.scanScript))
@@ -97,12 +100,16 @@ func (a *app) handler() http.Handler {
 	routes.HandleFunc("GET /escaneos/{id}", a.withSession(a.viewScan))
 	routes.HandleFunc("GET /escaneos/{id}/estado", a.withSession(a.scanStatus))
 	routes.HandleFunc("GET /escaneos/{id}/xml-parcial", a.withSession(a.downloadPartialScan))
+	routes.HandleFunc("GET /escaneos/{id}/evidencias.zip", a.withSession(a.downloadIncompleteScanEvidence))
 	routes.HandleFunc("POST /escaneos/{id}/cancelar", a.withSession(a.cancelScan))
+	routes.HandleFunc("GET /escaneos/{id}/eliminar", a.withSession(a.confirmScanDeletion))
+	routes.HandleFunc("POST /escaneos/{id}/eliminar", a.withSession(a.deleteScan))
 	routes.HandleFunc("GET /ejemplo.xml", a.withSession(a.downloadExample))
 	routes.HandleFunc("POST /importar", a.withSession(a.importXML))
 	routes.HandleFunc("POST /importar-ejemplo", a.withSession(a.importExample))
 	routes.HandleFunc("GET /informes/{id}", a.withSession(a.viewReport))
 	routes.HandleFunc("GET /informes/{id}/descargar", a.withSession(a.downloadReport))
+	routes.HandleFunc("GET /informes/{id}/informe.pdf", a.withSession(a.downloadReportPDF))
 	routes.HandleFunc("GET /informes/{id}/xml", a.withSession(a.downloadOriginal))
 	routes.HandleFunc("GET /informes/{id}/evidencias", a.withSession(a.viewEvidence))
 	routes.HandleFunc("GET /informes/{id}/evidencias.zip", a.withSession(a.downloadEvidence))
@@ -281,13 +288,11 @@ func (a *app) persistReport(ctx context.Context, source string, data []byte, job
 	if job != nil && inv.Finished.Exit != "success" {
 		return "", errors.New("Nmap no confirmó que el escaneo se completara.")
 	}
-	var spec *scanSpec
-	if job != nil {
-		spec = &job.Spec
-	}
 	entry := historyEntry{
 		ID: rand.Text(), Source: source, Version: inv.Version,
 		ImportedAt: time.Now().UTC(), Hosts: len(inv.Hosts),
+		ObservedAt: inv.startTime(),
+		HostSearch: inventoryHostSearch(inv),
 	}
 	for _, host := range inv.Hosts {
 		for _, port := range host.Ports {
@@ -303,7 +308,7 @@ func (a *app) persistReport(ctx context.Context, source string, data []byte, job
 	}
 	view := reportView{
 		Entry: entry, Inventory: inv, StartedAt: inv.startedAt(), Status: inv.sourceStatus(),
-		XMLHash: sha256Hex(data), Style: template.CSS(stylesheet), Scan: spec,
+		XMLHash: sha256Hex(data), Style: template.CSS(stylesheet), Scan: job,
 	}
 	var report bytes.Buffer
 	if err := pages.ExecuteTemplate(&report, "report.html", view); err != nil {

@@ -16,7 +16,7 @@ Para compilar o ejecutar el código fuente necesitas Go 1.26 o posterior. La pri
 go run .
 ```
 
-## Arrancar en Linux Mint o Kali
+## Arrancar en Linux x86-64
 
 En x86-64 puedes probar el binario compilado desde Windows. Desde la carpeta del proyecto, dale permiso de ejecución y arráncalo:
 
@@ -49,11 +49,19 @@ El formulario admite una IP IPv4 o IPv6 individual y hasta 32 puertos TCP. Se pe
 
 Desde **Historial → Ejecuciones** puedes volver al estado de un escaneo tras reiniciar CyberScanner. Se guardan la IP, los puertos revisados, el perfil, la fecha y el resultado. Los completados enlazan con su informe. En cancelaciones, errores y tiempos agotados puedes descargar el XML parcial si Nmap llegó a producir salida y CyberScanner pudo guardarla.
 
+Para eliminar una ejecución finalizada, pulsa **Eliminar** en **Ejecuciones** y revisa la IP, la fecha y los archivos asociados antes de confirmar. Se borran juntos el registro y su informe o XML parcial guardado. Las copias descargadas se gestionan desde la carpeta de destino. Para los escaneos en curso está disponible **Cancelar escaneo**.
+
+En **Ejecuciones**, puedes combinar los filtros de dirección IP y estado. La lista muestra la duración registrada al cerrar cada ejecución y ofrece acceso directo a sus evidencias o al XML parcial si está disponible.
+
+Abre **Ver estado** para consultar el código de salida registrado y los primeros 2 KiB de mensajes de diagnóstico de Nmap. Se guardan con la ejecución y la interfaz indica si la salida se recortó. Esta información se registra a partir de `v0.1.0-rc.9`.
+
+Para una ejecución fallida, cancelada, interrumpida o con tiempo agotado, pulsa **Descargar evidencias ZIP** en su página de estado. El ZIP incluye `ejecucion.json` con el resultado y los datos de la ejecución, más `hashes.sha256`. Si hay salida guardada, añade `nmap/diagnostico.txt` o `nmap/resultado-parcial.xml`. El XML parcial puede estar incompleto y se exporta tal como se guardó.
+
 Al iniciar, CyberScanner marca como **interrumpidas** las ejecuciones que quedaron activas de una instancia que ya no está en ejecución. Los escaneos siempre empiezan con una revisión y confirmación manual. La migración añade el registro de ejecuciones al historial existente. Los informes anteriores siguen disponibles desde **Historial**.
 
 En Windows, CyberScanner usa un objeto de trabajo para que Windows termine sus procesos de Nmap al cerrar la aplicación. En Linux, CyberScanner configura una señal para terminar el proceso directo si muere su lanzador. Los ejecutables Linux instalados con capacidades especiales pueden perder esa señal al arrancar. Nmap conserva un límite adicional por objetivo de 75 segundos. [Objetos de trabajo de Windows](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects) · [Señal de terminación en Linux](https://www.man7.org/linux/man-pages/man2/PR_SET_PDEATHSIG.2const.html) · [Límite por objetivo de Nmap](https://nmap.org/book/man-performance.html)
 
-Para comprobar la instalación en Mint o Kali, abre **Diagnóstico de Nmap** y verifica que aparezcan la ruta y la versión. Después ejecuta un escaneo de prueba contra `127.0.0.1` y abre su resultado en **Historial → Ejecuciones**.
+Para comprobar la instalación en Linux, abre **Diagnóstico de Nmap** y verifica que aparezcan la ruta y la versión. Después ejecuta un escaneo de prueba contra `127.0.0.1` y abre su resultado en **Historial → Ejecuciones**.
 
 ## Probar la importación y el historial
 
@@ -63,13 +71,27 @@ Para comprobar la instalación en Mint o Kali, abre **Diagnóstico de Nmap** y v
 4. Regresa al historial para descargar el informe HTML y el XML original. El HTML descargado se puede abrir sin conexión.
 5. Cierra con `Ctrl+C`, vuelve a arrancar con la misma carpeta de datos y abre el nuevo enlace de sesión. El informe debe aparecer en el historial.
 
-Si el puerto está ocupado, usa `go run . -port 0` para elegir uno libre. El historial se guarda por defecto en `%LOCALAPPDATA%\CyberScanner\historial.db` en Windows y en `$XDG_DATA_HOME/cyberscanner/historial.db` o `~/.local/share/cyberscanner/historial.db` en Linux. Puedes usar `-data-dir` para probar con una carpeta separada. El XML original y el HTML se guardan en una sola operación de SQLite, junto con el resumen y el SHA-256 del XML. El enlace de sesión da acceso a ese historial mientras se ejecuta la aplicación.
+Si el puerto está ocupado, usa `go run . -port 0` para elegir uno libre. El historial se guarda por defecto en `%LOCALAPPDATA%\CyberScanner\historial.db` en Windows y en `$XDG_DATA_HOME/cyberscanner/historial.db` o `~/.local/share/cyberscanner/historial.db` en Linux. Puedes usar `-data-dir` para probar con una carpeta separada. El XML original y el HTML se guardan en una sola operación de SQLite junto con el resumen y las huellas SHA-256. El enlace de sesión da acceso a ese historial mientras se ejecuta la aplicación.
 
 ## Buscar y gestionar el historial
 
-En **Historial**, busca por nombre o ID, elige un intervalo de fechas de registro (UTC) o filtra por presencia de puertos abiertos. Puedes combinar los filtros. Las fechas inicial y final se incluyen en el intervalo.
+En **Historial**, busca por nombre del informe, ID, dirección IPv4 o IPv6 o nombre del equipo registrado. Una IP completa se compara con las direcciones del inventario. Puedes combinar la búsqueda con un intervalo de fechas de registro (UTC) y con el filtro de puertos abiertos. Las fechas inicial y final se incluyen en el intervalo.
 
 El resumen muestra el número de informes guardados, cuánto ocupan sus HTML y XML y el tamaño del archivo SQLite. Cada fila indica el tamaño de sus archivos. Para borrar un informe, pulsa **Eliminar**, comprueba el nombre y la fecha y confirma **Eliminar informe**. Se borran el registro y sus archivos almacenados en CyberScanner. Gestiona las copias que hayas descargado desde la carpeta donde las guardaste. SQLite puede reutilizar espacio interno de la base, por lo que el tamaño del archivo SQLite puede conservarse tras borrar un informe.
+
+## Guardar y abrir una copia del historial
+
+En **Historial → Copia del historial**, pulsa **Descargar copia del historial**. El archivo SQLite incluye los informes, las ejecuciones y los perfiles guardados hasta ese momento. Si hay un escaneo activo, espera a que cierre para que su resultado entre en la copia.
+
+Para abrirla en el mismo equipo o en otro, arranca CyberScanner con `-port 0 -restore "ruta-del-archivo.db" -data-dir "ruta-de-la-carpeta-nueva"`. CyberScanner valida el respaldo, crea la carpeta y abre una sesión con los datos recuperados. La carpeta de destino debe ser nueva y su carpeta superior debe existir. Para volver a abrirla después, usa `-port 0 -data-dir "ruta-de-la-carpeta-nueva"`.
+
+## Seguir una dirección IP en el historial
+
+Abre **Historial → Seguimiento de equipos** e introduce una IPv4, una IPv6 o el nombre exacto de un equipo. La búsqueda por nombre consulta los informes guardados y muestra sus IP observadas. Elige una para abrir su historial.
+
+La vista de la IP muestra 20 informes por página, ordenados por fecha de escaneo. Si falta esa fecha, usa la fecha de registro. En la primera página se muestran los cambios en los puertos abiertos y sus servicios entre los dos informes más recientes. Despliega cualquier informe para ver sus observaciones o pulsa **Informes anteriores** para recorrer el historial.
+
+Un puerto que no aparece individualmente puede estar agrupado por Nmap o fuera del alcance del informe. Una dirección IP puede corresponder a equipos distintos con el tiempo.
 
 ## Comparar dos informes
 
@@ -79,11 +101,23 @@ Para probarlo con datos ficticios, pulsa **Cargar ejemplo** e importa `examples/
 
 La comparación usa la primera dirección IPv4 o IPv6 de cada equipo y los puertos TCP, UDP o SCTP que el XML enumera individualmente. Un puerto ausente puede haberse omitido del alcance o estar agrupado por Nmap. Si el XML indica un estado individual, la comparación lo muestra.
 
+## Compartir informes en PDF
+
+En **Historial**, pulsa **PDF** en la fila de un informe para descargar el inventario de equipos, puertos y servicios. En **Comparar informes**, elige los dos informes y pulsa **Descargar comparación en PDF** para compartir el resumen de diferencias. CyberScanner genera ambos archivos localmente.
+
 ## Descargar y verificar evidencias
 
-En **Historial**, pulsa **Evidencias** en la fila del informe. CyberScanner compara el SHA-256 del XML con la huella registrada al guardar el informe. Si coincide, **Descargar ZIP** entrega `informe.html`, `nmap/resultado.xml`, `evidencias.json` y `hashes.sha256`. El JSON incluye la versión del formato, las fechas disponibles y las observaciones de equipos, puertos y servicios. Las huellas del paquete se calculan sobre los archivos exportados.
+En **Historial**, pulsa **Evidencias** en la fila del informe. CyberScanner compara el SHA-256 del XML y del HTML con las huellas registradas al guardar el informe. Si alguna huella guardada difiere, la aplicación bloquea la descarga del ZIP. Los informes creados antes de `v0.1.0-rc.3` conservan su huella original del XML. En esos informes, la del HTML se calcula al exportar.
 
-Para comprobar la copia extraída en Mint o Kali, abre una terminal en la carpeta extraída y ejecuta:
+**Descargar ZIP** entrega `informe.html`, `nmap/resultado.xml`, `evidencias.json` y `hashes.sha256`. El JSON incluye la versión del formato, las fechas disponibles y las observaciones de equipos, puertos y servicios. El manifiesto contiene las huellas de los archivos exportados.
+
+Si el escaneo completado tiene diagnóstico guardado, puedes marcar **Incluir diagnóstico de Nmap** antes de descargar el ZIP. Esta opción añade al JSON el código de salida disponible y si se recortó el diagnóstico. Cuando hay mensajes guardados, añade también `nmap/diagnostico.txt`, su enlace en el HTML y su huella SHA-256.
+
+Extrae el ZIP completo y abre `informe.html` para acceder sin conexión al XML, al JSON y al manifiesto desde **Archivos de evidencias**. Esa sección se añade a la copia del ZIP, por lo que su huella HTML corresponde al archivo exportado.
+
+Para escaneos iniciados en CyberScanner, el JSON añade el campo opcional `execution` con la IP revisada, los puertos TCP solicitados, el perfil si se usó uno y los tiempos registrados por la aplicación. Los informes HTML nuevos muestran esos tiempos junto al objetivo y los puertos. El historial conserva las copias HTML ya guardadas.
+
+Para comprobar la copia extraída en Linux, abre una terminal en la carpeta extraída y ejecuta:
 
 ```sh
 sha256sum -c hashes.sha256
@@ -112,13 +146,13 @@ Las pruebas cubren la importación y reapertura del historial, los perfiles, el 
 |---|---|
 | Windows 11 26H2 x64 | Pasaron las pruebas automatizadas y `go vet`. El diagnóstico mostró la ruta y versión de Nmap, y se comprobó un escaneo real de bucle local. Al forzar el cierre con un proceso simulado, Windows terminó el proceso de prueba y la ejecución se recuperó como interrumpida. |
 | Windows 11 25H2 x64 | Pendiente de ejecutar el mismo recorrido en la versión de referencia del PRD. |
-| Linux Mint y Kali | El ejecutable y las pruebas compilaron para Linux x86-64. Queda ejecutar en ambas distribuciones el diagnóstico, un escaneo local y la prueba de cierre forzado. |
+| Kali GNU/Linux Rolling x86-64 | El 14 de noviembre de 2026, `v0.1.0-rc.16` pasó las 30 pruebas automatizadas en VirtualBox. Se verificaron la restauración de una copia de `rc.12`, la importación, el seguimiento, las evidencias y la persistencia tras reiniciar. Nmap 7.991 detectó un servicio temporal en el bucle local. |
 
-Registra la versión y edición de Mint y la rama de Kali, junto con la arquitectura y la versión de Nmap. La importación de XML y el ejemplo integrado funcionan aunque Nmap no esté instalado.
+Para cada validación, registra la versión y edición del sistema, la arquitectura y la versión de Nmap. La importación de XML y el ejemplo integrado funcionan aunque Nmap no esté instalado.
 
 ## Paquetes de publicación
 
-El candidato `v0.1.0-rc.2` se empaqueta con instrucciones, ejemplos, licencia y avisos de terceros. El procedimiento de compilación y verificación está en la [guía de publicación](docs/PUBLICACION.md).
+Los candidatos se empaquetan con instrucciones, ejemplos, licencia y avisos de terceros. El procedimiento de compilación y verificación está en la [guía de publicación](docs/PUBLICACION.md).
 
 ## Licencia
 

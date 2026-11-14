@@ -22,16 +22,18 @@ type inventory struct {
 }
 
 type host struct {
-	State     observedState `xml:"status" json:"status,omitzero"`
-	Addresses []address     `xml:"address" json:"addresses,omitempty"`
-	Names     []struct {
-		Name string `xml:"name,attr" json:"name"`
-	} `xml:"hostnames>hostname" json:"hostnames,omitempty"`
-	Ports   []portObservation `xml:"ports>port" json:"ports,omitempty"`
-	Grouped []struct {
+	State     observedState     `xml:"status" json:"status,omitzero"`
+	Addresses []address         `xml:"address" json:"addresses,omitempty"`
+	Names     []hostname        `xml:"hostnames>hostname" json:"hostnames,omitempty"`
+	Ports     []portObservation `xml:"ports>port" json:"ports,omitempty"`
+	Grouped   []struct {
 		State string `xml:"state,attr" json:"state"`
 		Count int    `xml:"count,attr" json:"count"`
 	} `xml:"ports>extraports" json:"grouped_ports,omitempty"`
+}
+
+type hostname struct {
+	Name string `xml:"name,attr" json:"name"`
 }
 
 type observedState struct {

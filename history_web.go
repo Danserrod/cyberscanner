@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"strings"
@@ -56,6 +57,10 @@ func (filter historyFilter) selectEntries(entries []historyEntry) []historyEntry
 		return entries
 	}
 	query := strings.ToLower(filter.Query)
+	hostQuery := query
+	if ip, err := netip.ParseAddr(query); err == nil {
+		hostQuery = "\n" + ip.Unmap().String() + "\n"
+	}
 	var selected []historyEntry
 	for _, entry := range entries {
 		if (!filter.start.IsZero() && entry.ImportedAt.Before(filter.start)) ||
@@ -65,7 +70,8 @@ func (filter historyFilter) selectEntries(entries []historyEntry) []historyEntry
 		if (filter.Ports == "abiertos" && entry.OpenPorts == 0) || (filter.Ports == "sin-abiertos" && entry.OpenPorts != 0) {
 			continue
 		}
-		if strings.Contains(strings.ToLower(entry.Source), query) || strings.Contains(strings.ToLower(entry.ID), query) {
+		if strings.Contains(strings.ToLower(entry.Source), query) || strings.Contains(strings.ToLower(entry.ID), query) ||
+			strings.Contains(entry.HostSearch, hostQuery) {
 			selected = append(selected, entry)
 		}
 	}
