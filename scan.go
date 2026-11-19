@@ -49,6 +49,18 @@ func parseScan(target, ports string) (scanSpec, error) {
 	return scanSpec{Target: ip, Ports: normalized}, nil
 }
 
+func (spec scanSpec) nmapArgs() []string {
+	args := []string{"-sT", "-n", "-Pn", "--host-timeout", "75s", "--no-stylesheet", "-p", spec.Ports, "-oX", "-"}
+	if spec.Target.Is6() {
+		args = append(args, "-6")
+	}
+	return append(args, spec.Target.String())
+}
+
+func (spec scanSpec) NmapParameters() string {
+	return strings.Join(spec.nmapArgs(), " ")
+}
+
 func normalizeScanPorts(ports string) (string, error) {
 	fields := strings.Split(ports, ",")
 	if len(fields) > maxScanPorts {
@@ -117,14 +129,9 @@ func (diagnostic scanDiagnostic) Available() bool {
 }
 
 func runNmap(ctx context.Context, executable string, spec scanSpec) ([]byte, scanDiagnostic, error) {
-	args := []string{"-sT", "-n", "-Pn", "--host-timeout", "75s", "--no-stylesheet", "-p", spec.Ports, "-oX", "-"}
-	if spec.Target.Is6() {
-		args = append(args, "-6")
-	}
-	args = append(args, spec.Target.String())
 	processCtx, stop := context.WithCancel(ctx)
 	defer stop()
-	cmd := nmapCommand(processCtx, executable, args...)
+	cmd := nmapCommand(processCtx, executable, spec.nmapArgs()...)
 	xml := limitedScanBuffer{limit: maxXMLSize, onLimit: stop}
 	diagnostic := limitedScanBuffer{limit: maxScanDiagnosticSize}
 	cmd.Stdout = &xml

@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## En desarrollo
+
+- La revisión previa muestra los parámetros efectivos que se pasarán a Nmap.
+
 ## v0.1.0-rc.16
 
 - La opción `-restore` valida una copia descargada del historial y arranca CyberScanner en una carpeta nueva con los informes, ejecuciones y perfiles recuperados.

@@ -20,8 +20,12 @@ func TestParseScan(t *testing.T) {
 	if err != nil || spec.Target.String() != "127.0.0.1" || spec.Ports != "443,22" {
 		t.Fatalf("configuración inesperada: %+v, %v", spec, err)
 	}
-	if _, err := parseScan("::1", "65535"); err != nil {
+	ipv6, err := parseScan("::1", "65535")
+	if err != nil {
 		t.Fatalf("se rechazó IPv6 de bucle local: %v", err)
+	}
+	if !strings.HasSuffix(ipv6.NmapParameters(), " -6 ::1") {
+		t.Fatalf("la vista previa no muestra el modo IPv6: %s", ipv6.NmapParameters())
 	}
 	for _, target := range []string{"localhost", "192.0.2.0/24", "127.0.0.1,127.0.0.2", "0.0.0.0", "224.0.0.1", "fe80::1%eth0"} {
 		if _, err := parseScan(target, "443"); err == nil {
@@ -56,7 +60,8 @@ func TestScanUsesReviewedScopeAndSavesReport(t *testing.T) {
 	review := call(http.MethodPost, "/escaneos/revisar", url.Values{
 		"csrf": {a.csrfKey}, "target": {"127.0.0.1"}, "ports": {"80, 443"},
 	})
-	markup := assertResponse(t, review.Result(), http.StatusOK, "Revisar escaneo", "80,443", "127.0.0.1")
+	markup := assertResponse(t, review.Result(), http.StatusOK, "Revisar escaneo", "80,443", "127.0.0.1",
+		"Parámetros efectivos de Nmap", "<code>-sT -n -Pn --host-timeout 75s --no-stylesheet -p 80,443 -oX - 127.0.0.1</code>")
 	match := regexp.MustCompile(`name="review" value="([A-Z2-7]+)"`).FindStringSubmatch(markup)
 	if len(match) != 2 {
 		t.Fatal("falta la autorización de la revisión")

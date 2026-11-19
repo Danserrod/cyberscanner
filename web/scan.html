@@ -15,7 +15,7 @@
     {{if .Dependency}}<p class="error notice" role="alert">{{.Dependency}} <a href="/diagnostico">Abrir diagnóstico de Nmap</a></p>{{end}}
     {{if .Current.Active}}<p class="intro"><a href="/escaneos/{{.Current.ID}}">Ver el escaneo activo</a></p>{{end}}
     {{if .Review}}
-    <p class="intro">Comprueba el objetivo y los puertos antes de ejecutar Nmap.</p>
+    <p class="intro">Comprueba el objetivo, los puertos y los parámetros antes de ejecutar Nmap.</p>
     <section class="panel scan-panel" aria-label="Configuración que se aplicará">
       <dl class="metadata review-details">
         <div><dt>IP objetivo</dt><dd><code>{{.Review.Spec.Target}}</code></dd></div>
@@ -24,6 +24,10 @@
         <div><dt>Método</dt><dd>Conexión TCP</dd></div>
         <div><dt>Límite</dt><dd>{{.Timeout}} segundos</dd></div>
       </dl>
+      <details class="scan-parameters">
+        <summary>Parámetros efectivos de Nmap</summary>
+        <p><code>{{.Review.Spec.NmapParameters}}</code></p>
+      </details>
       <form action="/escaneos/iniciar" method="post">
         <input type="hidden" name="csrf" value="{{.CSRF}}">
         <input type="hidden" name="review" value="{{.Review.ID}}">

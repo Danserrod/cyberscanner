@@ -40,7 +40,7 @@ Al abrir la versión actualizada se añade la tabla de perfiles a la base SQLite
 1. Abre **Diagnóstico de Nmap** para comprobar el ejecutable, la versión y la plataforma detectados. CyberScanner busca primero en `PATH`. En Windows, también comprueba la carpeta de instalación habitual en Archivos de programa.
 2. Abre el enlace de sesión que imprime CyberScanner y selecciona **Nuevo escaneo**.
 3. Introduce una IP propia o autorizada. Elige un perfil guardado o selecciona **Personalizado** para introducir los números de puerto separados por comas. Para una primera prueba en tu propio equipo puedes usar `127.0.0.1`. Los puertos abiertos dependen de los servicios que tengas en ejecución.
-4. Pulsa **Revisar escaneo**, confirma el permiso para la IP mostrada y pulsa **Iniciar escaneo**.
+4. Pulsa **Revisar escaneo** y abre **Parámetros efectivos de Nmap** para consultar los argumentos generados. Confirma el permiso para la IP mostrada y pulsa **Iniciar escaneo**.
 5. Desde la pantalla de estado puedes cancelar la ejecución o abrir el informe cuando termine. Los informes completados quedan en el mismo historial que las importaciones.
 
 El formulario admite una IP IPv4 o IPv6 individual y hasta 32 puertos TCP. Se permite un escaneo activo por carpeta de datos y CyberScanner aplica un límite de 60 segundos. Se usa TCP Connect y los nombres de servicio pueden estar estimados por puerto. [Documentación de TCP Connect](https://nmap.org/book/scan-methods-connect-scan.html)
