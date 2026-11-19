@@ -23,17 +23,23 @@ if (profile) {
   const manualGreeting = document.querySelector('#manual-greeting');
   const readGreeting = document.querySelector('#read-greeting');
 
+  const manualCertificate = document.querySelector('#manual-certificate');
+  const readCertificate = document.querySelector('#read-certificate');
+
   function showSelectedProfile() {
     const selected = profile.selectedOptions[0]?.dataset;
     const savedPorts = selected?.ports;
     const greetingStatus = selected?.readGreeting === 'true' ? 'activada' : 'desactivada';
+    const certificateStatus = selected?.readCertificate === 'true' ? 'activado' : 'desactivado';
     summary.hidden = !savedPorts;
-    summary.textContent = savedPorts ? `Puertos TCP: ${savedPorts} · Lectura de saludos: ${greetingStatus}` : '';
+    summary.textContent = savedPorts ? `Puertos TCP: ${savedPorts} · Lectura de saludos: ${greetingStatus} · Certificado TLS: ${certificateStatus}` : '';
     manual.hidden = Boolean(savedPorts);
     ports.disabled = Boolean(savedPorts);
     ports.required = !savedPorts;
     manualGreeting.hidden = Boolean(savedPorts);
     readGreeting.disabled = Boolean(savedPorts);
+    manualCertificate.hidden = Boolean(savedPorts);
+    readCertificate.disabled = Boolean(savedPorts);
   }
 
   profile.addEventListener('change', showSelectedProfile);

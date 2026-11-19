@@ -12,7 +12,7 @@
     <div class="page-heading">
       <div>
         <h1>Perfiles de escaneo</h1>
-        <p class="intro">Guarda tus puertos TCP y la opción de lectura de saludos.</p>
+        <p class="intro">Guarda los puertos TCP y las comprobaciones opcionales.</p>
       </div>
       <a class="button" href="/escaneos/nuevo">Nuevo escaneo</a>
     </div>
@@ -47,6 +47,8 @@
           <div class="field">
             <label class="check" for="read-greeting"><input id="read-greeting" name="read_greeting" type="checkbox" value="yes" aria-describedby="greeting-hint" {{if .Form.ReadGreeting}}checked{{end}}> Identificar servicios por saludo</label>
             <p class="hint" id="greeting-hint">Lee el mensaje inicial de SSH o SMTP en los puertos abiertos del escaneo.</p>
+            <label class="check" for="read-certificate"><input id="read-certificate" name="read_certificate" type="checkbox" value="yes" aria-describedby="certificate-hint" {{if .Form.ReadCertificate}}checked{{end}}> Leer certificado TLS</label>
+            <p class="hint" id="certificate-hint">Usa el script <code>ssl-cert</code> de la instalación de Nmap en los puertos abiertos compatibles.</p>
           </div>
           <div class="actions">
             <button type="submit">Guardar perfil</button>
@@ -60,11 +62,12 @@
         {{if .Profiles}}
         <div class="table-frame" tabindex="0" role="region" aria-label="Perfiles guardados">
           <table>
-            <thead><tr><th scope="col">Nombre</th><th scope="col">Puertos TCP</th><th scope="col">Lectura de saludos</th><th scope="col">Acciones</th></tr></thead>
+            <thead><tr><th scope="col">Nombre</th><th scope="col">Puertos TCP</th><th scope="col">Lectura de saludos</th><th scope="col">Certificado TLS</th><th scope="col">Acciones</th></tr></thead>
             <tbody>{{range .Profiles}}<tr>
               <th scope="row">{{.Name}}</th>
               <td><code>{{.Ports}}</code></td>
               <td>{{if .ReadGreeting}}Activada{{else}}Desactivada{{end}}</td>
+              <td>{{if .ReadCertificate}}Activado{{else}}Desactivado{{end}}</td>
               <td><div class="actions">
                 <a href="/perfiles/{{.ID}}/editar" aria-label="Editar {{.Name}}">Editar</a>
                 <a href="/perfiles/{{.ID}}/duplicar" aria-label="Duplicar {{.Name}}">Duplicar</a>

@@ -57,8 +57,9 @@ func createIncompleteScanZip(job scanJob, partial []byte) ([]byte, error) {
 		evidenceExecution: evidenceExecution{
 			ID: job.ID, Target: job.Spec.Target.String(), Profile: job.Spec.ProfileName, TCPPorts: ports,
 			StartedAt: job.StartedAt.UTC(), FinishedAt: job.FinishedAt.UTC(), State: job.State,
-			DurationMillis: max(0, job.FinishedAt.UnixMilli()-job.StartedAt.UnixMilli()),
-			ReadGreeting:   job.Spec.ReadGreeting,
+			DurationMillis:  max(0, job.FinishedAt.UnixMilli()-job.StartedAt.UnixMilli()),
+			ReadGreeting:    job.Spec.ReadGreeting,
+			ReadCertificate: job.Spec.ReadCertificate,
 		},
 		Message: job.Message, ExitCode: job.Diagnostic.ExitCode, DiagnosticTruncated: job.Diagnostic.Truncated,
 	}

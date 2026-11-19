@@ -15,6 +15,7 @@ type scanForm struct {
 	Target, Ports, CSRF, Error, Dependency string
 	ProfileID                              string
 	ReadGreeting                           bool
+	ReadCertificate                        bool
 	Profiles                               []scanProfile
 	Timeout                                int
 	Review                                 *scanReview
@@ -58,7 +59,7 @@ func (a *app) reviewScan(w http.ResponseWriter, r *http.Request) {
 	if !a.checkForm(w, r) {
 		return
 	}
-	form := scanForm{Target: r.PostForm.Get("target"), Ports: r.PostForm.Get("ports"), ProfileID: r.PostForm.Get("profile"), ReadGreeting: r.PostForm.Get("read_greeting") == "yes"}
+	form := scanForm{Target: r.PostForm.Get("target"), Ports: r.PostForm.Get("ports"), ProfileID: r.PostForm.Get("profile"), ReadGreeting: r.PostForm.Get("read_greeting") == "yes", ReadCertificate: r.PostForm.Get("read_certificate") == "yes"}
 	ports, name := form.Ports, ""
 	if form.ProfileID != "" {
 		profile, err := a.history.profile(r.Context(), form.ProfileID)
@@ -73,7 +74,7 @@ func (a *app) reviewScan(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		ports, name = profile.Ports, profile.Name
-		form.ReadGreeting = profile.ReadGreeting
+		form.ReadGreeting, form.ReadCertificate = profile.ReadGreeting, profile.ReadCertificate
 	}
 	spec, err := parseScan(form.Target, ports)
 	if err != nil {
@@ -81,7 +82,18 @@ func (a *app) reviewScan(w http.ResponseWriter, r *http.Request) {
 		a.renderScanForm(w, r, http.StatusUnprocessableEntity, form)
 		return
 	}
-	spec.ProfileName, spec.ReadGreeting = name, form.ReadGreeting
+	spec.ProfileName, spec.ReadGreeting, spec.ReadCertificate = name, form.ReadGreeting, form.ReadCertificate
+	if spec.ReadCertificate {
+		executable, err := a.scanner.resolve()
+		if err == nil {
+			spec.certificateDataDir, err = certificateDataDirectory(executable)
+		}
+		if err != nil {
+			form.Error = err.Error()
+			a.renderScanForm(w, r, http.StatusUnprocessableEntity, form)
+			return
+		}
+	}
 	review := a.scanner.prepare(spec)
 	form.Review = &review
 	a.renderScanForm(w, r, http.StatusOK, form)
@@ -98,7 +110,7 @@ func (a *app) startScan(w http.ResponseWriter, r *http.Request) {
 	id, err := a.scanner.start(r.Context(), r.PostForm.Get("review"))
 	if err != nil {
 		status := http.StatusServiceUnavailable
-		if errors.Is(err, errReviewExpired) || errors.Is(err, errScanBusy) {
+		if errors.Is(err, errReviewExpired) || errors.Is(err, errScanBusy) || errors.Is(err, errCertificateReview) {
 			status = http.StatusConflict
 		}
 		a.renderScanForm(w, r, status, scanForm{Error: err.Error()})

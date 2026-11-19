@@ -47,10 +47,12 @@ type address struct {
 }
 
 type portObservation struct {
-	Number   uint16          `xml:"portid,attr" json:"number"`
-	Protocol string          `xml:"protocol,attr" json:"protocol"`
-	State    observedState   `xml:"state" json:"status,omitzero"`
-	Service  observedService `xml:"service" json:"service,omitzero"`
+	Number         uint16          `xml:"portid,attr" json:"number"`
+	Protocol       string          `xml:"protocol,attr" json:"protocol"`
+	State          observedState   `xml:"state" json:"status,omitzero"`
+	Service        observedService `xml:"service" json:"service,omitzero"`
+	ScriptResults  []nsePortResult `xml:"script" json:"-"`
+	TLSCertificate *tlsCertificate `xml:"-" json:"tls_certificate,omitempty"`
 }
 
 type observedService struct {
@@ -92,7 +94,12 @@ func readInventory(data []byte) (inventory, error) {
 	}
 	for hostIndex := range result.Hosts {
 		for portIndex := range result.Hosts[hostIndex].Ports {
-			service := &result.Hosts[hostIndex].Ports[portIndex].Service
+			port := &result.Hosts[hostIndex].Ports[portIndex]
+			if port.Protocol == "tcp" && port.State.Value == "open" {
+				port.TLSCertificate = readTLSCertificate(port.ScriptResults)
+			}
+			port.ScriptResults = nil
+			service := &port.Service
 			if service.Method == greetingMethod {
 				service.Method = ""
 			}

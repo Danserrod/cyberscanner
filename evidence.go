@@ -54,15 +54,16 @@ type evidenceDiagnostic struct {
 }
 
 type evidenceExecution struct {
-	ID             string    `json:"id"`
-	Target         string    `json:"target"`
-	Profile        string    `json:"profile,omitempty"`
-	TCPPorts       []uint16  `json:"requested_tcp_ports"`
-	StartedAt      time.Time `json:"started_at"`
-	FinishedAt     time.Time `json:"finished_at"`
-	DurationMillis int64     `json:"duration_ms"`
-	State          string    `json:"state"`
-	ReadGreeting   bool      `json:"read_service_greeting,omitempty"`
+	ID              string    `json:"id"`
+	Target          string    `json:"target"`
+	Profile         string    `json:"profile,omitempty"`
+	TCPPorts        []uint16  `json:"requested_tcp_ports"`
+	StartedAt       time.Time `json:"started_at"`
+	FinishedAt      time.Time `json:"finished_at"`
+	DurationMillis  int64     `json:"duration_ms"`
+	State           string    `json:"state"`
+	ReadGreeting    bool      `json:"read_service_greeting,omitempty"`
+	ReadCertificate bool      `json:"read_tls_certificate,omitempty"`
 }
 
 func (store *historyStore) evidence(ctx context.Context, id string) (storedEvidence, error) {
@@ -76,12 +77,12 @@ func (store *historyStore) evidence(ctx context.Context, id string) (storedEvide
 		i.xml_sha256, i.original_xml, i.report_html, coalesce(i.html_sha256, ''),
 		coalesce(s.id, ''), coalesce(s.target, ''), coalesce(s.profile_name, ''), coalesce(s.ports, ''),
 		coalesce(s.started_at, 0), coalesce(s.finished_at, 0), coalesce(s.state, ''),
-		s.exit_code, coalesce(s.diagnostic, ''), coalesce(s.diagnostic_truncated, 0), coalesce(s.read_greeting, 0), i.greeting_services
+		s.exit_code, coalesce(s.diagnostic, ''), coalesce(s.diagnostic_truncated, 0), coalesce(s.read_greeting, 0), coalesce(s.read_certificate, 0), i.greeting_services
 		FROM imports i LEFT JOIN scan_runs s ON s.report_id = i.id WHERE i.id = ?`, id).Scan(
 		&entry.Source, &entry.Version, &recordedAt, &entry.Hosts, &entry.OpenPorts,
 		&evidence.XMLSHA256, &evidence.Original, &evidence.Report, &evidence.HTMLSHA256,
 		&run.ID, &run.Target, &run.Profile, &ports, &startedAt, &finishedAt, &run.State,
-		&evidence.Diagnostic.ExitCode, &evidence.Diagnostic.Output, &evidence.Diagnostic.Truncated, &run.ReadGreeting, &evidence.greetingData)
+		&evidence.Diagnostic.ExitCode, &evidence.Diagnostic.Output, &evidence.Diagnostic.Truncated, &run.ReadGreeting, &run.ReadCertificate, &evidence.greetingData)
 	if err != nil {
 		return storedEvidence{}, err
 	}

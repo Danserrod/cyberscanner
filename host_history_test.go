@@ -39,7 +39,8 @@ func TestHostHistoryFindsExactNameAndPaginatesObservationDates(t *testing.T) {
 		last = id
 	}
 	if _, err := store.db.ExecContext(ctx, `ALTER TABLE imports DROP COLUMN observed_at; ALTER TABLE imports DROP COLUMN greeting_services; ALTER TABLE scan_profiles DROP COLUMN read_greeting;
-		ALTER TABLE scan_runs DROP COLUMN read_greeting; PRAGMA user_version = 6`); err != nil {
+		ALTER TABLE scan_runs DROP COLUMN read_greeting; ALTER TABLE scan_profiles DROP COLUMN read_certificate;
+		ALTER TABLE scan_runs DROP COLUMN read_certificate; PRAGMA user_version = 6`); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.db.Close(); err != nil {

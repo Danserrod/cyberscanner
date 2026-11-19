@@ -109,6 +109,9 @@ func inventoryPDF(evidence storedEvidence, inv inventory) ([]byte, error) {
 		if run.ReadGreeting {
 			pdfParagraph(doc, "Lectura de saludos: activada")
 		}
+		if run.ReadCertificate {
+			pdfParagraph(doc, "Lectura de certificados TLS: activada")
+		}
 	}
 	pdfParagraph(doc, "SHA-256 del XML: "+evidence.XMLSHA256)
 	if len(inv.Hosts) == 0 {
@@ -132,6 +135,17 @@ func inventoryPDF(evidence storedEvidence, inv inventory) ([]byte, error) {
 		}
 		for _, port := range record.Ports {
 			pdfParagraph(doc, fmt.Sprintf("%d/%s  ·  %s", port.Number, port.Protocol, pdfObservation(port)))
+			if cert := port.TLSCertificate; cert != nil {
+				pdfParagraph(doc, "Certificado TLS")
+				for _, field := range []struct{ label, value string }{
+					{"Nombre común", cert.Subject}, {"Nombre común del emisor", cert.Issuer},
+					{"Válido desde", cert.NotBefore}, {"Válido hasta", cert.NotAfter}, {"Huella SHA-256", cert.SHA256},
+				} {
+					if field.value != "" {
+						pdfParagraph(doc, field.label+": "+field.value)
+					}
+				}
+			}
 		}
 		for _, group := range record.Grouped {
 			pdfParagraph(doc, fmt.Sprintf("Nmap agrupó %d puertos con estado %s.", group.Count, group.State))

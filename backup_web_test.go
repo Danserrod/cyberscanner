@@ -23,7 +23,7 @@ func TestHistoryBackupOpensInSeparateDirectory(t *testing.T) {
 	}
 	defer store.db.Close()
 	a := newApp(store, "127.0.0.1:8080")
-	profile := scanProfile{ID: "web", Name: "Perfil de copia", Ports: "22,443", ReadGreeting: true}
+	profile := scanProfile{ID: "web", Name: "Perfil de copia", Ports: "22,443", ReadGreeting: true, ReadCertificate: true}
 	if err := store.saveProfile(ctx, profile); err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +31,7 @@ func TestHistoryBackupOpensInSeparateDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	spec.ProfileName, spec.ReadGreeting = profile.Name, profile.ReadGreeting
+	spec.ProfileName, spec.ReadGreeting, spec.ReadCertificate = profile.Name, profile.ReadGreeting, profile.ReadCertificate
 	job := scanJob{ID: "ejecucion-copia", Spec: spec, State: "en curso", StartedAt: time.Now().UTC()}
 	if err := store.beginScan(ctx, job); err != nil {
 		t.Fatal(err)
@@ -140,8 +140,8 @@ func TestHistoryRestoreRejectsInvalidBackups(t *testing.T) {
 	}
 }
 
-func TestRestoreBackupsBeforeServiceGreetings(t *testing.T) {
-	for _, schema := range []int{6, 7} {
+func TestRestoreBackupsBeforeTLSCertificates(t *testing.T) {
+	for _, schema := range []int{6, 7, 8} {
 		t.Run(fmt.Sprint(schema), func(t *testing.T) {
 			ctx, root := t.Context(), t.TempDir()
 			source, err := openHistory(ctx, filepath.Join(root, "original"))
@@ -149,7 +149,7 @@ func TestRestoreBackupsBeforeServiceGreetings(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer source.db.Close()
-			profile := scanProfile{ID: "web", Name: "Perfil anterior", Ports: "443"}
+			profile := scanProfile{ID: "web", Name: "Perfil anterior", Ports: "443", ReadGreeting: schema >= 8}
 			if err := source.saveProfile(ctx, profile); err != nil {
 				t.Fatal(err)
 			}
@@ -157,14 +157,18 @@ func TestRestoreBackupsBeforeServiceGreetings(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			spec.ProfileName = profile.Name
+			spec.ProfileName, spec.ReadGreeting = profile.Name, profile.ReadGreeting
 			job := scanJob{ID: "ejecucion-anterior", Spec: spec, StartedAt: time.Now().UTC(), State: "en curso"}
 			if err := source.beginScan(ctx, job); err != nil {
 				t.Fatal(err)
 			}
-			changes := `ALTER TABLE imports DROP COLUMN greeting_services;
-				ALTER TABLE scan_profiles DROP COLUMN read_greeting;
-				ALTER TABLE scan_runs DROP COLUMN read_greeting;`
+			changes := `ALTER TABLE scan_profiles DROP COLUMN read_certificate;
+				ALTER TABLE scan_runs DROP COLUMN read_certificate;`
+			if schema < 8 {
+				changes += `ALTER TABLE imports DROP COLUMN greeting_services;
+					ALTER TABLE scan_profiles DROP COLUMN read_greeting;
+					ALTER TABLE scan_runs DROP COLUMN read_greeting;`
+			}
 			if schema == 6 {
 				changes += "ALTER TABLE imports DROP COLUMN observed_at;"
 			}

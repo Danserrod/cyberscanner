@@ -28,10 +28,12 @@ var (
 )
 
 type scanSpec struct {
-	Target       netip.Addr
-	Ports        string
-	ProfileName  string
-	ReadGreeting bool
+	Target             netip.Addr
+	Ports              string
+	ProfileName        string
+	ReadGreeting       bool
+	ReadCertificate    bool
+	certificateDataDir string
 }
 
 func parseScan(target, ports string) (scanSpec, error) {
@@ -52,6 +54,9 @@ func parseScan(target, ports string) (scanSpec, error) {
 
 func (spec scanSpec) nmapArgs() []string {
 	args := []string{"-sT", "-n", "-Pn", "--host-timeout", "75s", "--no-stylesheet", "-p", spec.Ports, "-oX", "-"}
+	if spec.ReadCertificate {
+		args = append(args, "--datadir", spec.certificateDataDir, "--script", certificateScriptFile, "--script-timeout", "6s")
+	}
 	if spec.Target.Is6() {
 		args = append(args, "-6")
 	}
@@ -59,7 +64,13 @@ func (spec scanSpec) nmapArgs() []string {
 }
 
 func (spec scanSpec) NmapParameters() string {
-	return strings.Join(spec.nmapArgs(), " ")
+	args := spec.nmapArgs()
+	for index, arg := range args {
+		if strings.ContainsAny(arg, " \t\r\n\"") {
+			args[index] = strconv.Quote(arg)
+		}
+	}
+	return strings.Join(args, " ")
 }
 
 func normalizeScanPorts(ports string) (string, error) {
@@ -130,6 +141,9 @@ func (diagnostic scanDiagnostic) Available() bool {
 }
 
 func runNmap(ctx context.Context, executable string, spec scanSpec) ([]byte, scanDiagnostic, error) {
+	if spec.ReadCertificate && !filepath.IsAbs(spec.certificateDataDir) {
+		return nil, scanDiagnostic{}, errCertificateScript
+	}
 	processCtx, stop := context.WithCancel(ctx)
 	defer stop()
 	cmd := nmapCommand(processCtx, executable, spec.nmapArgs()...)
@@ -239,6 +253,15 @@ func (s *scanner) start(ctx context.Context, reviewID string) (string, error) {
 	executable, err := s.resolve()
 	if err != nil {
 		return "", err
+	}
+	if s.review.Spec.ReadCertificate {
+		path, err := certificateDataDirectory(executable)
+		if err != nil {
+			return "", err
+		}
+		if path != s.review.Spec.certificateDataDir {
+			return "", errCertificateReview
+		}
 	}
 	lock, err := s.store.lockScan()
 	if err != nil {

@@ -26,6 +26,7 @@
       <div><dt>Perfil utilizado</dt><dd>{{if .Scan.Spec.ProfileName}}{{.Scan.Spec.ProfileName}}{{else}}Personalizado{{end}}</dd></div>
       <div><dt>Puertos TCP solicitados</dt><dd><code>{{.Scan.Spec.Ports}}</code></dd></div>
       {{if .Scan.Spec.ReadGreeting}}<div><dt>Lectura de saludos</dt><dd>Activada</dd></div>{{end}}
+      {{if .Scan.Spec.ReadCertificate}}<div><dt>Lectura de certificados TLS</dt><dd>Activada</dd></div>{{end}}
       <div><dt>Inicio registrado por CyberScanner</dt><dd>{{.Scan.StartedDate}}</dd></div>
       <div><dt>Fin registrado por CyberScanner</dt><dd>{{.Scan.FinishedDate}}</dd></div>
       <div><dt>Duración de la ejecución</dt><dd>{{.Scan.Duration}}</dd></div>
@@ -55,6 +56,18 @@
           </table>
         </div>
         {{else if not .Grouped}}<p class="hint">El archivo no contiene puertos para este equipo.</p>{{end}}
+        {{range $port := .Ports}}{{with $port.TLSCertificate}}
+        <details class="scan-parameters">
+          <summary>Certificado TLS de <code>{{$port.Number}}/{{$port.Protocol}}</code></summary>
+          <dl class="metadata">
+            {{if .Subject}}<div><dt>Nombre común</dt><dd>{{.Subject}}</dd></div>{{end}}
+            {{if .Issuer}}<div><dt>Nombre común del emisor</dt><dd>{{.Issuer}}</dd></div>{{end}}
+            {{if .NotBefore}}<div><dt>Válido desde</dt><dd>{{.NotBefore}}</dd></div>{{end}}
+            {{if .NotAfter}}<div><dt>Válido hasta</dt><dd>{{.NotAfter}}</dd></div>{{end}}
+            {{if .SHA256}}<div><dt>Huella SHA-256</dt><dd class="fingerprint"><code>{{.SHA256}}</code></dd></div>{{end}}
+          </dl>
+        </details>
+        {{end}}{{end}}
         {{range .Grouped}}<p class="hint">Nmap agrupó {{.Count}} puertos con estado <code>{{.State}}</code>.</p>{{end}}
       </article>
       {{else}}<p class="empty">El archivo no contiene equipos.</p>{{end}}
