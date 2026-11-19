@@ -16,6 +16,7 @@ type scanForm struct {
 	ProfileID                              string
 	ReadGreeting                           bool
 	ReadCertificate                        bool
+	CertificateIssue                       string
 	Profiles                               []scanProfile
 	Timeout                                int
 	Review                                 *scanReview
@@ -28,10 +29,12 @@ func (a *app) renderScanForm(w http.ResponseWriter, r *http.Request, status int,
 	form.CSRF = a.csrfKey
 	form.Current = a.scanner.current()
 	form.Timeout = int(a.scanner.timeout.Seconds())
-	if _, err := a.scanner.resolve(); err != nil {
+	executable, err := a.scanner.resolve()
+	if err != nil {
 		form.Dependency = err.Error()
 	}
 	if form.Review == nil {
+		form.CertificateIssue = a.scanner.certificateIssue(executable)
 		profiles, err := a.history.profiles(r.Context())
 		if err != nil {
 			serverError(w, err)
@@ -86,10 +89,13 @@ func (a *app) reviewScan(w http.ResponseWriter, r *http.Request) {
 	if spec.ReadCertificate {
 		executable, err := a.scanner.resolve()
 		if err == nil {
-			spec.certificateDataDir, err = certificateDataDirectory(executable)
+			spec.certificateDataDir, err = a.scanner.certificateDirectory(executable)
 		}
 		if err != nil {
-			form.Error = err.Error()
+			form.Error = "La lectura de certificados TLS requiere revisar la instalación de Nmap o desactivar la opción."
+			if form.ProfileID != "" {
+				form.Error = "Este perfil requiere revisión. Edita su opción de certificado TLS o revisa la instalación de Nmap."
+			}
 			a.renderScanForm(w, r, http.StatusUnprocessableEntity, form)
 			return
 		}

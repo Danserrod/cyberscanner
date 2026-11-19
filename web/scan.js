@@ -25,12 +25,16 @@ if (profile) {
 
   const manualCertificate = document.querySelector('#manual-certificate');
   const readCertificate = document.querySelector('#read-certificate');
+  const certificateAvailable = !readCertificate.disabled;
 
   function showSelectedProfile() {
     const selected = profile.selectedOptions[0]?.dataset;
     const savedPorts = selected?.ports;
     const greetingStatus = selected?.readGreeting === 'true' ? 'activada' : 'desactivada';
-    const certificateStatus = selected?.readCertificate === 'true' ? 'activado' : 'desactivado';
+    let certificateStatus = 'desactivado';
+    if (selected?.readCertificate === 'true') {
+      certificateStatus = certificateAvailable ? 'activado' : 'requiere revisión';
+    }
     summary.hidden = !savedPorts;
     summary.textContent = savedPorts ? `Puertos TCP: ${savedPorts} · Lectura de saludos: ${greetingStatus} · Certificado TLS: ${certificateStatus}` : '';
     manual.hidden = Boolean(savedPorts);
@@ -39,7 +43,7 @@ if (profile) {
     manualGreeting.hidden = Boolean(savedPorts);
     readGreeting.disabled = Boolean(savedPorts);
     manualCertificate.hidden = Boolean(savedPorts);
-    readCertificate.disabled = Boolean(savedPorts);
+    readCertificate.disabled = Boolean(savedPorts) || !certificateAvailable;
   }
 
   profile.addEventListener('change', showSelectedProfile);

@@ -1,8 +1,11 @@
 package main
 
 import (
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -52,5 +55,75 @@ func TestInventoryReadsStructuredCertificateOnOpenTCP(t *testing.T) {
 		if port.TLSCertificate != nil {
 			t.Errorf("certificado fuera del contexto esperado en %d/%s", port.Number, port.Protocol)
 		}
+	}
+}
+
+func TestCertificateProfileRequiresReviewAfterCapabilityChanges(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	history, err := openHistory(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer history.db.Close()
+	a := newApp(history, "127.0.0.1:8080")
+	defer a.scanner.shutdown()
+	available, approvedDir := true, t.TempDir()
+	a.scanner.resolve = func() (string, error) { return "nmap-fixture", nil }
+	a.scanner.certificateDirectory = func(string) (string, error) {
+		if !available {
+			return "", errCertificateScript
+		}
+		return approvedDir, nil
+	}
+	call := localTestHandler(a)
+	form := url.Values{
+		"csrf": {a.csrfKey}, "name": {"Inventario TLS"}, "ports": {"443"}, "read_certificate": {"yes"},
+	}
+	assertResponse(t, call(http.MethodPost, "/perfiles/crear", form).Result(), http.StatusSeeOther)
+	profiles, err := history.profiles(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	index := slices.IndexFunc(profiles, func(profile scanProfile) bool { return profile.Name == "Inventario TLS" })
+	if index < 0 {
+		t.Fatal("no se guardó el perfil TLS")
+	}
+	profile := profiles[index]
+	input := url.Values{
+		"csrf": {a.csrfKey}, "target": {"127.0.0.1"}, "profile": {profile.ID}, "ports": {"443"},
+	}
+	assertResponse(t, call(http.MethodPost, "/escaneos/revisar", input).Result(), http.StatusOK, "--script ssl-cert.nse")
+	start := url.Values{"csrf": {a.csrfKey}, "review": {a.scanner.review.ID}, "authorized": {"yes"}}
+	available = false
+	assertResponse(t, call(http.MethodPost, "/escaneos/iniciar", start).Result(), http.StatusConflict, errCertificateReview.Error())
+	available = true
+	assertResponse(t, call(http.MethodPost, "/escaneos/iniciar", start).Result(), http.StatusConflict, errReviewExpired.Error())
+
+	available = false
+	assertResponse(t, call(http.MethodGet, "/escaneos/nuevo", nil).Result(), http.StatusOK,
+		"Inventario TLS · Revisar certificado TLS", errCertificateScript.Error(),
+		`name="read_certificate" type="checkbox" value="yes" aria-describedby="certificate-hint" disabled`,
+		"<code>discovery</code>")
+	input.Set("read_certificate", "no")
+	assertResponse(t, call(http.MethodPost, "/escaneos/revisar", input).Result(), http.StatusUnprocessableEntity, "Este perfil requiere revisión")
+	input.Del("profile")
+	input.Set("read_certificate", "yes")
+	assertResponse(t, call(http.MethodPost, "/escaneos/revisar", input).Result(), http.StatusUnprocessableEntity, errCertificateScript.Error())
+
+	editURL := "/perfiles/" + profile.ID + "/editar"
+	assertResponse(t, call(http.MethodGet, editURL, nil).Result(), http.StatusOK,
+		"Requiere revisión", `name="read_certificate" type="checkbox" value="yes" aria-describedby="certificate-hint" checked`)
+	assertResponse(t, call(http.MethodPost, editURL, form).Result(), http.StatusUnprocessableEntity, "desmarca Leer certificado TLS")
+	got, err := history.profile(ctx, profile.ID)
+	if err != nil || got != profile || !got.ReadCertificate {
+		t.Fatalf("el perfil cambió sin guardar: %+v (%v)", got, err)
+	}
+	form.Del("read_certificate")
+	assertResponse(t, call(http.MethodPost, editURL, form).Result(), http.StatusSeeOther)
+	input.Set("profile", profile.ID)
+	page := assertResponse(t, call(http.MethodPost, "/escaneos/revisar", input).Result(), http.StatusOK, "Certificado TLS</dt><dd>Desactivado")
+	if strings.Contains(page, "--script") {
+		t.Fatal("el escaneo básico incluyó opciones NSE")
 	}
 }

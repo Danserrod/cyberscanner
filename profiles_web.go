@@ -6,11 +6,12 @@ import (
 )
 
 type profilesPage struct {
-	Profiles []scanProfile
-	Form     scanProfile
-	Delete   *scanProfile
-	CSRF     string
-	Error    string
+	Profiles         []scanProfile
+	Form             scanProfile
+	Delete           *scanProfile
+	CSRF             string
+	Error            string
+	CertificateIssue string
 }
 
 func (a *app) renderProfiles(w http.ResponseWriter, r *http.Request, status int, page profilesPage) {
@@ -20,6 +21,8 @@ func (a *app) renderProfiles(w http.ResponseWriter, r *http.Request, status int,
 		return
 	}
 	page.Profiles, page.CSRF = profiles, a.csrfKey
+	executable, _ := a.scanner.resolve()
+	page.CertificateIssue = a.scanner.certificateIssue(executable)
 	renderPage(w, status, "profiles.html", page)
 }
 
@@ -56,6 +59,13 @@ func (a *app) saveProfile(w http.ResponseWriter, r *http.Request) {
 	if err := profile.validate(); err != nil {
 		a.renderProfiles(w, r, http.StatusUnprocessableEntity, profilesPage{Form: profile, Error: err.Error()})
 		return
+	}
+	if profile.ReadCertificate {
+		executable, _ := a.scanner.resolve()
+		if issue := a.scanner.certificateIssue(executable); issue != "" {
+			a.renderProfiles(w, r, http.StatusUnprocessableEntity, profilesPage{Form: profile, Error: "Revisa la instalación de Nmap o desmarca Leer certificado TLS para guardar el perfil."})
+			return
+		}
 	}
 	err := a.history.saveProfile(r.Context(), profile)
 	if errors.Is(err, errProfileNameTaken) {

@@ -1,0 +1,4 @@
+{{define "certificate-info"}}
+<p class="hint">Lee el certificado de servicios TLS en puertos TCP compatibles. Script NSE <code>ssl-cert</code>, categorías <code>default</code>, <code>discovery</code> y <code>safe</code>. Requiere Nmap con la copia revisada de <code>ssl-cert.nse</code>.</p>
+<p class="hint">{{if .}}No disponible. {{.}}{{else}}Copia revisada disponible.{{end}}</p>
+{{end}}

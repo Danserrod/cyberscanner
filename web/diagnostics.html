@@ -21,6 +21,8 @@
         {{if .Platform}}<div><dt>Plataforma de Nmap</dt><dd>{{.Platform}}</dd></div>{{end}}
       </dl>
       {{end}}
+      <h3>Lectura de certificados TLS</h3>
+      {{template "certificate-info" .CertificateIssue}}
       <div class="actions">
         {{if .Available}}<a class="button" href="/escaneos/nuevo">Nuevo escaneo</a>{{else}}<a class="button" href="/diagnostico">Volver a comprobar</a>{{end}}
         <a href="/">Volver al inventario</a>

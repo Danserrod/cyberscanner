@@ -47,8 +47,11 @@
           <div class="field">
             <label class="check" for="read-greeting"><input id="read-greeting" name="read_greeting" type="checkbox" value="yes" aria-describedby="greeting-hint" {{if .Form.ReadGreeting}}checked{{end}}> Identificar servicios por saludo</label>
             <p class="hint" id="greeting-hint">Lee el mensaje inicial de SSH o SMTP en los puertos abiertos del escaneo.</p>
-            <label class="check" for="read-certificate"><input id="read-certificate" name="read_certificate" type="checkbox" value="yes" aria-describedby="certificate-hint" {{if .Form.ReadCertificate}}checked{{end}}> Leer certificado TLS</label>
-            <p class="hint" id="certificate-hint">Usa el script <code>ssl-cert</code> de la instalación de Nmap en los puertos abiertos compatibles.</p>
+            <label class="check" for="read-certificate"><input id="read-certificate" name="read_certificate" type="checkbox" value="yes" aria-describedby="certificate-hint" {{if .Form.ReadCertificate}}checked{{else if .CertificateIssue}}disabled{{end}}> Leer certificado TLS</label>
+            <div id="certificate-hint">
+              {{template "certificate-info" .CertificateIssue}}
+              {{if .CertificateIssue}}<p class="hint"><a href="/diagnostico">Diagnóstico de Nmap</a></p>{{end}}
+            </div>
           </div>
           <div class="actions">
             <button type="submit">Guardar perfil</button>
@@ -67,7 +70,7 @@
               <th scope="row">{{.Name}}</th>
               <td><code>{{.Ports}}</code></td>
               <td>{{if .ReadGreeting}}Activada{{else}}Desactivada{{end}}</td>
-              <td>{{if .ReadCertificate}}Activado{{else}}Desactivado{{end}}</td>
+              <td>{{if .ReadCertificate}}{{if $.CertificateIssue}}Requiere revisión{{else}}Activado{{end}}{{else}}Desactivado{{end}}</td>
               <td><div class="actions">
                 <a href="/perfiles/{{.ID}}/editar" aria-label="Editar {{.Name}}">Editar</a>
                 <a href="/perfiles/{{.ID}}/duplicar" aria-label="Duplicar {{.Name}}">Duplicar</a>

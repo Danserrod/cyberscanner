@@ -221,17 +221,18 @@ func (job scanJob) FinishedDate() string {
 }
 
 type scanner struct {
-	mu      sync.Mutex
-	store   *historyStore
-	review  scanReview
-	job     scanJob
-	cancel  context.CancelFunc
-	done    chan struct{}
-	closed  bool
-	timeout time.Duration
-	resolve func() (string, error)
-	run     func(context.Context, string, scanSpec) ([]byte, scanDiagnostic, error)
-	save    func(context.Context, scanJob, []byte) (string, error)
+	mu                   sync.Mutex
+	store                *historyStore
+	review               scanReview
+	job                  scanJob
+	cancel               context.CancelFunc
+	done                 chan struct{}
+	closed               bool
+	timeout              time.Duration
+	resolve              func() (string, error)
+	certificateDirectory func(string) (string, error)
+	run                  func(context.Context, string, scanSpec) ([]byte, scanDiagnostic, error)
+	save                 func(context.Context, scanJob, []byte) (string, error)
 }
 
 func (s *scanner) prepare(spec scanSpec) scanReview {
@@ -251,17 +252,18 @@ func (s *scanner) start(ctx context.Context, reviewID string) (string, error) {
 		return "", errReviewExpired
 	}
 	executable, err := s.resolve()
-	if err != nil {
-		return "", err
-	}
 	if s.review.Spec.ReadCertificate {
-		path, err := certificateDataDirectory(executable)
-		if err != nil {
-			return "", err
+		var directory string
+		if err == nil {
+			directory, err = s.certificateDirectory(executable)
 		}
-		if path != s.review.Spec.certificateDataDir {
+		if err != nil || directory != s.review.Spec.certificateDataDir {
+			s.review = scanReview{}
 			return "", errCertificateReview
 		}
+	}
+	if err != nil {
+		return "", err
 	}
 	lock, err := s.store.lockScan()
 	if err != nil {

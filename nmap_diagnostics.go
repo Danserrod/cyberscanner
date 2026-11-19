@@ -68,5 +68,13 @@ func parseNmapVersion(output string) (version, platform string) {
 
 func (a *app) diagnoseNmap(w http.ResponseWriter, r *http.Request) {
 	result := checkNmap(r.Context(), a.scanner.resolve, runNmapProcess)
-	renderPage(w, http.StatusOK, "diagnostics.html", result)
+	var executable string
+	if result.Available {
+		executable = result.Path
+	}
+	view := struct {
+		nmapDiagnostic
+		CertificateIssue string
+	}{result, a.scanner.certificateIssue(executable)}
+	renderPage(w, http.StatusOK, "diagnostics.html", view)
 }

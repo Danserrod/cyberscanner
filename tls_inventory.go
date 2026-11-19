@@ -13,8 +13,18 @@ import (
 const certificateScriptFile = "ssl-cert.nse"
 const reviewedCertificateScript = "d093d98b58d9091bc6a5080fc469153161882e282d699061e89d8ca58644b86c"
 
-var errCertificateScript = errors.New("El script ssl-cert de la instalación de Nmap falta o no coincide con la copia revisada. Desactiva el certificado TLS o revisa tu instalación.")
-var errCertificateReview = errors.New("La instalación de Nmap cambió. Vuelve a revisar el escaneo.")
+var errCertificateScript = errors.New("La instalación de Nmap necesita la copia revisada de ssl-cert. El archivo falta o su huella no coincide.")
+var errCertificateReview = errors.New("La instalación necesaria para leer certificados TLS cambió. Vuelve a revisar el escaneo.")
+
+func (s *scanner) certificateIssue(executable string) string {
+	if executable == "" {
+		return "Para leer certificados TLS se necesita una instalación de Nmap disponible."
+	}
+	if _, err := s.certificateDirectory(executable); err != nil {
+		return err.Error()
+	}
+	return ""
+}
 
 func certificateDataDirectory(executable string) (string, error) {
 	data := "/usr/share/nmap"

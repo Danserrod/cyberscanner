@@ -55,7 +55,7 @@
           <label for="profile">Perfil</label>
           <select id="profile" name="profile" aria-describedby="profile-hint">
             <option value="">Personalizado</option>
-            {{range .Profiles}}<option value="{{.ID}}" data-ports="{{.Ports}}" data-read-greeting="{{.ReadGreeting}}" data-read-certificate="{{.ReadCertificate}}" {{if eq $.ProfileID .ID}}selected{{end}}>{{.Name}}</option>{{end}}
+            {{range .Profiles}}<option value="{{.ID}}" data-ports="{{.Ports}}" data-read-greeting="{{.ReadGreeting}}" data-read-certificate="{{.ReadCertificate}}" {{if eq $.ProfileID .ID}}selected{{end}}>{{.Name}}{{if and .ReadCertificate $.CertificateIssue}} · Revisar certificado TLS{{end}}</option>{{end}}
           </select>
           <p id="profile-ports" class="hint" aria-live="polite" hidden></p>
           <p class="hint" id="profile-hint"><a href="/perfiles">Gestionar perfiles</a></p>
@@ -70,8 +70,11 @@
           <p class="hint" id="greeting-hint">En escaneos personalizados, intenta reconocer SSH y SMTP a partir de su mensaje inicial.</p>
         </div>
         <div class="field" id="manual-certificate">
-          <label class="check" for="read-certificate"><input id="read-certificate" name="read_certificate" type="checkbox" value="yes" aria-describedby="certificate-hint" {{if .ReadCertificate}}checked{{end}}> Leer certificado TLS</label>
-          <p class="hint" id="certificate-hint">Usa el script <code>ssl-cert</code> de la instalación de Nmap en los puertos abiertos compatibles.</p>
+          <label class="check" for="read-certificate"><input id="read-certificate" name="read_certificate" type="checkbox" value="yes" aria-describedby="certificate-hint" {{if .CertificateIssue}}disabled{{else if .ReadCertificate}}checked{{end}}> Leer certificado TLS</label>
+          <div id="certificate-hint">
+            {{template "certificate-info" .CertificateIssue}}
+            {{if and .CertificateIssue (not .Dependency)}}<p class="hint"><a href="/diagnostico">Diagnóstico de Nmap</a></p>{{end}}
+          </div>
         </div>
         <div class="actions">
           <button type="submit" {{if .Dependency}}disabled{{end}}>Revisar escaneo</button>
