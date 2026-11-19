@@ -3,6 +3,7 @@
 ## En desarrollo
 
 - La revisión previa muestra los parámetros efectivos que se pasarán a Nmap.
+- Los perfiles y los escaneos personalizados permiten reconocer SSH y SMTP leyendo su saludo inicial. El informe distingue esta observación de la estimación por puerto y conserva el XML original de Nmap.
 
 ## v0.1.0-rc.16
 

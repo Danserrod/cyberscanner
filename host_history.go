@@ -76,7 +76,7 @@ func (a *app) viewHostHistory(w http.ResponseWriter, r *http.Request) {
 	if page.Page > 1 {
 		page.Previous = page.Page - 1
 	}
-	rows, err := a.history.db.QueryContext(r.Context(), `SELECT id, source, imported_at, original_xml FROM imports
+	rows, err := a.history.db.QueryContext(r.Context(), `SELECT id, source, imported_at, original_xml, greeting_services FROM imports
 		WHERE instr(host_search, ?) > 0 ORDER BY coalesce(observed_at, imported_at) DESC, imported_at DESC, rowid DESC LIMIT ? OFFSET ?`,
 		"\n"+page.Target+"\n", hostHistoryLimit+1, int64(page.Page-1)*hostHistoryLimit)
 	if err != nil {
@@ -91,12 +91,12 @@ func (a *app) viewHostHistory(w http.ResponseWriter, r *http.Request) {
 		}
 		var report hostHistoryReport
 		var recordedAt int64
-		var xml []byte
-		if err := rows.Scan(&report.ID, &report.Source, &recordedAt, &xml); err != nil {
+		var xml, greetingData []byte
+		if err := rows.Scan(&report.ID, &report.Source, &recordedAt, &xml, &greetingData); err != nil {
 			serverError(w, err)
 			return
 		}
-		inv, err := readInventory(xml)
+		inv, err := readReportInventory(xml, greetingData)
 		if err != nil {
 			page.Unreadable++
 			continue

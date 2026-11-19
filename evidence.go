@@ -21,13 +21,14 @@ const (
 )
 
 type storedEvidence struct {
-	Entry      historyEntry
-	Original   []byte
-	Report     []byte
-	XMLSHA256  string
-	HTMLSHA256 string
-	Execution  *evidenceExecution
-	Diagnostic scanDiagnostic
+	Entry        historyEntry
+	Original     []byte
+	greetingData []byte
+	Report       []byte
+	XMLSHA256    string
+	HTMLSHA256   string
+	Execution    *evidenceExecution
+	Diagnostic   scanDiagnostic
 }
 
 type evidenceSummary struct {
@@ -61,6 +62,7 @@ type evidenceExecution struct {
 	FinishedAt     time.Time `json:"finished_at"`
 	DurationMillis int64     `json:"duration_ms"`
 	State          string    `json:"state"`
+	ReadGreeting   bool      `json:"read_service_greeting,omitempty"`
 }
 
 func (store *historyStore) evidence(ctx context.Context, id string) (storedEvidence, error) {
@@ -74,12 +76,12 @@ func (store *historyStore) evidence(ctx context.Context, id string) (storedEvide
 		i.xml_sha256, i.original_xml, i.report_html, coalesce(i.html_sha256, ''),
 		coalesce(s.id, ''), coalesce(s.target, ''), coalesce(s.profile_name, ''), coalesce(s.ports, ''),
 		coalesce(s.started_at, 0), coalesce(s.finished_at, 0), coalesce(s.state, ''),
-		s.exit_code, coalesce(s.diagnostic, ''), coalesce(s.diagnostic_truncated, 0)
+		s.exit_code, coalesce(s.diagnostic, ''), coalesce(s.diagnostic_truncated, 0), coalesce(s.read_greeting, 0), i.greeting_services
 		FROM imports i LEFT JOIN scan_runs s ON s.report_id = i.id WHERE i.id = ?`, id).Scan(
 		&entry.Source, &entry.Version, &recordedAt, &entry.Hosts, &entry.OpenPorts,
 		&evidence.XMLSHA256, &evidence.Original, &evidence.Report, &evidence.HTMLSHA256,
 		&run.ID, &run.Target, &run.Profile, &ports, &startedAt, &finishedAt, &run.State,
-		&evidence.Diagnostic.ExitCode, &evidence.Diagnostic.Output, &evidence.Diagnostic.Truncated)
+		&evidence.Diagnostic.ExitCode, &evidence.Diagnostic.Output, &evidence.Diagnostic.Truncated, &run.ReadGreeting, &evidence.greetingData)
 	if err != nil {
 		return storedEvidence{}, err
 	}
@@ -139,9 +141,9 @@ func reportWithEvidenceLinks(report []byte, includeDiagnosticFile bool) []byte {
 }
 
 func createEvidenceZip(evidence storedEvidence, includeDiagnostic bool) ([]byte, error) {
-	inv, err := readInventory(evidence.Original)
+	inv, err := readReportInventory(evidence.Original, evidence.greetingData)
 	if err != nil {
-		return nil, errInvalidInventory
+		return nil, err
 	}
 	entry := evidence.Entry
 	hosts := inv.Hosts

@@ -7,6 +7,7 @@ import (
 	"crypto/subtle"
 	"database/sql"
 	"embed"
+	"encoding/json"
 	"errors"
 	"html/template"
 	"io"
@@ -293,6 +294,13 @@ func (a *app) persistReport(ctx context.Context, source string, data []byte, job
 		ImportedAt: time.Now().UTC(), Hosts: len(inv.Hosts),
 		ObservedAt: inv.startTime(),
 		HostSearch: inventoryHostSearch(inv),
+	}
+	if job != nil && len(job.Greetings.Services) != 0 {
+		entry.greetingData, err = json.Marshal(job.Greetings)
+		if err != nil {
+			return "", err
+		}
+		job.Greetings.apply(&inv)
 	}
 	for _, host := range inv.Hosts {
 		for _, port := range host.Ports {

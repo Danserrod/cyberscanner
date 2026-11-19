@@ -19,6 +19,7 @@ var errProfileNameTaken = errors.New("Ya existe un perfil con ese nombre.")
 
 type scanProfile struct {
 	ID, Name, Ports string
+	ReadGreeting    bool
 }
 
 func (p *scanProfile) validate() error {
@@ -38,7 +39,7 @@ func (p *scanProfile) validate() error {
 }
 
 func (store *historyStore) profiles(ctx context.Context) ([]scanProfile, error) {
-	rows, err := store.db.QueryContext(ctx, `SELECT id, name, ports FROM scan_profiles ORDER BY name, id`)
+	rows, err := store.db.QueryContext(ctx, `SELECT id, name, ports, read_greeting FROM scan_profiles ORDER BY name, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -46,7 +47,7 @@ func (store *historyStore) profiles(ctx context.Context) ([]scanProfile, error) 
 	var profiles []scanProfile
 	for rows.Next() {
 		var p scanProfile
-		if err := rows.Scan(&p.ID, &p.Name, &p.Ports); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.Ports, &p.ReadGreeting); err != nil {
 			return nil, err
 		}
 		profiles = append(profiles, p)
@@ -56,7 +57,7 @@ func (store *historyStore) profiles(ctx context.Context) ([]scanProfile, error) 
 
 func (store *historyStore) profile(ctx context.Context, id string) (scanProfile, error) {
 	p := scanProfile{ID: id}
-	err := store.db.QueryRowContext(ctx, `SELECT name, ports FROM scan_profiles WHERE id = ?`, id).Scan(&p.Name, &p.Ports)
+	err := store.db.QueryRowContext(ctx, `SELECT name, ports, read_greeting FROM scan_profiles WHERE id = ?`, id).Scan(&p.Name, &p.Ports, &p.ReadGreeting)
 	return p, err
 }
 
@@ -64,9 +65,9 @@ func (store *historyStore) saveProfile(ctx context.Context, p scanProfile) error
 	var result sql.Result
 	var err error
 	if p.ID == "" {
-		result, err = store.db.ExecContext(ctx, `INSERT INTO scan_profiles (id, name, ports) VALUES (?, ?, ?)`, rand.Text(), p.Name, p.Ports)
+		result, err = store.db.ExecContext(ctx, `INSERT INTO scan_profiles (id, name, ports, read_greeting) VALUES (?, ?, ?, ?)`, rand.Text(), p.Name, p.Ports, p.ReadGreeting)
 	} else {
-		result, err = store.db.ExecContext(ctx, `UPDATE scan_profiles SET name = ?, ports = ? WHERE id = ?`, p.Name, p.Ports, p.ID)
+		result, err = store.db.ExecContext(ctx, `UPDATE scan_profiles SET name = ?, ports = ?, read_greeting = ? WHERE id = ?`, p.Name, p.Ports, p.ReadGreeting, p.ID)
 	}
 	var dbErr *sqlite.Error
 	if errors.As(err, &dbErr) && dbErr.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE {

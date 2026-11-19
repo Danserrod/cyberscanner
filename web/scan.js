@@ -20,17 +20,23 @@ if (profile) {
   const summary = document.querySelector('#profile-ports');
   const manual = document.querySelector('#manual-ports');
   const ports = document.querySelector('#ports');
+  const manualGreeting = document.querySelector('#manual-greeting');
+  const readGreeting = document.querySelector('#read-greeting');
 
-  function showSelectedPorts() {
-    const savedPorts = profile.selectedOptions[0]?.dataset.ports;
+  function showSelectedProfile() {
+    const selected = profile.selectedOptions[0]?.dataset;
+    const savedPorts = selected?.ports;
+    const greetingStatus = selected?.readGreeting === 'true' ? 'activada' : 'desactivada';
     summary.hidden = !savedPorts;
-    summary.textContent = savedPorts ? `Puertos TCP: ${savedPorts}` : '';
+    summary.textContent = savedPorts ? `Puertos TCP: ${savedPorts} · Lectura de saludos: ${greetingStatus}` : '';
     manual.hidden = Boolean(savedPorts);
     ports.disabled = Boolean(savedPorts);
     ports.required = !savedPorts;
+    manualGreeting.hidden = Boolean(savedPorts);
+    readGreeting.disabled = Boolean(savedPorts);
   }
 
-  profile.addEventListener('change', showSelectedPorts);
-  window.addEventListener('pageshow', showSelectedPorts);
-  showSelectedPorts();
+  profile.addEventListener('change', showSelectedProfile);
+  window.addEventListener('pageshow', showSelectedProfile);
+  showSelectedProfile();
 }

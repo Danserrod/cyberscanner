@@ -28,9 +28,10 @@ var (
 )
 
 type scanSpec struct {
-	Target      netip.Addr
-	Ports       string
-	ProfileName string
+	Target       netip.Addr
+	Ports        string
+	ProfileName  string
+	ReadGreeting bool
 }
 
 func parseScan(target, ports string) (scanSpec, error) {
@@ -189,6 +190,7 @@ type scanJob struct {
 	StartedAt, FinishedAt        time.Time
 	HasPartialXML                bool
 	Diagnostic                   scanDiagnostic
+	Greetings                    serviceGreetings
 }
 
 func (job scanJob) Active() bool {
@@ -263,6 +265,11 @@ func (s *scanner) start(ctx context.Context, reviewID string) (string, error) {
 func (s *scanner) execute(ctx context.Context, executable string, job scanJob, lock *os.File) {
 	data, diagnostic, err := s.run(ctx, executable, job.Spec)
 	job.Diagnostic = diagnostic
+	if err == nil && job.Spec.ReadGreeting && ctx.Err() == nil {
+		if inv, parseErr := readInventory(data); parseErr == nil && inv.Finished.Exit == "success" {
+			job.Greetings = collectServiceGreetings(ctx, job.Spec, inv)
+		}
+	}
 	s.mu.Lock()
 	contextErr := ctx.Err()
 	s.cancel()
@@ -273,7 +280,7 @@ func (s *scanner) execute(ctx context.Context, executable string, job scanJob, l
 	case errors.Is(contextErr, context.Canceled):
 		job.State, job.Message = "cancelado", "El escaneo se detuvo."
 	case errors.Is(contextErr, context.DeadlineExceeded):
-		job.State, job.Message = "tiempo agotado", "Nmap alcanzó el límite de duración."
+		job.State, job.Message = "tiempo agotado", "Se alcanzó el límite de duración del escaneo."
 	case err != nil:
 		job.State, job.Message = "fallido", err.Error()
 	default:

@@ -12,7 +12,7 @@
     <div class="page-heading">
       <div>
         <h1>Perfiles de escaneo</h1>
-        <p class="intro">Guarda listas de puertos TCP para usarlas en tus próximos escaneos.</p>
+        <p class="intro">Guarda tus puertos TCP y la opción de lectura de saludos.</p>
       </div>
       <a class="button" href="/escaneos/nuevo">Nuevo escaneo</a>
     </div>
@@ -44,6 +44,10 @@
             <input id="ports" name="ports" value="{{.Form.Ports}}" placeholder="80,443" maxlength="256" aria-describedby="ports-hint" spellcheck="false" required>
             <p class="hint" id="ports-hint">Hasta 32 números separados por comas.</p>
           </div>
+          <div class="field">
+            <label class="check" for="read-greeting"><input id="read-greeting" name="read_greeting" type="checkbox" value="yes" aria-describedby="greeting-hint" {{if .Form.ReadGreeting}}checked{{end}}> Identificar servicios por saludo</label>
+            <p class="hint" id="greeting-hint">Lee el mensaje inicial de SSH o SMTP en los puertos abiertos del escaneo.</p>
+          </div>
           <div class="actions">
             <button type="submit">Guardar perfil</button>
             {{if or .Form.ID .Form.Name}}<a href="/perfiles">Cancelar</a>{{end}}
@@ -56,10 +60,11 @@
         {{if .Profiles}}
         <div class="table-frame" tabindex="0" role="region" aria-label="Perfiles guardados">
           <table>
-            <thead><tr><th scope="col">Nombre</th><th scope="col">Puertos TCP</th><th scope="col">Acciones</th></tr></thead>
+            <thead><tr><th scope="col">Nombre</th><th scope="col">Puertos TCP</th><th scope="col">Lectura de saludos</th><th scope="col">Acciones</th></tr></thead>
             <tbody>{{range .Profiles}}<tr>
               <th scope="row">{{.Name}}</th>
               <td><code>{{.Ports}}</code></td>
+              <td>{{if .ReadGreeting}}Activada{{else}}Desactivada{{end}}</td>
               <td><div class="actions">
                 <a href="/perfiles/{{.ID}}/editar" aria-label="Editar {{.Name}}">Editar</a>
                 <a href="/perfiles/{{.ID}}/duplicar" aria-label="Duplicar {{.Name}}">Duplicar</a>

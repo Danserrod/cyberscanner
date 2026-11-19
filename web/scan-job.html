@@ -17,6 +17,7 @@
       {{if .Job.Message}}<p class="job-message">{{.Job.Message}}</p>{{end}}
       <dl class="metadata">
         <div><dt>Inicio</dt><dd>{{.Job.StartedDate}}</dd></div>
+        {{if .Job.Spec.ReadGreeting}}<div><dt>Lectura de saludos</dt><dd>Activada</dd></div>{{end}}
         {{if .Job.FinishedDate}}<div><dt>Cierre registrado</dt><dd>{{.Job.FinishedDate}}</dd></div>{{end}}
         {{if .Job.Diagnostic.ExitCode}}<div><dt>Código de salida de Nmap</dt><dd>{{.Job.Diagnostic.ExitCode}}</dd></div>{{end}}
       </dl>

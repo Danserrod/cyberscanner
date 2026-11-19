@@ -90,6 +90,14 @@ func readInventory(data []byte) (inventory, error) {
 	if !rootSeen || result.Scanner != "nmap" {
 		return inventory{}, errors.New("el documento no es una salida XML de Nmap")
 	}
+	for hostIndex := range result.Hosts {
+		for portIndex := range result.Hosts[hostIndex].Ports {
+			service := &result.Hosts[hostIndex].Ports[portIndex].Service
+			if service.Method == greetingMethod {
+				service.Method = ""
+			}
+		}
+	}
 	return result, nil
 }
 

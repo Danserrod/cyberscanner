@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"mime"
 	"net/http"
 	"net/http/httptest"
@@ -22,7 +23,7 @@ func TestHistoryBackupOpensInSeparateDirectory(t *testing.T) {
 	}
 	defer store.db.Close()
 	a := newApp(store, "127.0.0.1:8080")
-	profile := scanProfile{ID: "web", Name: "Perfil de copia", Ports: "22,443"}
+	profile := scanProfile{ID: "web", Name: "Perfil de copia", Ports: "22,443", ReadGreeting: true}
 	if err := store.saveProfile(ctx, profile); err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +31,7 @@ func TestHistoryBackupOpensInSeparateDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	spec.ProfileName = profile.Name
+	spec.ProfileName, spec.ReadGreeting = profile.Name, profile.ReadGreeting
 	job := scanJob{ID: "ejecucion-copia", Spec: spec, State: "en curso", StartedAt: time.Now().UTC()}
 	if err := store.beginScan(ctx, job); err != nil {
 		t.Fatal(err)
@@ -85,7 +86,7 @@ func TestHistoryBackupOpensInSeparateDirectory(t *testing.T) {
 	if got, err := copied.profile(ctx, profile.ID); err != nil || got != profile {
 		t.Fatalf("perfil recuperado: %+v (%v)", got, err)
 	}
-	if got, err := copied.scanRun(ctx, job.ID); err != nil || got.State != job.State || got.Diagnostic.Output != job.Diagnostic.Output {
+	if got, err := copied.scanRun(ctx, job.ID); err != nil || got.State != job.State || !got.Spec.ReadGreeting || got.Diagnostic.Output != job.Diagnostic.Output {
 		t.Fatalf("ejecución recuperada: %+v (%v)", got, err)
 	}
 	if got, err := copied.partialScanXML(ctx, job.ID); err != nil || !bytes.Equal(got, partial) {
@@ -136,5 +137,59 @@ func TestHistoryRestoreRejectsInvalidBackups(t *testing.T) {
 	}
 	if _, err := os.Stat(dest); !os.IsNotExist(err) {
 		t.Fatalf("la recuperación fallida dejó un destino: %v", err)
+	}
+}
+
+func TestRestoreBackupsBeforeServiceGreetings(t *testing.T) {
+	for _, schema := range []int{6, 7} {
+		t.Run(fmt.Sprint(schema), func(t *testing.T) {
+			ctx, root := t.Context(), t.TempDir()
+			source, err := openHistory(ctx, filepath.Join(root, "original"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer source.db.Close()
+			profile := scanProfile{ID: "web", Name: "Perfil anterior", Ports: "443"}
+			if err := source.saveProfile(ctx, profile); err != nil {
+				t.Fatal(err)
+			}
+			spec, err := parseScan("127.0.0.1", profile.Ports)
+			if err != nil {
+				t.Fatal(err)
+			}
+			spec.ProfileName = profile.Name
+			job := scanJob{ID: "ejecucion-anterior", Spec: spec, StartedAt: time.Now().UTC(), State: "en curso"}
+			if err := source.beginScan(ctx, job); err != nil {
+				t.Fatal(err)
+			}
+			changes := `ALTER TABLE imports DROP COLUMN greeting_services;
+				ALTER TABLE scan_profiles DROP COLUMN read_greeting;
+				ALTER TABLE scan_runs DROP COLUMN read_greeting;`
+			if schema == 6 {
+				changes += "ALTER TABLE imports DROP COLUMN observed_at;"
+			}
+			changes += fmt.Sprintf("PRAGMA user_version = %d", schema)
+			if _, err := source.db.ExecContext(ctx, changes); err != nil {
+				t.Fatal(err)
+			}
+			if err := source.db.Close(); err != nil {
+				t.Fatal(err)
+			}
+			dest := filepath.Join(root, "restored")
+			if err := restoreHistory(ctx, source.path, dest); err != nil {
+				t.Fatal(err)
+			}
+			restored, err := openHistory(ctx, dest)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer restored.db.Close()
+			if got, err := restored.profile(ctx, profile.ID); err != nil || got != profile {
+				t.Fatalf("perfil previo: %+v (%v)", got, err)
+			}
+			if got, err := restored.scanRun(ctx, job.ID); err != nil || got.Spec != spec || got.State != job.State {
+				t.Fatalf("ejecución previa: %+v (%v)", got, err)
+			}
+		})
 	}
 }

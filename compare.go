@@ -40,6 +40,8 @@ func (s observedService) MethodLabel() string {
 		return "Por sondeo"
 	case "table":
 		return "Estimado por puerto"
+	case greetingMethod:
+		return "Por saludo inicial"
 	default:
 		return ""
 	}

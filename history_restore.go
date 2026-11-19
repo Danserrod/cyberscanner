@@ -93,10 +93,17 @@ func validateHistoryBackup(ctx context.Context, file string) error {
 	if schema >= 7 {
 		observedColumn = ", observed_at"
 	}
+	profileColumns := "id, name, ports"
+	scanRunQuery := scanRunFields + " FROM scan_runs"
+	if schema >= 8 {
+		observedColumn += ", greeting_services"
+		profileColumns += ", read_greeting"
+		scanRunQuery = selectScanRun
+	}
 	for _, query := range []string{
 		"SELECT id, source, version, imported_at, hosts, open_ports, xml_sha256, original_xml, report_html, html_sha256, host_search" + observedColumn + " FROM imports LIMIT 0",
-		"SELECT id, name, ports FROM scan_profiles LIMIT 0",
-		selectScanRun + " LIMIT 0",
+		"SELECT " + profileColumns + " FROM scan_profiles LIMIT 0",
+		scanRunQuery + " LIMIT 0",
 	} {
 		rows, err := db.QueryContext(ctx, query)
 		if err != nil {

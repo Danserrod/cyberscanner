@@ -38,7 +38,7 @@ func (a *app) profileAction(w http.ResponseWriter, r *http.Request) {
 		page.Form = profile
 	case "duplicar":
 		name := []rune("Copia de " + profile.Name)
-		page.Form = scanProfile{Name: string(name[:min(len(name), maxProfileName)]), Ports: profile.Ports}
+		page.Form = scanProfile{Name: string(name[:min(len(name), maxProfileName)]), Ports: profile.Ports, ReadGreeting: profile.ReadGreeting}
 	case "eliminar":
 		page.Delete = &profile
 	default:
@@ -52,7 +52,7 @@ func (a *app) saveProfile(w http.ResponseWriter, r *http.Request) {
 	if !a.checkForm(w, r) {
 		return
 	}
-	profile := scanProfile{ID: r.PathValue("id"), Name: r.PostForm.Get("name"), Ports: r.PostForm.Get("ports")}
+	profile := scanProfile{ID: r.PathValue("id"), Name: r.PostForm.Get("name"), Ports: r.PostForm.Get("ports"), ReadGreeting: r.PostForm.Get("read_greeting") == "yes"}
 	if err := profile.validate(); err != nil {
 		a.renderProfiles(w, r, http.StatusUnprocessableEntity, profilesPage{Form: profile, Error: err.Error()})
 		return

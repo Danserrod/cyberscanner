@@ -204,7 +204,8 @@ func TestEvidenceMigrationFromVersion3(t *testing.T) {
 	if _, err := history.db.ExecContext(ctx, `ALTER TABLE imports DROP COLUMN observed_at; ALTER TABLE imports DROP COLUMN host_search;
 		ALTER TABLE imports DROP COLUMN html_sha256; ALTER TABLE scan_runs DROP COLUMN exit_code;
 		ALTER TABLE scan_runs DROP COLUMN diagnostic; ALTER TABLE scan_runs DROP COLUMN diagnostic_truncated;
-		PRAGMA user_version = 3`); err != nil {
+		ALTER TABLE imports DROP COLUMN greeting_services; ALTER TABLE scan_profiles DROP COLUMN read_greeting;
+		ALTER TABLE scan_runs DROP COLUMN read_greeting; PRAGMA user_version = 3`); err != nil {
 		t.Fatal(err)
 	}
 	if err := history.db.Close(); err != nil {

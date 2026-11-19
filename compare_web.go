@@ -85,15 +85,12 @@ func comparisonEntries(entries []historyEntry, baseID, currentID string) (base, 
 }
 
 func (a *app) comparisonInventory(ctx context.Context, id string) (inventory, error) {
-	xml, err := a.history.original(ctx, id)
+	var xml, greetingData []byte
+	err := a.history.db.QueryRowContext(ctx, `SELECT original_xml, greeting_services FROM imports WHERE id = ?`, id).Scan(&xml, &greetingData)
 	if err != nil {
 		return inventory{}, err
 	}
-	inv, err := readInventory(xml)
-	if err != nil {
-		return inventory{}, errInvalidInventory
-	}
-	return inv, nil
+	return readReportInventory(xml, greetingData)
 }
 
 func (a *app) renderCompareError(w http.ResponseWriter, page comparisonPage, err error) bool {

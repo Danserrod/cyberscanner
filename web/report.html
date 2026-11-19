@@ -25,6 +25,7 @@
       <div><dt>IP revisada</dt><dd><code>{{.Scan.Spec.Target}}</code></dd></div>
       <div><dt>Perfil utilizado</dt><dd>{{if .Scan.Spec.ProfileName}}{{.Scan.Spec.ProfileName}}{{else}}Personalizado{{end}}</dd></div>
       <div><dt>Puertos TCP solicitados</dt><dd><code>{{.Scan.Spec.Ports}}</code></dd></div>
+      {{if .Scan.Spec.ReadGreeting}}<div><dt>Lectura de saludos</dt><dd>Activada</dd></div>{{end}}
       <div><dt>Inicio registrado por CyberScanner</dt><dd>{{.Scan.StartedDate}}</dd></div>
       <div><dt>Fin registrado por CyberScanner</dt><dd>{{.Scan.FinishedDate}}</dd></div>
       <div><dt>Duración de la ejecución</dt><dd>{{.Scan.Duration}}</dd></div>
@@ -49,7 +50,7 @@
               <td>{{if .State.Value}}{{.State.Value}}{{else}}—{{end}}</td>
               <td>{{if .Service.Name}}{{.Service.Name}}{{else}}—{{end}}</td>
               <td>{{if or .Service.Product .Service.Version}}{{.Service.Product}} {{.Service.Version}}{{else}}—{{end}}</td>
-              <td>{{if eq .Service.Method "probed"}}Por sondeo{{else if eq .Service.Method "table"}}Estimada por puerto{{else}}—{{end}}</td>
+              <td>{{if eq .Service.Method "table"}}Estimada por puerto{{else}}{{with .Service.MethodLabel}}{{.}}{{else}}—{{end}}{{end}}</td>
             </tr>{{end}}</tbody>
           </table>
         </div>

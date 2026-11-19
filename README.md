@@ -29,11 +29,11 @@ Con Go 1.26 o posterior también puedes ejecutar `go run .`. Para generar un eje
 
 ## Guardar y reutilizar perfiles
 
-En **Perfiles**, puedes crear, editar, duplicar y eliminar listas de puertos TCP. La primera vez aparecen **Web** (80, 443) y **Acceso remoto** (22, 3389), que también se pueden editar. Cada perfil guarda su nombre y sus puertos.
+En **Perfiles**, puedes crear, editar, duplicar y eliminar listas de puertos TCP. La primera vez aparecen **Web** (80, 443) y **Acceso remoto** (22, 3389), que también se pueden editar. Cada perfil guarda su nombre, sus puertos y si tiene activada la identificación por saludo.
 
 Selecciona el perfil en **Nuevo escaneo** e indica la IP para esa ejecución. La revisión muestra el nombre y los puertos que se aplicarán. El informe conserva esos datos aunque el perfil se edite o se elimine después.
 
-Al abrir la versión actualizada se añade la tabla de perfiles a la base SQLite existente. Usa los ejecutables actualizados para abrir el historial una vez migrado.
+Al abrir una versión nueva, CyberScanner actualiza el esquema SQLite. Los perfiles anteriores conservan sus puertos y empiezan con la lectura de saludos desactivada. Usa los ejecutables actualizados para abrir el historial una vez migrado.
 
 ## Iniciar un escaneo TCP
 
@@ -44,6 +44,8 @@ Al abrir la versión actualizada se añade la tabla de perfiles a la base SQLite
 5. Desde la pantalla de estado puedes cancelar la ejecución o abrir el informe cuando termine. Los informes completados quedan en el mismo historial que las importaciones.
 
 El formulario admite una IP IPv4 o IPv6 individual y hasta 32 puertos TCP. Se permite un escaneo activo por carpeta de datos y CyberScanner aplica un límite de 60 segundos. Se usa TCP Connect y los nombres de servicio pueden estar estimados por puerto. [Documentación de TCP Connect](https://nmap.org/book/scan-methods-connect-scan.html)
+
+**Identificar servicios por saludo** es opcional en los perfiles y en los escaneos personalizados. CyberScanner intenta reconocer SSH y SMTP a partir del primer mensaje que envía el servicio tras conectarse. Solo comprueba los puertos TCP abiertos de la IP revisada y espera un tiempo breve dentro del límite del escaneo. Si no reconoce el saludo, conserva el nombre estimado por Nmap. El informe, el PDF y el JSON marcan las observaciones identificadas **por saludo inicial**. El XML original se conserva tal como lo generó Nmap.
 
 ## Consultar ejecuciones y recuperar estados
 

@@ -106,6 +106,9 @@ func inventoryPDF(evidence storedEvidence, inv inventory) ([]byte, error) {
 			ports = append(ports, strconv.Itoa(int(port)))
 		}
 		pdfParagraph(doc, "Puertos TCP solicitados: "+strings.Join(ports, ", "))
+		if run.ReadGreeting {
+			pdfParagraph(doc, "Lectura de saludos: activada")
+		}
 	}
 	pdfParagraph(doc, "SHA-256 del XML: "+evidence.XMLSHA256)
 	if len(inv.Hosts) == 0 {
@@ -195,7 +198,7 @@ func (a *app) downloadReportPDF(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "El XML guardado no coincide con su huella original.", http.StatusConflict)
 		return
 	}
-	inv, err := readInventory(evidence.Original)
+	inv, err := readReportInventory(evidence.Original, evidence.greetingData)
 	if err != nil {
 		http.Error(w, errInvalidInventory.Error(), http.StatusUnprocessableEntity)
 		return

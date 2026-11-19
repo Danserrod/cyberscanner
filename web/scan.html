@@ -22,8 +22,10 @@
         {{if .Review.Spec.ProfileName}}<div><dt>Perfil</dt><dd>{{.Review.Spec.ProfileName}}</dd></div>{{end}}
         <div><dt>Puertos TCP</dt><dd><code>{{.Review.Spec.Ports}}</code></dd></div>
         <div><dt>Método</dt><dd>Conexión TCP</dd></div>
+        <div><dt>Lectura de saludos</dt><dd>{{if .Review.Spec.ReadGreeting}}Activada{{else}}Desactivada{{end}}</dd></div>
         <div><dt>Límite</dt><dd>{{.Timeout}} segundos</dd></div>
       </dl>
+      {{if .Review.Spec.ReadGreeting}}<p class="hint">Tras detectar los puertos abiertos, CyberScanner puede abrir una conexión adicional por puerto para leer su saludo inicial. Esta comprobación forma parte del límite del escaneo.</p>{{end}}
       <details class="scan-parameters">
         <summary>Parámetros efectivos de Nmap</summary>
         <p><code>{{.Review.Spec.NmapParameters}}</code></p>
@@ -51,7 +53,7 @@
           <label for="profile">Perfil</label>
           <select id="profile" name="profile" aria-describedby="profile-hint">
             <option value="">Personalizado</option>
-            {{range .Profiles}}<option value="{{.ID}}" data-ports="{{.Ports}}" {{if eq $.ProfileID .ID}}selected{{end}}>{{.Name}}</option>{{end}}
+            {{range .Profiles}}<option value="{{.ID}}" data-ports="{{.Ports}}" data-read-greeting="{{.ReadGreeting}}" {{if eq $.ProfileID .ID}}selected{{end}}>{{.Name}}</option>{{end}}
           </select>
           <p id="profile-ports" class="hint" aria-live="polite" hidden></p>
           <p class="hint" id="profile-hint"><a href="/perfiles">Gestionar perfiles</a></p>
@@ -60,6 +62,10 @@
           <label for="ports">Puertos TCP</label>
           <input id="ports" name="ports" type="text" value="{{.Ports}}" placeholder="22,80,443" maxlength="256" aria-describedby="ports-hint" spellcheck="false" {{if not .Profiles}}required{{end}}>
           <p class="hint" id="ports-hint">Para un escaneo personalizado, escribe hasta 32 números separados por comas.</p>
+        </div>
+        <div class="field" id="manual-greeting">
+          <label class="check" for="read-greeting"><input id="read-greeting" name="read_greeting" type="checkbox" value="yes" aria-describedby="greeting-hint" {{if .ReadGreeting}}checked{{end}}> Identificar servicios por saludo</label>
+          <p class="hint" id="greeting-hint">En escaneos personalizados, intenta reconocer SSH y SMTP a partir de su mensaje inicial.</p>
         </div>
         <div class="actions">
           <button type="submit" {{if .Dependency}}disabled{{end}}>Revisar escaneo</button>

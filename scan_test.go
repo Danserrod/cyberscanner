@@ -74,13 +74,14 @@ func TestScanUsesReviewedScopeAndSavesReport(t *testing.T) {
 	form.Set("authorized", "yes")
 	form.Set("target", "192.0.2.25")
 	form.Set("ports", "22")
+	form.Set("read_greeting", "yes")
 	response := call(http.MethodPost, "/escaneos/iniciar", form)
 	assertResponse(t, response.Result(), http.StatusSeeOther)
 	route := response.Header().Get("Location")
 	awaitScan(t, a.scanner)
 	select {
 	case spec := <-started:
-		if spec.Target.String() != "127.0.0.1" || spec.Ports != "80,443" {
+		if spec.Target.String() != "127.0.0.1" || spec.Ports != "80,443" || spec.ReadGreeting {
 			t.Fatalf("se aplicó un alcance distinto del revisado: %+v", spec)
 		}
 	default:

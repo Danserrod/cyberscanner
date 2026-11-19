@@ -14,6 +14,7 @@ import (
 type scanForm struct {
 	Target, Ports, CSRF, Error, Dependency string
 	ProfileID                              string
+	ReadGreeting                           bool
 	Profiles                               []scanProfile
 	Timeout                                int
 	Review                                 *scanReview
@@ -57,7 +58,7 @@ func (a *app) reviewScan(w http.ResponseWriter, r *http.Request) {
 	if !a.checkForm(w, r) {
 		return
 	}
-	form := scanForm{Target: r.PostForm.Get("target"), Ports: r.PostForm.Get("ports"), ProfileID: r.PostForm.Get("profile")}
+	form := scanForm{Target: r.PostForm.Get("target"), Ports: r.PostForm.Get("ports"), ProfileID: r.PostForm.Get("profile"), ReadGreeting: r.PostForm.Get("read_greeting") == "yes"}
 	ports, name := form.Ports, ""
 	if form.ProfileID != "" {
 		profile, err := a.history.profile(r.Context(), form.ProfileID)
@@ -72,6 +73,7 @@ func (a *app) reviewScan(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		ports, name = profile.Ports, profile.Name
+		form.ReadGreeting = profile.ReadGreeting
 	}
 	spec, err := parseScan(form.Target, ports)
 	if err != nil {
@@ -79,7 +81,7 @@ func (a *app) reviewScan(w http.ResponseWriter, r *http.Request) {
 		a.renderScanForm(w, r, http.StatusUnprocessableEntity, form)
 		return
 	}
-	spec.ProfileName = name
+	spec.ProfileName, spec.ReadGreeting = name, form.ReadGreeting
 	review := a.scanner.prepare(spec)
 	form.Review = &review
 	a.renderScanForm(w, r, http.StatusOK, form)
