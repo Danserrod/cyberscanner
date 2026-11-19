@@ -30,4 +30,4 @@ Abre una pull request centrada en un problema. Describe qué comportamiento camb
 
 Para errores de uso y propuestas, abre una incidencia con la versión de CyberScanner, el sistema, los pasos y lo que esperabas que ocurriera. Usa datos ficticios en los ejemplos y retira los datos personales, las direcciones privadas y los enlaces de sesión de los adjuntos. [Incidencias de CyberScanner](https://github.com/Danserrod/cyberscanner/issues)
 
-Reserva los detalles de posibles fallos de seguridad para una comunicación privada con el mantenedor.
+Para comunicar un posible fallo de seguridad, sigue el procedimiento de reporte privado. [Política de seguridad](SECURITY.md)

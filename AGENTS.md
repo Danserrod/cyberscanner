@@ -32,5 +32,5 @@ Actualizado el 19 de noviembre de 2026.
 
 1. Publicar la versión previa consolidada con sus dos ZIP y `SHA256SUMS` en GitHub cuando se solicite esa publicación.
 2. Cerrar la matriz de compatibilidad para la primera estable. La prueba de Windows 11 25H2 x64, referencia del PRD, cubre las pruebas automatizadas y el uso del ZIP sin Nmap. Completar la validación en esa versión antes de anunciar su compatibilidad.
-3. Habilitar un canal privado para reportar problemas de seguridad antes de la primera estable.
+3. Habilitar los reportes privados en GitHub antes de la primera estable y verificar que el formulario esté disponible. El canal es independiente de la [política de seguridad](SECURITY.md).
 4. Evaluar una recuperación desde la interfaz. Hoy la pantalla ofrece la descarga y las instrucciones de `-restore`. Conservar la validación del archivo y el uso de un directorio nuevo si se añade ese flujo.
