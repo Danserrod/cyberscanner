@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -32,7 +33,10 @@ func TestHistoryBackupOpensInSeparateDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	spec.ProfileName, spec.ReadGreeting, spec.ReadCertificate = profile.Name, profile.ReadGreeting, profile.ReadCertificate
-	job := scanJob{ID: "ejecucion-copia", Spec: spec, State: "en curso", StartedAt: time.Now().UTC()}
+	spec.certificateDataDir = filepath.Join(filepath.Dir(store.path), "Ruta de Nmap")
+	started := time.Now().UTC()
+	job := scanJob{ID: "ejecucion-copia", Spec: spec, State: "en curso", StartedAt: started,
+		Invocation: &scanInvocation{Args: spec.nmapArgs(), ConfirmedAt: started, Platform: "windows/amd64"}}
 	if err := store.beginScan(ctx, job); err != nil {
 		t.Fatal(err)
 	}
@@ -86,8 +90,11 @@ func TestHistoryBackupOpensInSeparateDirectory(t *testing.T) {
 	if got, err := copied.profile(ctx, profile.ID); err != nil || got != profile {
 		t.Fatalf("perfil recuperado: %+v (%v)", got, err)
 	}
-	if got, err := copied.scanRun(ctx, job.ID); err != nil || got.State != job.State || !got.Spec.ReadGreeting || got.Diagnostic.Output != job.Diagnostic.Output {
+	if got, err := copied.scanRun(ctx, job.ID); err != nil || got.State != job.State || !got.Spec.ReadGreeting || !got.Spec.ReadCertificate || got.Diagnostic.Output != job.Diagnostic.Output {
 		t.Fatalf("ejecución recuperada: %+v (%v)", got, err)
+	} else if got.Invocation == nil || !slices.Equal(job.Invocation.Args, got.Invocation.Args) ||
+		!got.Invocation.ConfirmedAt.Equal(job.Invocation.ConfirmedAt) || got.Invocation.Platform != job.Invocation.Platform {
+		t.Fatalf("invocación recuperada: %+v", got.Invocation)
 	}
 	if got, err := copied.partialScanXML(ctx, job.ID); err != nil || !bytes.Equal(got, partial) {
 		t.Fatalf("salida parcial recuperada: %q (%v)", got, err)
@@ -140,8 +147,8 @@ func TestHistoryRestoreRejectsInvalidBackups(t *testing.T) {
 	}
 }
 
-func TestRestoreBackupsBeforeTLSCertificates(t *testing.T) {
-	for _, schema := range []int{6, 7, 8} {
+func TestRestoreBackupsBeforeRecordedInvocation(t *testing.T) {
+	for _, schema := range []int{6, 7, 8, 9} {
 		t.Run(fmt.Sprint(schema), func(t *testing.T) {
 			ctx, root := t.Context(), t.TempDir()
 			source, err := openHistory(ctx, filepath.Join(root, "original"))
@@ -149,7 +156,7 @@ func TestRestoreBackupsBeforeTLSCertificates(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer source.db.Close()
-			profile := scanProfile{ID: "web", Name: "Perfil anterior", Ports: "443", ReadGreeting: schema >= 8}
+			profile := scanProfile{ID: "web", Name: "Perfil anterior", Ports: "443", ReadGreeting: schema >= 8, ReadCertificate: schema >= 9}
 			if err := source.saveProfile(ctx, profile); err != nil {
 				t.Fatal(err)
 			}
@@ -157,13 +164,16 @@ func TestRestoreBackupsBeforeTLSCertificates(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			spec.ProfileName, spec.ReadGreeting = profile.Name, profile.ReadGreeting
+			spec.ProfileName, spec.ReadGreeting, spec.ReadCertificate = profile.Name, profile.ReadGreeting, profile.ReadCertificate
 			job := scanJob{ID: "ejecucion-anterior", Spec: spec, StartedAt: time.Now().UTC(), State: "en curso"}
 			if err := source.beginScan(ctx, job); err != nil {
 				t.Fatal(err)
 			}
-			changes := `ALTER TABLE scan_profiles DROP COLUMN read_certificate;
-				ALTER TABLE scan_runs DROP COLUMN read_certificate;`
+			changes := `ALTER TABLE scan_runs DROP COLUMN invocation;`
+			if schema < 9 {
+				changes += `ALTER TABLE scan_profiles DROP COLUMN read_certificate;
+					ALTER TABLE scan_runs DROP COLUMN read_certificate;`
+			}
 			if schema < 8 {
 				changes += `ALTER TABLE imports DROP COLUMN greeting_services;
 					ALTER TABLE scan_profiles DROP COLUMN read_greeting;
@@ -191,7 +201,7 @@ func TestRestoreBackupsBeforeTLSCertificates(t *testing.T) {
 			if got, err := restored.profile(ctx, profile.ID); err != nil || got != profile {
 				t.Fatalf("perfil previo: %+v (%v)", got, err)
 			}
-			if got, err := restored.scanRun(ctx, job.ID); err != nil || got.Spec != spec || got.State != job.State {
+			if got, err := restored.scanRun(ctx, job.ID); err != nil || got.Spec != spec || got.State != job.State || got.Invocation != nil {
 				t.Fatalf("ejecución previa: %+v (%v)", got, err)
 			}
 		})

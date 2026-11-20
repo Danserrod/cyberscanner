@@ -30,7 +30,7 @@
       {{if .Review.Spec.ReadCertificate}}<p class="hint">Nmap intenta leer el certificado de cada servicio TLS compatible dentro del alcance revisado. Cada intento tiene un límite de 6 segundos.</p>{{end}}
       <details class="scan-parameters">
         <summary>Parámetros efectivos de Nmap</summary>
-        <p><code>{{.Review.Spec.NmapParameters}}</code></p>
+        <p><code>{{.Review.NmapParameters}}</code></p>
       </details>
       <form action="/escaneos/iniciar" method="post">
         <input type="hidden" name="csrf" value="{{.CSRF}}">

@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -63,8 +64,8 @@ func (spec scanSpec) nmapArgs() []string {
 	return append(args, spec.Target.String())
 }
 
-func (spec scanSpec) NmapParameters() string {
-	args := spec.nmapArgs()
+func formatNmapArgs(args []string) string {
+	args = slices.Clone(args)
 	for index, arg := range args {
 		if strings.ContainsAny(arg, " \t\r\n\"") {
 			args[index] = strconv.Quote(arg)
@@ -140,13 +141,10 @@ func (diagnostic scanDiagnostic) Available() bool {
 	return diagnostic.ExitCode != nil || diagnostic.Output != "" || diagnostic.Truncated
 }
 
-func runNmap(ctx context.Context, executable string, spec scanSpec) ([]byte, scanDiagnostic, error) {
-	if spec.ReadCertificate && !filepath.IsAbs(spec.certificateDataDir) {
-		return nil, scanDiagnostic{}, errCertificateScript
-	}
+func runNmap(ctx context.Context, executable string, args []string) ([]byte, scanDiagnostic, error) {
 	processCtx, stop := context.WithCancel(ctx)
 	defer stop()
-	cmd := nmapCommand(processCtx, executable, spec.nmapArgs()...)
+	cmd := nmapCommand(processCtx, executable, args...)
 	xml := limitedScanBuffer{limit: maxXMLSize, onLimit: stop}
 	diagnostic := limitedScanBuffer{limit: maxScanDiagnosticSize}
 	cmd.Stdout = &xml
@@ -195,10 +193,30 @@ func (b *limitedScanBuffer) Write(p []byte) (int, error) {
 type scanReview struct {
 	ID      string
 	Spec    scanSpec
+	args    []string
 	expires time.Time
 }
 
+func (review scanReview) NmapParameters() string {
+	return formatNmapArgs(review.args)
+}
+
+type scanInvocation struct {
+	Args        []string  `json:"nmap_args"`
+	ConfirmedAt time.Time `json:"confirmed_at"`
+	Platform    string    `json:"platform"`
+}
+
+func (invocation scanInvocation) ConfirmedDate() string {
+	return invocation.ConfirmedAt.UTC().Format(dateLayout)
+}
+
+func (invocation scanInvocation) NmapParameters() string {
+	return formatNmapArgs(invocation.Args)
+}
+
 type scanJob struct {
+	Invocation                   *scanInvocation
 	ID, State, Message, ReportID string
 	Spec                         scanSpec
 	StartedAt, FinishedAt        time.Time
@@ -231,14 +249,14 @@ type scanner struct {
 	timeout              time.Duration
 	resolve              func() (string, error)
 	certificateDirectory func(string) (string, error)
-	run                  func(context.Context, string, scanSpec) ([]byte, scanDiagnostic, error)
+	run                  func(context.Context, string, []string) ([]byte, scanDiagnostic, error)
 	save                 func(context.Context, scanJob, []byte) (string, error)
 }
 
 func (s *scanner) prepare(spec scanSpec) scanReview {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.review = scanReview{ID: rand.Text(), Spec: spec, expires: time.Now().Add(5 * time.Minute)}
+	s.review = scanReview{ID: rand.Text(), Spec: spec, args: spec.nmapArgs(), expires: time.Now().Add(5 * time.Minute)}
 	return s.review
 }
 
@@ -251,13 +269,14 @@ func (s *scanner) start(ctx context.Context, reviewID string) (string, error) {
 	if reviewID == "" || !sameToken(reviewID, s.review.ID) || time.Now().After(s.review.expires) {
 		return "", errReviewExpired
 	}
+	confirmedAt := time.Now().UTC().Truncate(time.Millisecond)
 	executable, err := s.resolve()
 	if s.review.Spec.ReadCertificate {
 		var directory string
 		if err == nil {
 			directory, err = s.certificateDirectory(executable)
 		}
-		if err != nil || directory != s.review.Spec.certificateDataDir {
+		if err != nil || !filepath.IsAbs(directory) || directory != s.review.Spec.certificateDataDir {
 			s.review = scanReview{}
 			return "", errCertificateReview
 		}
@@ -269,7 +288,10 @@ func (s *scanner) start(ctx context.Context, reviewID string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	job := scanJob{ID: rand.Text(), State: "en curso", Spec: s.review.Spec, StartedAt: time.Now().UTC()}
+	job := scanJob{
+		ID: rand.Text(), State: "en curso", Spec: s.review.Spec, StartedAt: time.Now().UTC(),
+		Invocation: &scanInvocation{Args: s.review.args, ConfirmedAt: confirmedAt, Platform: runtime.GOOS + "/" + runtime.GOARCH},
+	}
 	if err := s.store.markInterruptedScans(ctx); err != nil {
 		lock.Close()
 		return "", fmt.Errorf("recuperar ejecuciones anteriores: %w", err)
@@ -288,7 +310,7 @@ func (s *scanner) start(ctx context.Context, reviewID string) (string, error) {
 }
 
 func (s *scanner) execute(ctx context.Context, executable string, job scanJob, lock *os.File) {
-	data, diagnostic, err := s.run(ctx, executable, job.Spec)
+	data, diagnostic, err := s.run(ctx, executable, job.Invocation.Args)
 	job.Diagnostic = diagnostic
 	if err == nil && job.Spec.ReadGreeting && ctx.Err() == nil {
 		if inv, parseErr := readInventory(data); parseErr == nil && inv.Finished.Exit == "success" {

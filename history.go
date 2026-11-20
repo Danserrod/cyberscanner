@@ -14,7 +14,7 @@ import (
 )
 
 const dateLayout = "02/01/2006 · 15:04:05 UTC"
-const historySchemaVersion = 9
+const historySchemaVersion = 10
 const historyFilename = "historial.db"
 
 type historyStore struct {
@@ -179,6 +179,11 @@ func migrateHistory(ctx context.Context, db *sql.DB) error {
 	case 8:
 		if _, err := tx.ExecContext(ctx, `ALTER TABLE scan_profiles ADD COLUMN read_certificate INTEGER NOT NULL DEFAULT 0 CHECK (read_certificate IN (0, 1));
 			ALTER TABLE scan_runs ADD COLUMN read_certificate INTEGER NOT NULL DEFAULT 0 CHECK (read_certificate IN (0, 1))`); err != nil {
+			return err
+		}
+		fallthrough
+	case 9:
+		if _, err := tx.ExecContext(ctx, `ALTER TABLE scan_runs ADD COLUMN invocation TEXT NOT NULL DEFAULT 'null'`); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", historySchemaVersion)); err != nil {

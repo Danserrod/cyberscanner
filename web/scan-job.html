@@ -16,12 +16,14 @@
       <h2 id="estado">Escaneo {{.Job.State}}</h2>
       {{if .Job.Message}}<p class="job-message">{{.Job.Message}}</p>{{end}}
       <dl class="metadata">
+        {{with .Job.Invocation}}{{template "scan-invocation-metadata" .}}{{end}}
         <div><dt>Inicio</dt><dd>{{.Job.StartedDate}}</dd></div>
         {{if .Job.Spec.ReadGreeting}}<div><dt>Lectura de saludos</dt><dd>Activada</dd></div>{{end}}
         {{if .Job.Spec.ReadCertificate}}<div><dt>Certificado TLS</dt><dd>Activado</dd></div>{{end}}
         {{if .Job.FinishedDate}}<div><dt>Cierre registrado</dt><dd>{{.Job.FinishedDate}}</dd></div>{{end}}
         {{if .Job.Diagnostic.ExitCode}}<div><dt>Código de salida de Nmap</dt><dd>{{.Job.Diagnostic.ExitCode}}</dd></div>{{end}}
       </dl>
+      {{with .Job.Invocation}}{{template "scan-invocation-args" .}}{{end}}
       <div class="actions">
         {{if .CanCancel}}
         <form action="/escaneos/{{.Job.ID}}/cancelar" method="post">

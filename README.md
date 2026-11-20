@@ -121,7 +121,7 @@ Si el escaneo completado tiene diagnóstico guardado, puedes marcar **Incluir di
 
 Extrae el ZIP completo y abre `informe.html` para acceder sin conexión al XML, al JSON y al manifiesto desde **Archivos de evidencias**. Esa sección se añade a la copia del ZIP, por lo que su huella HTML corresponde al archivo exportado.
 
-Para escaneos iniciados en CyberScanner, el JSON añade el campo opcional `execution` con la IP revisada, los puertos TCP solicitados, el perfil si se usó uno y los tiempos registrados por la aplicación. Los informes HTML nuevos muestran esos tiempos junto al objetivo y los puertos. El historial conserva las copias HTML ya guardadas.
+Para escaneos iniciados en CyberScanner, el JSON añade el campo opcional `execution` con la IP revisada, los puertos TCP solicitados, el perfil si se usó uno y los tiempos registrados por la aplicación. Las ejecuciones nuevas guardan también `invocation`, que reúne el instante UTC en que el usuario declaró tener permiso, la plataforma de ejecución y los argumentos que CyberScanner entrega al lanzador instalado de Nmap. Estos datos aparecen en el detalle de la ejecución, el informe HTML y el PDF. En las ejecuciones incompletas, `ejecucion.json` conserva la información registrada antes de arrancar Nmap. El XML original refleja lo que registró Nmap, incluidas las opciones que pueda añadir el lanzador de la distribución. El historial conserva las copias HTML anteriores y sus huellas originales.
 
 Para comprobar la copia extraída en Linux, abre una terminal en la carpeta extraída y ejecuta:
 

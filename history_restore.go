@@ -102,6 +102,9 @@ func validateHistoryBackup(ctx context.Context, file string) error {
 	}
 	if schema >= 9 {
 		profileColumns += ", read_certificate"
+		scanRunQuery = scanRunOptions + " FROM scan_runs"
+	}
+	if schema >= 10 {
 		scanRunQuery = selectScanRun
 	}
 	for _, query := range []string{

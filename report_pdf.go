@@ -98,6 +98,11 @@ func inventoryPDF(evidence storedEvidence, inv inventory) ([]byte, error) {
 	}
 	if run := evidence.Execution; run != nil {
 		pdfParagraph(doc, "IP revisada: "+run.Target)
+		if invocation := run.Invocation; invocation != nil {
+			pdfParagraph(doc, "Plataforma de ejecución: "+invocation.Platform)
+			pdfParagraph(doc, "Permiso declarado el "+invocation.ConfirmedDate())
+			pdfParagraph(doc, "Parámetros registrados de Nmap: "+invocation.NmapParameters())
+		}
 		if run.Profile != "" {
 			pdfParagraph(doc, "Perfil: "+run.Profile)
 		}

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/netip"
 	"time"
@@ -11,7 +12,8 @@ import (
 const scanRunFields = `SELECT id, target, ports, profile_name, state, message, started_at, finished_at,
 	coalesce(report_id, ''), partial_xml IS NOT NULL, exit_code, diagnostic, diagnostic_truncated`
 
-const selectScanRun = scanRunFields + `, read_greeting, read_certificate FROM scan_runs`
+const scanRunOptions = scanRunFields + `, read_greeting, read_certificate`
+const selectScanRun = scanRunOptions + `, invocation FROM scan_runs`
 
 var errScanStillActive = errors.New("La ejecución debe terminar antes de poder eliminarla.")
 
@@ -29,9 +31,14 @@ func (job scanJob) Duration() string {
 }
 
 func (store *historyStore) beginScan(ctx context.Context, job scanJob) error {
-	_, err := store.db.ExecContext(ctx, `INSERT INTO scan_runs
-		(id, target, ports, profile_name, state, started_at, read_greeting, read_certificate) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		job.ID, job.Spec.Target.String(), job.Spec.Ports, job.Spec.ProfileName, job.State, job.StartedAt.UnixMilli(), job.Spec.ReadGreeting, job.Spec.ReadCertificate)
+	invocation, err := json.Marshal(job.Invocation)
+	if err != nil {
+		return err
+	}
+	_, err = store.db.ExecContext(ctx, `INSERT INTO scan_runs
+		(id, target, ports, profile_name, state, started_at, read_greeting, read_certificate, invocation) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		job.ID, job.Spec.Target.String(), job.Spec.Ports, job.Spec.ProfileName, job.State, job.StartedAt.UnixMilli(),
+		job.Spec.ReadGreeting, job.Spec.ReadCertificate, string(invocation))
 	return err
 }
 
@@ -76,12 +83,16 @@ func (store *historyStore) saveCompletedScan(ctx context.Context, job scanJob, e
 func readScanRun(row interface{ Scan(...any) error }) (scanJob, error) {
 	var job scanJob
 	var target string
+	var invocation []byte
 	var started int64
 	var finished sql.NullInt64
 	err := row.Scan(&job.ID, &target, &job.Spec.Ports, &job.Spec.ProfileName, &job.State, &job.Message,
 		&started, &finished, &job.ReportID, &job.HasPartialXML,
-		&job.Diagnostic.ExitCode, &job.Diagnostic.Output, &job.Diagnostic.Truncated, &job.Spec.ReadGreeting, &job.Spec.ReadCertificate)
+		&job.Diagnostic.ExitCode, &job.Diagnostic.Output, &job.Diagnostic.Truncated, &job.Spec.ReadGreeting, &job.Spec.ReadCertificate, &invocation)
 	if err != nil {
+		return scanJob{}, err
+	}
+	if err := json.Unmarshal(invocation, &job.Invocation); err != nil {
 		return scanJob{}, err
 	}
 	job.Spec.Target, err = netip.ParseAddr(target)

@@ -70,9 +70,9 @@ func TestProfilesCRUDAndReviewedSnapshot(t *testing.T) {
 	a := newApp(history, "127.0.0.1:8080")
 	defer a.scanner.shutdown()
 	a.scanner.resolve = func() (string, error) { return "nmap de prueba", nil }
-	a.scanner.run = func(_ context.Context, _ string, spec scanSpec) ([]byte, scanDiagnostic, error) {
-		if spec.Target.String() != "127.0.0.1" || spec.Ports != "8080,443" || spec.ProfileName != "Prueba web" || !spec.ReadGreeting {
-			t.Errorf("la ejecución perdió el perfil revisado: %+v", spec)
+	a.scanner.run = func(_ context.Context, _ string, args []string) ([]byte, scanDiagnostic, error) {
+		if !strings.Contains(formatNmapArgs(args), " -p 8080,443 ") || args[len(args)-1] != "127.0.0.1" {
+			t.Errorf("la ejecución perdió los argumentos del perfil revisado: %v", args)
 		}
 		return exampleXML, scanDiagnostic{}, nil
 	}

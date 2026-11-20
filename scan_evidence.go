@@ -60,6 +60,7 @@ func createIncompleteScanZip(job scanJob, partial []byte) ([]byte, error) {
 			DurationMillis:  max(0, job.FinishedAt.UnixMilli()-job.StartedAt.UnixMilli()),
 			ReadGreeting:    job.Spec.ReadGreeting,
 			ReadCertificate: job.Spec.ReadCertificate,
+			Invocation:      job.Invocation,
 		},
 		Message: job.Message, ExitCode: job.Diagnostic.ExitCode, DiagnosticTruncated: job.Diagnostic.Truncated,
 	}

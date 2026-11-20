@@ -2,6 +2,8 @@
 
 ## En desarrollo
 
+- Las ejecuciones guardan los argumentos revisados de Nmap, la plataforma y el momento en que el usuario declaró tener permiso. Los datos se pueden consultar en el detalle, el informe y el JSON de evidencias.
+
 - El selector de certificados TLS y el diagnóstico muestran los requisitos, categorías NSE y disponibilidad de `ssl-cert`. Los perfiles que pierden compatibilidad requieren revisión.
 - La revisión previa muestra los parámetros efectivos que se pasarán a Nmap.
 - Los perfiles y los escaneos personalizados pueden leer certificados TLS con `ssl-cert`. La revisión muestra la opción y los informes incluyen los datos del certificado observado.

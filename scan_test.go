@@ -9,6 +9,8 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -24,8 +26,8 @@ func TestParseScan(t *testing.T) {
 	if err != nil {
 		t.Fatalf("se rechazó IPv6 de bucle local: %v", err)
 	}
-	if !strings.HasSuffix(ipv6.NmapParameters(), " -6 ::1") {
-		t.Fatalf("la vista previa no muestra el modo IPv6: %s", ipv6.NmapParameters())
+	if preview := formatNmapArgs(ipv6.nmapArgs()); !strings.HasSuffix(preview, " -6 ::1") {
+		t.Fatalf("la vista previa no muestra el modo IPv6: %s", preview)
 	}
 	for _, target := range []string{"localhost", "192.0.2.0/24", "127.0.0.1,127.0.0.2", "0.0.0.0", "224.0.0.1", "fe80::1%eth0"} {
 		if _, err := parseScan(target, "443"); err == nil {
@@ -49,9 +51,9 @@ func TestScanUsesReviewedScopeAndSavesReport(t *testing.T) {
 	a := newApp(history, "127.0.0.1:8080")
 	defer a.scanner.shutdown()
 	a.scanner.resolve = func() (string, error) { return "nmap de prueba", nil }
-	started := make(chan scanSpec, 1)
-	a.scanner.run = func(_ context.Context, _ string, spec scanSpec) ([]byte, scanDiagnostic, error) {
-		started <- spec
+	started := make(chan []string, 1)
+	a.scanner.run = func(_ context.Context, _ string, args []string) ([]byte, scanDiagnostic, error) {
+		started <- slices.Clone(args)
 		code := 0
 		return []byte(`<nmaprun scanner="nmap" version="demo"><host><status state="up" reason="user-set"/><address addr="127.0.0.1" addrtype="ipv4"/><ports><extraports state="closed" count="2"/></ports></host><runstats><finished exit="success"/></runstats></nmaprun>`), scanDiagnostic{ExitCode: &code}, nil
 	}
@@ -60,8 +62,9 @@ func TestScanUsesReviewedScopeAndSavesReport(t *testing.T) {
 	review := call(http.MethodPost, "/escaneos/revisar", url.Values{
 		"csrf": {a.csrfKey}, "target": {"127.0.0.1"}, "ports": {"80, 443"},
 	})
+	const preview = "-sT -n -Pn --host-timeout 75s --no-stylesheet -p 80,443 -oX - 127.0.0.1"
 	markup := assertResponse(t, review.Result(), http.StatusOK, "Revisar escaneo", "80,443", "127.0.0.1",
-		"Parámetros efectivos de Nmap", "<code>-sT -n -Pn --host-timeout 75s --no-stylesheet -p 80,443 -oX - 127.0.0.1</code>")
+		"Parámetros efectivos de Nmap", "<code>"+preview+"</code>")
 	match := regexp.MustCompile(`name="review" value="([A-Z2-7]+)"`).FindStringSubmatch(markup)
 	if len(match) != 2 {
 		t.Fatal("falta la autorización de la revisión")
@@ -81,9 +84,9 @@ func TestScanUsesReviewedScopeAndSavesReport(t *testing.T) {
 	route := response.Header().Get("Location")
 	awaitScan(t, a.scanner)
 	select {
-	case spec := <-started:
-		if spec.Target.String() != "127.0.0.1" || spec.Ports != "80,443" || spec.ReadGreeting || spec.ReadCertificate {
-			t.Fatalf("se aplicó un alcance distinto del revisado: %+v", spec)
+	case args := <-started:
+		if !slices.Equal(args, strings.Fields(preview)) {
+			t.Fatalf("se ejecutaron argumentos distintos de los revisados: %v", args)
 		}
 	default:
 		t.Fatal("no arrancó el escaneo")
@@ -93,12 +96,28 @@ func TestScanUsesReviewedScopeAndSavesReport(t *testing.T) {
 	assertResponse(t, call(http.MethodGet, route+"/estado", nil).Result(), http.StatusOK, "completado")
 	job := a.scanner.current()
 	assertResponse(t, call(http.MethodGet, "/informes/"+job.ReportID, nil).Result(), http.StatusOK,
-		"IP revisada", "80,443", "Nmap agrupó 2 puertos", "Objetivo indicado")
+		"IP revisada", "80,443", "Nmap agrupó 2 puertos", "Objetivo indicado", "Permiso de escaneo", "Parámetros registrados de Nmap", preview)
 	assertResponse(t, call(http.MethodGet, "/", nil).Result(), http.StatusOK, "Nmap · 127.0.0.1", job.ReportID)
 	assertResponse(t, call(http.MethodGet, "/escaneos", nil).Result(), http.StatusOK, "completado", job.ID, job.ReportID)
-	restarted := newApp(history, a.host)
-	assertResponse(t, localTestHandler(restarted)(http.MethodGet, route, nil).Result(), http.StatusOK,
-		"Escaneo completado", "Abrir informe", "<dt>Código de salida de Nmap</dt><dd>0</dd>")
+	restarted := localTestHandler(newApp(history, a.host))
+	assertResponse(t, restarted(http.MethodGet, route, nil).Result(), http.StatusOK,
+		"Escaneo completado", "Abrir informe", "<dt>Código de salida de Nmap</dt><dd>0</dd>", "Permiso de escaneo", preview)
+	archive := restarted(http.MethodGet, "/informes/"+job.ReportID+"/evidencias.zip", nil)
+	if archive.Code != http.StatusOK {
+		t.Fatalf("exportación de evidencias: %d %s", archive.Code, archive.Body)
+	}
+	var bundle evidenceSummary
+	files := readTestZip(t, archive.Body.Bytes())
+	if err := json.Unmarshal(files["evidencias.json"], &bundle); err != nil {
+		t.Fatal(err)
+	}
+	if bundle.Execution == nil || bundle.Execution.ReadGreeting || bundle.Execution.ReadCertificate {
+		t.Fatalf("instantánea con opciones inesperadas: %+v", bundle.Execution)
+	}
+	if invocation := bundle.Execution.Invocation; invocation == nil || !slices.Equal(invocation.Args, strings.Fields(preview)) ||
+		invocation.Platform != runtime.GOOS+"/"+runtime.GOARCH || invocation.ConfirmedAt.IsZero() || invocation.ConfirmedAt.After(bundle.Execution.StartedAt) {
+		t.Fatalf("invocación exportada: %+v", invocation)
+	}
 	if err := history.deleteReport(t.Context(), job.ReportID); err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +148,7 @@ func TestScanStopsAndReleasesSlot(t *testing.T) {
 				store:   store,
 				timeout: test.timeout,
 				resolve: func() (string, error) { return "nmap de prueba", nil },
-				run: func(ctx context.Context, _ string, _ scanSpec) ([]byte, scanDiagnostic, error) {
+				run: func(ctx context.Context, _ string, _ []string) ([]byte, scanDiagnostic, error) {
 					if test.fail {
 						code := 1
 						diagnostic := scanDiagnostic{ExitCode: &code, Output: "<nmap> advertencia", Truncated: true}
@@ -187,6 +206,9 @@ func TestScanStopsAndReleasesSlot(t *testing.T) {
 				summary.FinishedAt.IsZero() || summary.Message != job.Message ||
 				summary.PartialXMLFile != "nmap/resultado-parcial.xml" || !bytes.Equal(files[summary.PartialXMLFile], partial) {
 				t.Fatalf("resumen o XML parcial inesperado: %+v", summary)
+			}
+			if summary.Invocation == nil || !slices.Equal(summary.Invocation.Args, spec.nmapArgs()) || summary.Invocation.ConfirmedAt.IsZero() {
+				t.Fatalf("invocación incompleta exportada: %+v", summary.Invocation)
 			}
 			manifest := string(files["hashes.sha256"])
 			for name, data := range files {

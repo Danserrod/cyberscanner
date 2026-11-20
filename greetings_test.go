@@ -90,7 +90,7 @@ func TestServiceGreetingAppearsInReportAndEvidence(t *testing.T) {
 		<ports><port protocol="tcp" portid="%d"><state state="open"/><service name="desconocido" method="table"/></port></ports>
 		</host><runstats><finished exit="success"/></runstats></nmaprun>`, port)
 	a.scanner.resolve = func() (string, error) { return "nmap de prueba", nil }
-	a.scanner.run = func(_ context.Context, _ string, _ scanSpec) ([]byte, scanDiagnostic, error) {
+	a.scanner.run = func(_ context.Context, _ string, _ []string) ([]byte, scanDiagnostic, error) {
 		return original, scanDiagnostic{}, nil
 	}
 	call := localTestHandler(a)

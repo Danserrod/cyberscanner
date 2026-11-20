@@ -1,0 +1,11 @@
+{{define "scan-invocation-metadata"}}
+<div><dt>Permiso de escaneo</dt><dd>Declarado el {{.ConfirmedDate}}</dd></div>
+<div><dt>Plataforma de ejecución</dt><dd><code>{{.Platform}}</code></dd></div>
+{{end}}
+
+{{define "scan-invocation-args"}}
+<details class="scan-parameters">
+  <summary>Parámetros registrados de Nmap</summary>
+  <p><code>{{.NmapParameters}}</code></p>
+</details>
+{{end}}

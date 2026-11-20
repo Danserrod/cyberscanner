@@ -27,12 +27,14 @@
       <div><dt>Puertos TCP solicitados</dt><dd><code>{{.Scan.Spec.Ports}}</code></dd></div>
       {{if .Scan.Spec.ReadGreeting}}<div><dt>Lectura de saludos</dt><dd>Activada</dd></div>{{end}}
       {{if .Scan.Spec.ReadCertificate}}<div><dt>Lectura de certificados TLS</dt><dd>Activada</dd></div>{{end}}
+      {{with .Scan.Invocation}}{{template "scan-invocation-metadata" .}}{{end}}
       <div><dt>Inicio registrado por CyberScanner</dt><dd>{{.Scan.StartedDate}}</dd></div>
       <div><dt>Fin registrado por CyberScanner</dt><dd>{{.Scan.FinishedDate}}</dd></div>
       <div><dt>Duración de la ejecución</dt><dd>{{.Scan.Duration}}</dd></div>
       <div><dt>Estado de la ejecución</dt><dd>{{.Scan.State}}</dd></div>
       {{end}}
     </dl>
+    {{with .Scan}}{{with .Invocation}}{{template "scan-invocation-args" .}}{{end}}{{end}}
     <section aria-labelledby="hosts-title">
       <h2 id="hosts-title">Equipos y servicios</h2>
       {{range .Inventory.Hosts}}
