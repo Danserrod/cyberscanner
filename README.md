@@ -158,6 +158,8 @@ Las pruebas cubren la importación y reapertura del historial, los perfiles, el 
 
 Para cada validación, registra la versión y edición del sistema, la arquitectura y la versión de Nmap. La importación de XML y el ejemplo integrado funcionan aunque Nmap no esté instalado.
 
+El 23 de noviembre, `v0.1.0-rc.17` pasó las 39 pruebas en Windows 11 Pro 26H2 x64 y Kali Rolling x86-64. Con los ZIP extraídos se probaron Nmap 7.991 en bucle local, la cancelación, el cambio de certificado TLS, los PDF, la verificación de evidencias y la recuperación de una copia de `rc.16` desde el navegador y la terminal. La recuperación también pasó con Nmap ausente en el entorno de prueba.
+
 ## Paquetes de publicación
 
 Los candidatos se empaquetan con instrucciones, ejemplos, licencia y avisos de terceros. El procedimiento de compilación y verificación está en la [guía de publicación](docs/PUBLICACION.md).

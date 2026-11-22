@@ -4,8 +4,8 @@
 
 Actualizado el 23 de noviembre de 2026.
 
-- **Candidato local validado** `v0.1.0-rc.16`. Se generaron los ZIP x86-64 de Windows y Linux con su manifiesto `SHA256SUMS`.
-- **Versión pública** [`v0.1.0-rc.2`](https://github.com/Danserrod/cyberscanner/releases/tag/v0.1.0-rc.2), marcada como versión previa en GitHub. `main`, `origin/main` y la etiqueta pública apuntan a `4b84ebf`. El candidato local `rc.16` está consolidado en el commit `46965a0` de `codex/consolidar-rc16`. Los ZIP generados desde ese commit coinciden con los paquetes validados anteriormente.
+- **Candidato local validado** `v0.1.0-rc.17`. Los ZIP x86-64 de Windows y Linux y su manifiesto `SHA256SUMS` se generaron a partir de `dee0e63` en `codex/consolidar-rc16`. Dos compilaciones independientes dieron los mismos hashes.
+- **Versión pública** [`v0.1.0-rc.2`](https://github.com/Danserrod/cyberscanner/releases/tag/v0.1.0-rc.2), marcada como versión previa en GitHub. `main`, `origin/main` y la etiqueta pública apuntan a `4b84ebf`.
 - La aplicación importa XML de Nmap e incluye dos inventarios ficticios. Admite escaneo TCP manual de una IP revisada, perfiles reutilizables, cancelación, diagnóstico y recuperación de ejecuciones interrumpidas.
 - El historial permite buscar y filtrar informes y ejecuciones, eliminar registros y sus evidencias locales, comparar inventarios y seguir un equipo por IP o nombre exacto. El seguimiento muestra las direcciones observadas para un nombre y pagina por fecha de observación. La comparación detecta certificados TLS distintos cuando hay dos huellas SHA-256 para el mismo puerto abierto.
 - Los informes admiten descarga en HTML, XML original, PDF y ZIP de evidencias con JSON y SHA-256. La comparación también se exporta a PDF. Los escaneos incompletos admiten un ZIP con el estado, el XML parcial y el diagnóstico disponible. En los completados, el diagnóstico se incluye en el ZIP cuando el usuario lo elige.
@@ -31,6 +31,7 @@ Actualizado el 23 de noviembre de 2026.
 - El 22 de noviembre pasaron 37 pruebas en Windows 11 26H2 y Kali Rolling. Se verificaron la comparación TLS, el seguimiento por IP y el PDF con dos XML sintéticos. El PDF se revisó visualmente en Windows.
 - El 23 de noviembre pasaron 38 pruebas en Windows 11 26H2 y Kali Rolling. Se verificaron la carga de copias válidas e inválidas, las sesiones separadas, la reapertura tras reiniciar y la recuperación por terminal.
 - El 23 de noviembre, 39 pruebas por plataforma cubrieron la vista previa de perfiles. En Windows 11 26H2 y Kali Rolling, los argumentos calculados con Nmap y `ssl-cert` disponibles coincidieron con la revisión del perfil guardado.
+- El candidato `rc.17` pasó el recorrido con ambos ZIP extraídos en Windows 11 26H2 y Kali Rolling. Pasaron 39 pruebas por plataforma y ocho rondas por plataforma en orden aleatorio. Con Nmap 7.991 se probaron el cambio de certificado y la cancelación en bucle local. Se comprobaron las huellas de las evidencias, la restauración de una copia generada por `rc.16` y la recuperación sin Nmap.
 - Para generar los paquetes, sigue [la guía de publicación](docs/PUBLICACION.md). Registra la versión probada, el sistema, la versión de Nmap y el resultado. Usa [el README](README.md) para el uso de la aplicación y [el changelog](CHANGELOG.md) para los cambios por candidato.
 
 ## Tareas pendientes
