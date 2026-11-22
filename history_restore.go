@@ -10,7 +10,25 @@ import (
 	"path/filepath"
 )
 
+var errInvalidHistoryBackup = errors.New("La copia del historial no es válida.")
+
 func restoreHistory(ctx context.Context, source, dir string) error {
+	info, err := os.Stat(source)
+	if err != nil {
+		return fmt.Errorf("leer la copia del historial: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return errors.New("selecciona un archivo de copia del historial")
+	}
+	input, err := os.Open(source)
+	if err != nil {
+		return fmt.Errorf("leer la copia del historial: %w", err)
+	}
+	defer input.Close()
+	return restoreHistoryFromReader(ctx, input, dir)
+}
+
+func restoreHistoryFromReader(ctx context.Context, input io.Reader, dir string) error {
 	if dir == "" {
 		return errors.New("indica con -data-dir una carpeta nueva para la copia")
 	}
@@ -29,37 +47,24 @@ func restoreHistory(ctx context.Context, source, dir string) error {
 	defer os.Remove(dir)
 	defer os.Remove(pending)
 
-	if err := copyHistoryBackup(source, pending); err != nil {
-		return fmt.Errorf("leer la copia del historial: %w", err)
+	output, err := os.OpenFile(pending, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return fmt.Errorf("crear la copia temporal: %w", err)
+	}
+	_, copyErr := io.Copy(output, input)
+	if err := errors.Join(copyErr, output.Close()); err != nil {
+		return fmt.Errorf("guardar la copia temporal: %w", err)
 	}
 	if err := validateHistoryBackup(ctx, pending); err != nil {
-		return fmt.Errorf("validar la copia del historial: %w", err)
+		return fmt.Errorf("%w %v", errInvalidHistoryBackup, err)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	if err := os.Rename(pending, filepath.Join(dir, historyFilename)); err != nil {
 		return fmt.Errorf("guardar la copia validada: %w", err)
 	}
 	return nil
-}
-
-func copyHistoryBackup(source, destination string) error {
-	info, err := os.Stat(source)
-	if err != nil {
-		return err
-	}
-	if !info.Mode().IsRegular() {
-		return errors.New("selecciona un archivo de copia del historial")
-	}
-	input, err := os.Open(source)
-	if err != nil {
-		return err
-	}
-	defer input.Close()
-	output, err := os.OpenFile(destination, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return err
-	}
-	_, copyErr := io.Copy(output, input)
-	return errors.Join(copyErr, output.Close())
 }
 
 func validateHistoryBackup(ctx context.Context, file string) error {

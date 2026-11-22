@@ -2,6 +2,8 @@
 
 ## En desarrollo
 
+- **Copia del historial** permite cargar un respaldo SQLite desde el navegador y abrirlo en una sesión separada. Las copias recuperadas se pueden volver a abrir desde la misma pantalla.
+
 - La comparación de informes y el seguimiento por IP detectan certificados TLS distintos por su huella SHA-256. El PDF de comparación incluye las dos huellas.
 
 - Las ejecuciones guardan los argumentos revisados de Nmap, la plataforma y el momento en que el usuario declaró tener permiso. Los datos se pueden consultar en el detalle, el informe y el JSON de evidencias.

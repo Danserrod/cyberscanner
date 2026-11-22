@@ -10,7 +10,7 @@ import (
 )
 
 func (a *app) viewBackup(w http.ResponseWriter, _ *http.Request) {
-	renderPage(w, http.StatusOK, "backup.html", a.csrfKey)
+	a.renderBackup(w, http.StatusOK, "")
 }
 
 func (a *app) downloadHistoryBackup(w http.ResponseWriter, r *http.Request) {

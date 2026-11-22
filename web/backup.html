@@ -13,21 +13,62 @@
       <h1>Copia del historial</h1>
       <a href="/#historial">Volver al historial</a>
     </div>
+    {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
     <section class="panel scan-panel" aria-labelledby="backup-title">
       <h2 id="backup-title">Guardar una copia</h2>
-      <p>Descarga un archivo de base de datos con tus informes, ejecuciones y perfiles. Guárdalo en un lugar privado.</p>
+      <p class="hint">Descarga un archivo de base de datos con tus informes, ejecuciones y perfiles. Guárdalo en un lugar privado.</p>
       <form action="/historial/copia" method="post">
-        <input type="hidden" name="csrf" value="{{.}}">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
         <button type="submit">Descargar copia del historial</button>
       </form>
     </section>
-    <section class="panel scan-panel" aria-labelledby="restore-title">
+    <section class="panel scan-panel history" aria-labelledby="restore-title">
       <h2 id="restore-title">Abrir una copia</h2>
-      <ol>
-        <li>Desde la terminal, añade <code>-port 0 -restore "ruta-del-archivo.db" -data-dir "ruta-de-la-carpeta-nueva"</code> al comando de arranque.</li>
-        <li>CyberScanner valida el archivo y crea la carpeta indicada para el historial recuperado.</li>
-        <li>Abre el enlace de sesión que aparece en la terminal.</li>
-      </ol>
+      {{if .RestoreAvailable}}
+        {{if .Busy}}
+        <p role="status">Hay una operación de recuperación en curso.</p>
+        <p class="hint"><a href="/historial/copia">Actualizar estado</a></p>
+        {{else if .Active}}
+        <p class="hint">La sesión recuperada usa esta carpeta</p>
+        <p class="hint fingerprint"><code>{{.Active.Folder}}</code></p>
+        <div class="actions">
+          <a class="button" href="{{.OpenURL}}" target="_blank" rel="noopener noreferrer">Abrir historial recuperado</a>
+          <form action="/historial/copia/cerrar" method="post">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <button class="secondary" type="submit">Cerrar sesión recuperada</button>
+          </form>
+        </div>
+        {{else}}
+        <form action="/historial/copia/recuperar" method="post" enctype="multipart/form-data">
+          <label for="copia">Archivo de copia del historial</label>
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <input id="copia" name="copia" type="file" accept=".db,application/vnd.sqlite3" aria-describedby="restore-hint" required>
+          <p class="hint" id="restore-hint">Carga una copia de confianza de hasta 256 MiB. CyberScanner comprueba el archivo y abre una sesión con los datos en una carpeta nueva.</p>
+          <button type="submit">Recuperar copia</button>
+        </form>
+        {{end}}
+        {{if and .Entries (not .Active)}}
+        <section class="history" aria-labelledby="restored-title">
+          <h3 id="restored-title">Copias recuperadas</h3>
+          <ul class="address-list">
+          {{range .Entries}}
+            <li>
+              <form class="actions" action="/historial/copia/abrir" method="post">
+                <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                <input type="hidden" name="copia" value="{{.ID}}">
+                <span>{{.Date}}</span>
+                <button class="secondary" type="submit" aria-label="Abrir copia del {{.Date}}">Abrir</button>
+              </form>
+            </li>
+          {{end}}
+          </ul>
+        </section>
+        {{end}}
+      {{end}}
+      <details class="scan-parameters history">
+        <summary>Abrir desde la terminal</summary>
+        <p>Añade <code>-port 0 -restore "ruta-del-archivo.db" -data-dir "ruta-de-la-carpeta-nueva"</code> al comando de arranque. Para volver a abrir esa carpeta, indica solo <code>-data-dir</code> y, si hace falta, <code>-port 0</code>.</p>
+      </details>
     </section>
   </main>
 </body>

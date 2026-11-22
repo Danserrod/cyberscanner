@@ -1,0 +1,209 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+)
+
+const recoveryDate = "20060102T150405Z"
+
+var (
+	errRecoveryBusy    = errors.New("Hay otra recuperación en curso.")
+	errRecoveryOpen    = errors.New("Cierra la sesión recuperada antes de abrir otra copia.")
+	errRecoveryMissing = errors.New("La copia recuperada ya no está disponible.")
+	errRecoverySaved   = errors.New("La copia quedó guardada. Vuelve a intentar abrirla desde la lista.")
+)
+
+type browserRecovery struct {
+	root   string
+	mu     sync.Mutex
+	active *recoveredSession
+	closed bool
+}
+
+type recoveryEntry struct {
+	ID, Folder string
+}
+
+func (entry recoveryEntry) Date() string {
+	stamp, _, _ := strings.Cut(entry.ID, "_")
+	date, _ := time.Parse(recoveryDate, stamp)
+	return date.UTC().Format(dateLayout)
+}
+
+func isRecoveryName(name string) bool {
+	stamp, token, found := strings.Cut(name, "_")
+	if !found || len(token) < 26 || len(token) > 128 || strings.ContainsFunc(token, func(r rune) bool {
+		return (r < 'A' || r > 'Z') && (r < '2' || r > '7')
+	}) {
+		return false
+	}
+	_, err := time.Parse(recoveryDate, stamp)
+	return err == nil
+}
+
+// No se aceptan rutas elegidas por el navegador. El nombre se busca entre las carpetas propias.
+func (recovery *browserRecovery) entries() ([]recoveryEntry, error) {
+	info, err := os.Lstat(recovery.root)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !info.IsDir() {
+		return nil, errors.New("la ruta de recuperaciones debe ser una carpeta local")
+	}
+	files, err := os.ReadDir(recovery.root)
+	if err != nil {
+		return nil, err
+	}
+	var entries []recoveryEntry
+	for _, file := range files {
+		if !file.IsDir() || !isRecoveryName(file.Name()) {
+			continue
+		}
+		folder := filepath.Join(recovery.root, file.Name())
+		if info, err := os.Lstat(filepath.Join(folder, historyFilename)); err == nil && info.Mode().IsRegular() {
+			entries = append(entries, recoveryEntry{ID: file.Name(), Folder: folder})
+		}
+	}
+	slices.Reverse(entries)
+	return entries, nil
+}
+
+func (recovery *browserRecovery) restore(ctx context.Context, input io.Reader) error {
+	if !recovery.mu.TryLock() {
+		return errRecoveryBusy
+	}
+	defer recovery.mu.Unlock()
+	if recovery.closed {
+		return errRecoveryBusy
+	}
+	if recovery.active != nil {
+		return errRecoveryOpen
+	}
+	if err := os.Mkdir(recovery.root, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
+		return err
+	}
+	info, err := os.Lstat(recovery.root)
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return errors.New("la ruta de recuperaciones debe ser una carpeta local")
+	}
+	id := time.Now().UTC().Format(recoveryDate) + "_" + rand.Text()
+	entry := recoveryEntry{ID: id, Folder: filepath.Join(recovery.root, id)}
+	if err := restoreHistoryFromReader(ctx, input, entry.Folder); err != nil {
+		return err
+	}
+	recovery.active, err = startRecoveredSession(ctx, entry)
+	if err != nil {
+		return errors.Join(errRecoverySaved, err)
+	}
+	return nil
+}
+
+func (recovery *browserRecovery) open(ctx context.Context, id string) error {
+	if !recovery.mu.TryLock() {
+		return errRecoveryBusy
+	}
+	defer recovery.mu.Unlock()
+	if recovery.closed {
+		return errRecoveryBusy
+	}
+	if recovery.active != nil {
+		return errRecoveryOpen
+	}
+	entries, err := recovery.entries()
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if entry.ID == id {
+			if err := validateHistoryBackup(ctx, filepath.Join(entry.Folder, historyFilename)); err != nil {
+				return fmt.Errorf("%w %v", errInvalidHistoryBackup, err)
+			}
+			recovery.active, err = startRecoveredSession(ctx, entry)
+			return err
+		}
+	}
+	return errRecoveryMissing
+}
+
+func (recovery *browserRecovery) closeSession() error {
+	if !recovery.mu.TryLock() {
+		return errRecoveryBusy
+	}
+	defer recovery.mu.Unlock()
+	recovery.stopActive()
+	return nil
+}
+
+func (recovery *browserRecovery) shutdown() {
+	recovery.mu.Lock()
+	defer recovery.mu.Unlock()
+	recovery.closed = true
+	recovery.stopActive()
+}
+
+func (recovery *browserRecovery) stopActive() {
+	if recovery.active == nil {
+		return
+	}
+	recovery.active.server.Close()
+	<-recovery.active.done
+	recovery.active.app.scanner.shutdown()
+	if err := recovery.active.app.history.db.Close(); err != nil {
+		log.Printf("CyberScanner: cerrar el historial recuperado: %v", err)
+	}
+	recovery.active = nil
+}
+
+type recoveredSession struct {
+	entry  recoveryEntry
+	app    *app
+	server *http.Server
+	done   chan struct{}
+}
+
+func startRecoveredSession(ctx context.Context, entry recoveryEntry) (*recoveredSession, error) {
+	listener, err := listenLocal(0)
+	if err != nil {
+		return nil, err
+	}
+	history, err := openHistory(ctx, entry.Folder)
+	if err != nil {
+		listener.Close()
+		return nil, err
+	}
+	if err := history.recoverScansOnStartup(ctx); err != nil {
+		history.db.Close()
+		listener.Close()
+		return nil, err
+	}
+	a := newApp(history, listener.Addr().String())
+	a.recovered = true
+	session := &recoveredSession{
+		entry: entry, app: a, server: localHTTPServer(a.handler()), done: make(chan struct{}),
+	}
+	go func() {
+		defer close(session.done)
+		if err := session.server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Printf("CyberScanner: servir el historial recuperado: %v", err)
+		}
+	}()
+	return session, nil
+}

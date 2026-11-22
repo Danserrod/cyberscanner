@@ -55,9 +55,9 @@ func run(port int, dataDir string) error {
 	}
 	defer history.db.Close()
 
-	listener, err := net.Listen("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+	listener, err := listenLocal(port)
 	if err != nil {
-		return fmt.Errorf("abrir el puerto local (puedes elegir otro con -port): %w", err)
+		return err
 	}
 	defer listener.Close()
 	if err := history.recoverScansOnStartup(ctx); err != nil {
@@ -65,13 +65,9 @@ func run(port int, dataDir string) error {
 	}
 	app := newApp(history, listener.Addr().String())
 	defer app.scanner.shutdown()
-	server := &http.Server{
-		Handler:           app.handler(),
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       20 * time.Second,
-		WriteTimeout:      30 * time.Second,
-		IdleTimeout:       60 * time.Second,
-	}
+	app.recovery = &browserRecovery{root: filepath.Join(filepath.Dir(history.path), "recuperaciones")}
+	defer app.recovery.shutdown()
+	server := localHTTPServer(app.handler())
 	defer server.Close()
 	finished := make(chan error, 1)
 	go func() { finished <- server.Serve(listener) }()
@@ -88,6 +84,24 @@ func run(port int, dataDir string) error {
 		return server.Shutdown(shutdown)
 	}
 	return nil
+}
+
+func listenLocal(port int) (net.Listener, error) {
+	listener, err := net.Listen("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+	if err != nil {
+		return nil, fmt.Errorf("abrir el puerto local (puedes elegir otro con -port): %w", err)
+	}
+	return listener, nil
+}
+
+func localHTTPServer(handler http.Handler) *http.Server {
+	return &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       20 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
 }
 
 func defaultDataDir() (string, error) {

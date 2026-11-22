@@ -35,6 +35,8 @@ var (
 
 type app struct {
 	history    *historyStore
+	recovery   *browserRecovery
+	recovered  bool
 	scanner    *scanner
 	host       string
 	cookieName string
@@ -87,6 +89,11 @@ func (a *app) handler() http.Handler {
 	routes.HandleFunc("GET /historial/copia", a.withSession(a.viewBackup))
 	routes.HandleFunc("GET /historial/equipo", a.withSession(a.viewHostHistory))
 	routes.HandleFunc("POST /historial/copia", a.withSession(a.downloadHistoryBackup))
+	if a.recovery != nil {
+		routes.HandleFunc("POST /historial/copia/recuperar", a.withSession(a.restoreBackupInBrowser))
+		routes.HandleFunc("POST /historial/copia/abrir", a.withSession(a.openRecoveredHistory))
+		routes.HandleFunc("POST /historial/copia/cerrar", a.withSession(a.closeRecoveredHistory))
+	}
 	routes.HandleFunc("GET /diagnostico", a.withSession(a.diagnoseNmap))
 	routes.HandleFunc("GET /estilos.css", a.withSession(a.style))
 	routes.HandleFunc("GET /escaneo.js", a.withSession(a.scanScript))
@@ -181,11 +188,12 @@ func (a *app) renderHome(w http.ResponseWriter, r *http.Request, status int, mes
 		status = http.StatusUnprocessableEntity
 	}
 	view := struct {
-		History homeHistory
-		CSRF    string
-		Error   string
-		Scan    scanJob
-	}{History: history, CSRF: a.csrfKey, Error: message, Scan: a.scanner.current()}
+		History   homeHistory
+		CSRF      string
+		Error     string
+		Scan      scanJob
+		Recovered bool
+	}{History: history, CSRF: a.csrfKey, Error: message, Scan: a.scanner.current(), Recovered: a.recovered}
 	renderPage(w, status, "home.html", view)
 }
 
@@ -339,6 +347,8 @@ func (a *app) viewReport(w http.ResponseWriter, r *http.Request) {
 	if respondLookupError(w, r, err) {
 		return
 	}
+	// Una copia SQLite puede contener HTML de origen desconocido.
+	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Write(report)
 }

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Inventario · CyberScanner</title>
+  <title>{{if .Recovered}}Historial recuperado{{else}}Inventario{{end}} · CyberScanner</title>
   <link rel="stylesheet" href="/estilos.css">
 </head>
 <body>
@@ -11,7 +11,7 @@
   <main class="wrap content">
     <div class="page-heading">
       <div>
-        <h1>Inventario de red</h1>
+        <h1>{{if .Recovered}}Historial recuperado{{else}}Inventario de red{{end}}</h1>
         <p class="intro">Inicia un escaneo de puertos TCP o importa un resultado de Nmap.</p>
       </div>
       <div class="actions page-actions">
