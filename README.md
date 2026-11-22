@@ -29,7 +29,7 @@ Con Go 1.26 o posterior también puedes ejecutar `go run .`. Para generar un eje
 
 ## Guardar y reutilizar perfiles
 
-En **Perfiles**, puedes crear, editar, duplicar y eliminar listas de puertos TCP. La primera vez aparecen **Web** (80, 443) y **Acceso remoto** (22, 3389), que también se pueden editar. Cada perfil guarda su nombre, sus puertos y qué comprobaciones opcionales están activadas.
+En **Perfiles**, puedes crear, editar, duplicar y eliminar listas de puertos TCP. La primera vez aparecen **Web** (80, 443) y **Acceso remoto** (22, 3389), que también se pueden editar. Cada perfil guarda su nombre, sus puertos y qué comprobaciones opcionales están activadas. Pulsa **Ver parámetros** en el editor para calcular los argumentos de Nmap con ejemplos IPv4 e IPv6 antes de guardar.
 
 Selecciona el perfil en **Nuevo escaneo** e indica la IP para esa ejecución. La revisión muestra el nombre y los puertos que se aplicarán. El informe conserva esos datos aunque el perfil se edite o se elimine después.
 

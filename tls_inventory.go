@@ -16,6 +16,14 @@ const reviewedCertificateScript = "d093d98b58d9091bc6a5080fc469153161882e282d699
 var errCertificateScript = errors.New("La instalación de Nmap necesita la copia revisada de ssl-cert. El archivo falta o su huella no coincide.")
 var errCertificateReview = errors.New("La instalación necesaria para leer certificados TLS cambió. Vuelve a revisar el escaneo.")
 
+func (s *scanner) resolveCertificateDirectory() (string, error) {
+	executable, err := s.resolve()
+	if err != nil {
+		return "", err
+	}
+	return s.certificateDirectory(executable)
+}
+
 func (s *scanner) certificateIssue(executable string) string {
 	if executable == "" {
 		return "Para leer certificados TLS se necesita una instalación de Nmap disponible."

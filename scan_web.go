@@ -87,11 +87,7 @@ func (a *app) reviewScan(w http.ResponseWriter, r *http.Request) {
 	}
 	spec.ProfileName, spec.ReadGreeting, spec.ReadCertificate = name, form.ReadGreeting, form.ReadCertificate
 	if spec.ReadCertificate {
-		executable, err := a.scanner.resolve()
-		if err == nil {
-			spec.certificateDataDir, err = a.scanner.certificateDirectory(executable)
-		}
-		if err != nil {
+		if spec.certificateDataDir, err = a.scanner.resolveCertificateDirectory(); err != nil {
 			form.Error = "La lectura de certificados TLS requiere revisar la instalación de Nmap o desactivar la opción."
 			if form.ProfileID != "" {
 				form.Error = "Este perfil requiere revisión. Edita su opción de certificado TLS o revisa la instalación de Nmap."

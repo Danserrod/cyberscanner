@@ -30,6 +30,7 @@ Actualizado el 23 de noviembre de 2026.
 - El 20 de noviembre pasaron 36 pruebas por plataforma con la instantánea de ejecución. En Windows 11 26H2 y Kali Rolling, Nmap 7.991 detectó un servicio TLS local y se verificó que el registro de argumentos se conserva tras reiniciar y restaurar una copia SQLite.
 - El 22 de noviembre pasaron 37 pruebas en Windows 11 26H2 y Kali Rolling. Se verificaron la comparación TLS, el seguimiento por IP y el PDF con dos XML sintéticos. El PDF se revisó visualmente en Windows.
 - El 23 de noviembre pasaron 38 pruebas en Windows 11 26H2 y Kali Rolling. Se verificaron la carga de copias válidas e inválidas, las sesiones separadas, la reapertura tras reiniciar y la recuperación por terminal.
+- El 23 de noviembre, 39 pruebas por plataforma cubrieron la vista previa de perfiles. En Windows 11 26H2 y Kali Rolling, los argumentos calculados con Nmap y `ssl-cert` disponibles coincidieron con la revisión del perfil guardado.
 - Para generar los paquetes, sigue [la guía de publicación](docs/PUBLICACION.md). Registra la versión probada, el sistema, la versión de Nmap y el resultado. Usa [el README](README.md) para el uso de la aplicación y [el changelog](CHANGELOG.md) para los cambios por candidato.
 
 ## Tareas pendientes

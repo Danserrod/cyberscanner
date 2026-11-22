@@ -55,9 +55,21 @@
           </div>
           <div class="actions">
             <button type="submit">Guardar perfil</button>
+            <button class="secondary" type="submit" formaction="{{if .Form.ID}}/perfiles/{{.Form.ID}}/vista-previa{{else}}/perfiles/vista-previa{{end}}" formnovalidate>Ver parámetros</button>
             {{if or .Form.ID .Form.Name}}<a href="/perfiles">Cancelar</a>{{end}}
           </div>
         </form>
+        {{with .Preview}}
+        <section class="history" aria-labelledby="profile-preview-title">
+          <h3 id="profile-preview-title">Vista previa de Nmap</h3>
+          <p class="hint">Ejemplos con direcciones de bucle local. El objetivo se confirma al preparar un escaneo.</p>
+          <dl class="metadata diagnostics-details review-details">
+            <div><dt>IPv4</dt><dd><code>{{.IPv4}}</code></dd></div>
+            <div><dt>IPv6</dt><dd><code>{{.IPv6}}</code></dd></div>
+          </dl>
+          {{if $.Form.ReadGreeting}}<p class="hint">CyberScanner lee los saludos iniciales después de que Nmap detecte los puertos abiertos.</p>{{end}}
+        </section>
+        {{end}}
       </section>
       {{end}}
       <section aria-labelledby="profiles-title">

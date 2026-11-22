@@ -3,15 +3,21 @@ package main
 import (
 	"errors"
 	"net/http"
+	"net/netip"
 )
 
 type profilesPage struct {
 	Profiles         []scanProfile
 	Form             scanProfile
 	Delete           *scanProfile
+	Preview          *profilePreview
 	CSRF             string
 	Error            string
 	CertificateIssue string
+}
+
+type profilePreview struct {
+	IPv4, IPv6 string
 }
 
 func (a *app) renderProfiles(w http.ResponseWriter, r *http.Request, status int, page profilesPage) {
@@ -51,11 +57,39 @@ func (a *app) profileAction(w http.ResponseWriter, r *http.Request) {
 	a.renderProfiles(w, r, http.StatusOK, page)
 }
 
+func readProfileForm(r *http.Request) scanProfile {
+	return scanProfile{
+		ID: r.PathValue("id"), Name: r.PostForm.Get("name"), Ports: r.PostForm.Get("ports"),
+		ReadGreeting: r.PostForm.Get("read_greeting") == "yes", ReadCertificate: r.PostForm.Get("read_certificate") == "yes",
+	}
+}
+
+func (a *app) previewProfile(w http.ResponseWriter, r *http.Request) {
+	if !a.checkForm(w, r) {
+		return
+	}
+	page := profilesPage{Form: readProfileForm(r)}
+	spec, err := parseScan("127.0.0.1", page.Form.Ports)
+	if err == nil && page.Form.ReadCertificate {
+		spec.ReadCertificate = true
+		spec.certificateDataDir, err = a.scanner.resolveCertificateDirectory()
+	}
+	if err != nil {
+		page.Error = err.Error()
+		a.renderProfiles(w, r, http.StatusUnprocessableEntity, page)
+		return
+	}
+	page.Preview = &profilePreview{IPv4: formatNmapArgs(spec.nmapArgs())}
+	spec.Target = netip.IPv6Loopback()
+	page.Preview.IPv6 = formatNmapArgs(spec.nmapArgs())
+	a.renderProfiles(w, r, http.StatusOK, page)
+}
+
 func (a *app) saveProfile(w http.ResponseWriter, r *http.Request) {
 	if !a.checkForm(w, r) {
 		return
 	}
-	profile := scanProfile{ID: r.PathValue("id"), Name: r.PostForm.Get("name"), Ports: r.PostForm.Get("ports"), ReadGreeting: r.PostForm.Get("read_greeting") == "yes", ReadCertificate: r.PostForm.Get("read_certificate") == "yes"}
+	profile := readProfileForm(r)
 	if err := profile.validate(); err != nil {
 		a.renderProfiles(w, r, http.StatusUnprocessableEntity, profilesPage{Form: profile, Error: err.Error()})
 		return

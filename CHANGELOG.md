@@ -2,6 +2,8 @@
 
 ## En desarrollo
 
+- El editor de perfiles muestra una vista previa de los argumentos de Nmap con ejemplos IPv4 e IPv6.
+
 - **Copia del historial** permite cargar un respaldo SQLite desde el navegador y abrirlo en una sesión separada. Las copias recuperadas se pueden volver a abrir desde la misma pantalla.
 
 - La comparación de informes y el seguimiento por IP detectan certificados TLS distintos por su huella SHA-256. El PDF de comparación incluye las dos huellas.

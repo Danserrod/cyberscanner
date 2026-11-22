@@ -135,3 +135,50 @@ func TestProfilesCRUDAndReviewedSnapshot(t *testing.T) {
 		t.Fatalf("instantánea de ejecución exportada: %+v", run)
 	}
 }
+
+func TestProfilePreviewPreservesSavedProfileAndScanReview(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	history, err := openHistory(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer history.db.Close()
+	a := newApp(history, "127.0.0.1:8080")
+	a.scanner.resolve = func() (string, error) { return "nmap de prueba", nil }
+	a.scanner.certificateDirectory = func(string) (string, error) { return t.TempDir(), nil }
+	a.scanner.run = func(context.Context, string, []string) ([]byte, scanDiagnostic, error) {
+		t.Error("se intentó ejecutar un escaneo al ver el perfil")
+		return nil, scanDiagnostic{}, nil
+	}
+
+	spec, err := parseScan("127.0.0.1", "22")
+	if err != nil {
+		t.Fatal(err)
+	}
+	review := a.scanner.prepare(spec)
+	original, err := history.profile(ctx, "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := localTestHandler(a)
+	const edit = "/perfiles/web/vista-previa"
+	assertResponse(t, call(http.MethodPost, edit, nil).Result(), http.StatusForbidden)
+	form := url.Values{"csrf": {a.csrfKey}, "name": {"Borrador"}, "ports": {"0443, 443, 8443"}, "read_certificate": {"yes"}, "read_greeting": {"yes"}}
+	assertResponse(t, call(http.MethodPost, edit, form).Result(), http.StatusOK,
+		"Vista previa de Nmap", "Borrador", " -p 443,8443 ", "--script ssl-cert.nse",
+		"--script-timeout 6s 127.0.0.1", "--script-timeout 6s -6 ::1", "lee los saludos iniciales",
+		`formaction="/perfiles/web/vista-previa"`, `action="/perfiles/web/editar"`)
+	if saved, err := history.profile(ctx, "web"); err != nil || saved != original {
+		t.Fatalf("la vista previa cambió el perfil: %+v (%v)", saved, err)
+	}
+	if a.scanner.review.ID != review.ID || a.scanner.current().ID != "" {
+		t.Fatal("la vista previa cambió una revisión de escaneo o inició una ejecución")
+	}
+
+	form.Set("ports", "443 --version")
+	assertResponse(t, call(http.MethodPost, "/perfiles/vista-previa", form).Result(), http.StatusUnprocessableEntity)
+	form.Set("ports", "443")
+	a.scanner.certificateDirectory = func(string) (string, error) { return "", errCertificateScript }
+	assertResponse(t, call(http.MethodPost, "/perfiles/vista-previa", form).Result(), http.StatusUnprocessableEntity, errCertificateScript.Error())
+}
