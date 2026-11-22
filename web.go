@@ -346,7 +346,7 @@ func (a *app) persistReport(ctx context.Context, source string, data []byte, job
 
 func (a *app) viewReport(w http.ResponseWriter, r *http.Request) {
 	report, err := a.history.report(r.Context(), r.PathValue("id"))
-	if respondLookupError(w, r, err) {
+	if respondArtifactError(w, r, err) {
 		return
 	}
 	// Una copia SQLite puede contener HTML de origen desconocido.
@@ -357,14 +357,14 @@ func (a *app) viewReport(w http.ResponseWriter, r *http.Request) {
 
 func (a *app) downloadReport(w http.ResponseWriter, r *http.Request) {
 	report, err := a.history.report(r.Context(), r.PathValue("id"))
-	if !respondLookupError(w, r, err) {
+	if !respondArtifactError(w, r, err) {
 		download(w, "informe-cyberscanner.html", report)
 	}
 }
 
 func (a *app) downloadOriginal(w http.ResponseWriter, r *http.Request) {
 	original, err := a.history.original(r.Context(), r.PathValue("id"))
-	if !respondLookupError(w, r, err) {
+	if !respondArtifactError(w, r, err) {
 		download(w, "resultado-nmap.xml", original)
 	}
 }

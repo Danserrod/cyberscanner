@@ -86,11 +86,12 @@ func comparisonEntries(entries []historyEntry, baseID, currentID string) (base, 
 
 func (a *app) comparisonInventory(ctx context.Context, id string) (inventory, error) {
 	var xml, greetingData []byte
-	err := a.history.db.QueryRowContext(ctx, `SELECT original_xml, greeting_services FROM imports WHERE id = ?`, id).Scan(&xml, &greetingData)
+	var hash string
+	err := a.history.db.QueryRowContext(ctx, `SELECT original_xml, greeting_services, xml_sha256 FROM imports WHERE id = ?`, id).Scan(&xml, &greetingData, &hash)
 	if err != nil {
 		return inventory{}, err
 	}
-	return readReportInventory(xml, greetingData)
+	return verifiedReportInventory(xml, greetingData, hash)
 }
 
 func (a *app) renderCompareError(w http.ResponseWriter, page comparisonPage, err error) bool {
@@ -100,6 +101,9 @@ func (a *app) renderCompareError(w http.ResponseWriter, page comparisonPage, err
 	case errors.Is(err, sql.ErrNoRows):
 		page.Error = "Alguno de los informes elegidos ya no está disponible en el historial."
 		renderPage(w, http.StatusNotFound, "compare.html", page)
+	case isArtifactError(err):
+		page.Error = err.Error()
+		renderPage(w, http.StatusConflict, "compare.html", page)
 	case errors.Is(err, errInvalidInventory):
 		page.Error = "No se pudo interpretar el XML original de uno de los informes."
 		renderPage(w, http.StatusUnprocessableEntity, "compare.html", page)

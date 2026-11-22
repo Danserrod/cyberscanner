@@ -10,6 +10,7 @@ import (
 	"mime"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -168,6 +169,15 @@ func TestEvidenceDownloadFromHistory(t *testing.T) {
 		t.Error("se ofreció una descarga cuando el HTML ya no coincidía")
 	}
 	assertResponse(t, call(http.MethodGet, base+"/evidencias.zip", nil).Result(), http.StatusConflict, "no coincide")
+	assertResponse(t, call(http.MethodGet, base, nil).Result(), http.StatusConflict, "no coincide", "Ver evidencias")
+	assertResponse(t, call(http.MethodGet, base+"/descargar", nil).Result(), http.StatusConflict, "no coincide")
+	if _, err := history.db.ExecContext(t.Context(), `UPDATE imports SET report_html = x'' WHERE id = ?`, id); err != nil {
+		t.Fatal(err)
+	}
+	assertResponse(t, call(http.MethodGet, base+"/evidencias", nil).Result(), http.StatusOK,
+		"El informe HTML no está disponible", "El XML coincide con la huella guardada")
+	assertResponse(t, call(http.MethodGet, base, nil).Result(), http.StatusConflict, errArtifactMissing.Error())
+	assertResponse(t, call(http.MethodGet, base+"/informe.pdf", nil).Result(), http.StatusOK)
 	if _, err := history.db.ExecContext(t.Context(), `UPDATE imports SET report_html = ? WHERE id = ?`, report, id); err != nil {
 		t.Fatal(err)
 	}
@@ -181,6 +191,21 @@ func TestEvidenceDownloadFromHistory(t *testing.T) {
 		t.Error("se ofreció una descarga cuando el XML ya no coincidía")
 	}
 	assertResponse(t, call(http.MethodGet, base+"/evidencias.zip", nil).Result(), http.StatusConflict, "no coincide")
+	assertResponse(t, call(http.MethodGet, base+"/xml", nil).Result(), http.StatusConflict, "no coincide")
+	assertResponse(t, call(http.MethodGet, base+"/informe.pdf", nil).Result(), http.StatusConflict, "no coincide")
+	other, err := a.persistReport(t.Context(), "Para comparar.xml", exampleXML, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	query := url.Values{"base": {id}, "comparado": {other}}
+	assertResponse(t, call(http.MethodGet, "/comparar?"+query.Encode(), nil).Result(), http.StatusConflict, "no coincide")
+	assertResponse(t, call(http.MethodGet, "/historial/equipo?ip=192.0.2.10", nil).Result(), http.StatusOK,
+		"Informes que no se pudieron leer o verificar: 1", "Para comparar.xml")
+	if _, err := history.db.ExecContext(t.Context(), `UPDATE imports SET original_xml = x'' WHERE id = ?`, id); err != nil {
+		t.Fatal(err)
+	}
+	assertResponse(t, call(http.MethodGet, base+"/evidencias", nil).Result(), http.StatusOK, "El XML original no está disponible")
+	assertResponse(t, call(http.MethodGet, base+"/evidencias.zip", nil).Result(), http.StatusConflict, errArtifactMissing.Error())
 }
 
 func TestEvidenceMigrationFromVersion3(t *testing.T) {

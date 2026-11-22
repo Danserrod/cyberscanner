@@ -20,17 +20,23 @@
       <section class="panel" aria-labelledby="integrity-title">
         <h2 id="integrity-title">Integridad de los archivos</h2>
         <h3>XML original</h3>
-        {{if eq .XML.Saved .XML.Actual}}
+        {{if .XML.Missing}}
+          <p class="error" role="alert">El XML original no está disponible.</p>
+        {{else if not .XML.Saved}}
+          <p class="error" role="alert">Falta la huella guardada del XML original.</p>
+        {{else if eq .XML.Saved .XML.Actual}}
           <p class="integrity-ok">El XML coincide con la huella guardada.</p>
         {{else}}
           <p class="error" role="alert">El XML ha cambiado respecto a la huella guardada.</p>
         {{end}}
         <dl class="integrity-hashes">
-          <dt>SHA-256 guardado</dt><dd><code>{{.XML.Saved}}</code></dd>
-          {{if ne .XML.Saved .XML.Actual}}<dt>SHA-256 calculado ahora</dt><dd><code>{{.XML.Actual}}</code></dd>{{end}}
+          {{if .XML.Saved}}<dt>SHA-256 guardado</dt><dd><code>{{.XML.Saved}}</code></dd>{{end}}
+          {{if and .XML.Actual (ne .XML.Saved .XML.Actual)}}<dt>SHA-256 calculado ahora</dt><dd><code>{{.XML.Actual}}</code></dd>{{end}}
         </dl>
         <h3>Informe HTML</h3>
-        {{if not .HTML.Saved}}
+        {{if .HTML.Missing}}
+          <p class="error" role="alert">El informe HTML no está disponible.</p>
+        {{else if not .HTML.Saved}}
           <p class="hint">Este informe es anterior al registro de la huella del HTML. Su SHA-256 se calcula al exportar.</p>
         {{else}}
           {{if .HTML.Changed}}
@@ -57,13 +63,13 @@
             <label class="check"><input type="checkbox" name="diagnostico" value="1"> Incluir diagnóstico de Nmap</label>
             <div class="actions">
               <button type="submit">Descargar ZIP</button>
-              <a href="/informes/{{.Entry.ID}}">Abrir informe</a>
+              {{if .CanOpenHTML}}<a href="/informes/{{.Entry.ID}}">Abrir informe</a>{{end}}
             </div>
           </form>
         {{else}}
           <div class="actions">
             {{if .CanDownload}}<a class="button" href="/informes/{{.Entry.ID}}/evidencias.zip">Descargar ZIP</a>{{end}}
-            <a href="/informes/{{.Entry.ID}}">Abrir informe</a>
+            {{if .CanOpenHTML}}<a href="/informes/{{.Entry.ID}}">Abrir informe</a>{{end}}
           </div>
         {{end}}
       </section>

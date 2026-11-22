@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Archivo no disponible · CyberScanner</title>
+  <link rel="stylesheet" href="/estilos.css">
+</head>
+<body>
+  <header class="bar"><div class="wrap brand"><a href="/">CyberScanner</a></div></header>
+  <main class="wrap content">
+    <h1>Archivo no disponible</h1>
+    <p class="error notice" role="alert">{{.Message}}</p>
+    <div class="actions">
+      <a class="button" href="/informes/{{.ID}}/evidencias">Ver evidencias</a>
+      <a href="/#historial">Volver al historial</a>
+    </div>
+  </main>
+</body>
+</html>

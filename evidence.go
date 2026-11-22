@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -116,6 +117,52 @@ func evidencePorts(saved string) ([]uint16, error) {
 		ports = append(ports, uint16(port))
 	}
 	return ports, nil
+}
+
+var (
+	errArtifactMissing     = errors.New("El archivo guardado no está disponible.")
+	errArtifactHashMissing = errors.New("Falta la huella guardada del XML original.")
+	errArtifactMismatch    = errors.New("El archivo guardado no coincide con su huella original.")
+)
+
+type evidenceFingerprint struct {
+	Saved, Actual string
+	Missing       bool
+}
+
+func artifactFingerprint(data []byte, saved string) evidenceFingerprint {
+	if len(data) == 0 {
+		return evidenceFingerprint{Saved: saved, Missing: true}
+	}
+	return evidenceFingerprint{Saved: saved, Actual: sha256Hex(data)}
+}
+
+func (fingerprint evidenceFingerprint) check(requireSaved bool) error {
+	switch {
+	case fingerprint.Missing:
+		return errArtifactMissing
+	case requireSaved && fingerprint.Saved == "":
+		return errArtifactHashMissing
+	case fingerprint.Changed():
+		return errArtifactMismatch
+	default:
+		return nil
+	}
+}
+
+func isArtifactError(err error) bool {
+	return errors.Is(err, errArtifactMissing) || errors.Is(err, errArtifactHashMissing) || errors.Is(err, errArtifactMismatch)
+}
+
+func (fingerprint evidenceFingerprint) Changed() bool {
+	return fingerprint.Saved != "" && fingerprint.Saved != fingerprint.Actual
+}
+
+func verifiedReportInventory(xml, metadata []byte, hash string) (inventory, error) {
+	if err := artifactFingerprint(xml, hash).check(true); err != nil {
+		return inventory{}, err
+	}
+	return readReportInventory(xml, metadata)
 }
 
 func sha256Hex(data []byte) string {

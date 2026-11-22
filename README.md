@@ -115,7 +115,7 @@ En **Historial**, pulsa **PDF** en la fila de un informe para descargar el inven
 
 ## Descargar y verificar evidencias
 
-En **Historial**, pulsa **Evidencias** en la fila del informe. CyberScanner compara el SHA-256 del XML y del HTML con las huellas registradas al guardar el informe. Si alguna huella guardada difiere, la aplicación bloquea la descarga del ZIP. Los informes creados antes de `v0.1.0-rc.3` conservan su huella original del XML. En esos informes, la del HTML se calcula al exportar.
+En **Historial**, pulsa **Evidencias** en la fila del informe. CyberScanner compara el SHA-256 del XML y del HTML con las huellas registradas al guardar el informe. Si un archivo falta o alguna huella guardada difiere, **Evidencias** indica qué archivo está afectado y bloquea la descarga del ZIP. CyberScanner aplica la comprobación al abrir o descargar un archivo y usa XML verificables para el PDF, la comparación y el seguimiento por equipo. Los informes creados antes de `v0.1.0-rc.3` conservan su huella original del XML. En esos informes, la del HTML se calcula al exportar.
 
 **Descargar ZIP** entrega `informe.html`, `nmap/resultado.xml`, `evidencias.json` y `hashes.sha256`. El JSON incluye la versión del formato, las fechas disponibles y las observaciones de equipos, puertos y servicios. El manifiesto contiene las huellas de los archivos exportados.
 

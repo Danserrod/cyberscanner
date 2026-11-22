@@ -76,7 +76,7 @@ func (a *app) viewHostHistory(w http.ResponseWriter, r *http.Request) {
 	if page.Page > 1 {
 		page.Previous = page.Page - 1
 	}
-	rows, err := a.history.db.QueryContext(r.Context(), `SELECT id, source, imported_at, original_xml, greeting_services FROM imports
+	rows, err := a.history.db.QueryContext(r.Context(), `SELECT id, source, imported_at, original_xml, greeting_services, xml_sha256 FROM imports
 		WHERE instr(host_search, ?) > 0 ORDER BY coalesce(observed_at, imported_at) DESC, imported_at DESC, rowid DESC LIMIT ? OFFSET ?`,
 		"\n"+page.Target+"\n", hostHistoryLimit+1, int64(page.Page-1)*hostHistoryLimit)
 	if err != nil {
@@ -92,11 +92,12 @@ func (a *app) viewHostHistory(w http.ResponseWriter, r *http.Request) {
 		var report hostHistoryReport
 		var recordedAt int64
 		var xml, greetingData []byte
-		if err := rows.Scan(&report.ID, &report.Source, &recordedAt, &xml, &greetingData); err != nil {
+		var hash string
+		if err := rows.Scan(&report.ID, &report.Source, &recordedAt, &xml, &greetingData, &hash); err != nil {
 			serverError(w, err)
 			return
 		}
-		inv, err := readReportInventory(xml, greetingData)
+		inv, err := verifiedReportInventory(xml, greetingData, hash)
 		if err != nil {
 			page.Unreadable++
 			continue
@@ -139,7 +140,7 @@ func validHistoryHostname(name string) bool {
 
 func (store *historyStore) addressesByHostname(ctx context.Context, name string) ([]netip.Addr, int, error) {
 	name = historyHostname(name)
-	rows, err := store.db.QueryContext(ctx, `SELECT original_xml FROM imports
+	rows, err := store.db.QueryContext(ctx, `SELECT original_xml, xml_sha256 FROM imports
 		WHERE instr(host_search, ?) > 0 OR instr(host_search, ?) > 0`, "\n"+name+"\n", "\n"+name+".\n")
 	if err != nil {
 		return nil, 0, err
@@ -149,10 +150,11 @@ func (store *historyStore) addressesByHostname(ctx context.Context, name string)
 	unreadable := 0
 	for rows.Next() {
 		var xml []byte
-		if err := rows.Scan(&xml); err != nil {
+		var hash string
+		if err := rows.Scan(&xml, &hash); err != nil {
 			return nil, 0, err
 		}
-		inv, err := readInventory(xml)
+		inv, err := verifiedReportInventory(xml, nil, hash)
 		if err != nil {
 			unreadable++
 			continue

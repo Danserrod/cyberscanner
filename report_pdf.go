@@ -225,11 +225,11 @@ func (a *app) downloadReportPDF(w http.ResponseWriter, r *http.Request) {
 	if respondLookupError(w, r, err) {
 		return
 	}
-	if sha256Hex(evidence.Original) != evidence.XMLSHA256 {
-		http.Error(w, "El XML guardado no coincide con su huella original.", http.StatusConflict)
+	inv, err := verifiedReportInventory(evidence.Original, evidence.greetingData, evidence.XMLSHA256)
+	if isArtifactError(err) {
+		respondArtifactError(w, r, err)
 		return
 	}
-	inv, err := readReportInventory(evidence.Original, evidence.greetingData)
 	if err != nil {
 		http.Error(w, errInvalidInventory.Error(), http.StatusUnprocessableEntity)
 		return

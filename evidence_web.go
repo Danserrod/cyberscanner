@@ -13,23 +13,35 @@ type evidencePage struct {
 	HasDiagnostic bool
 }
 
-type evidenceFingerprint struct {
-	Saved, Actual string
-}
-
-func (fingerprint evidenceFingerprint) Changed() bool {
-	return fingerprint.Saved != "" && fingerprint.Saved != fingerprint.Actual
+func respondArtifactError(w http.ResponseWriter, r *http.Request, err error) bool {
+	if !isArtifactError(err) {
+		return respondLookupError(w, r, err)
+	}
+	view := struct{ ID, Message string }{r.PathValue("id"), err.Error()}
+	renderPage(w, http.StatusConflict, "artifact-error.html", view)
+	return true
 }
 
 func (page evidencePage) CanDownload() bool {
-	return page.XML.Saved == page.XML.Actual && !page.HTML.Changed()
+	return page.problem() == nil
+}
+
+func (page evidencePage) CanOpenHTML() bool {
+	return page.HTML.check(false) == nil
+}
+
+func (page evidencePage) problem() error {
+	if err := page.XML.check(true); err != nil {
+		return err
+	}
+	return page.HTML.check(false)
 }
 
 func (evidence storedEvidence) verification() evidencePage {
 	return evidencePage{
 		Entry:         evidence.Entry,
-		XML:           evidenceFingerprint{Saved: evidence.XMLSHA256, Actual: sha256Hex(evidence.Original)},
-		HTML:          evidenceFingerprint{Saved: evidence.HTMLSHA256, Actual: sha256Hex(evidence.Report)},
+		XML:           artifactFingerprint(evidence.Original, evidence.XMLSHA256),
+		HTML:          artifactFingerprint(evidence.Report, evidence.HTMLSHA256),
 		HasDiagnostic: evidence.Diagnostic.Available(),
 	}
 }
@@ -47,8 +59,7 @@ func (a *app) downloadEvidence(w http.ResponseWriter, r *http.Request) {
 	if respondLookupError(w, r, err) {
 		return
 	}
-	if !evidence.verification().CanDownload() {
-		http.Error(w, "Algún archivo guardado no coincide con su huella original.", http.StatusConflict)
+	if respondArtifactError(w, r, evidence.verification().problem()) {
 		return
 	}
 	archive, err := createEvidenceZip(evidence, r.URL.Query().Get("diagnostico") == "1")

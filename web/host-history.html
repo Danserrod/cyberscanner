@@ -25,7 +25,7 @@
       <button type="submit">Ver observaciones</button>
     </form>
     {{if and .Target (not .Error)}}
-    {{if .Unreadable}}<p class="hint">Informes que no se pudieron leer: {{.Unreadable}}.</p>{{end}}
+    {{if .Unreadable}}<p class="hint">Informes que no se pudieron leer o verificar: {{.Unreadable}}.</p>{{end}}
     {{if .ByName}}
       {{if .Addresses}}
         <section class="panel scan-panel" aria-labelledby="addresses-title">

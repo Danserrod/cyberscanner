@@ -2,6 +2,8 @@
 
 ## v0.1.0-rc.17 · 2026-11-23
 
+- La apertura y la descarga directa detectan informes o XML ausentes y comprueban sus huellas guardadas. La comparación y el seguimiento comprueban la huella del XML antes de usarlo.
+
 - El editor de perfiles muestra una vista previa de los argumentos de Nmap con ejemplos IPv4 e IPv6.
 
 - **Copia del historial** permite cargar un respaldo SQLite desde el navegador y abrirlo en una sesión separada. Las copias recuperadas se pueden volver a abrir desde la misma pantalla.

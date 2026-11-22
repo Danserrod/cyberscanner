@@ -253,13 +253,21 @@ func (store *historyStore) deleteReport(ctx context.Context, id string) error {
 }
 
 func (store *historyStore) report(ctx context.Context, id string) ([]byte, error) {
-	var report []byte
-	err := store.db.QueryRowContext(ctx, `SELECT report_html FROM imports WHERE id = ?`, id).Scan(&report)
-	return report, err
+	return readStoredArtifact(store.db.QueryRowContext(ctx, `SELECT report_html, coalesce(html_sha256, '') FROM imports WHERE id = ?`, id), false)
 }
 
 func (store *historyStore) original(ctx context.Context, id string) ([]byte, error) {
-	var original []byte
-	err := store.db.QueryRowContext(ctx, `SELECT original_xml FROM imports WHERE id = ?`, id).Scan(&original)
-	return original, err
+	return readStoredArtifact(store.db.QueryRowContext(ctx, `SELECT original_xml, xml_sha256 FROM imports WHERE id = ?`, id), true)
+}
+
+func readStoredArtifact(row *sql.Row, requireSaved bool) ([]byte, error) {
+	var data []byte
+	var saved string
+	if err := row.Scan(&data, &saved); err != nil {
+		return nil, err
+	}
+	if err := artifactFingerprint(data, saved).check(requireSaved); err != nil {
+		return nil, err
+	}
+	return data, nil
 }
