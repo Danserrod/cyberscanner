@@ -5,6 +5,9 @@
     {{with .Service.MethodLabel}}<span class="observation-method">{{.}}</span>{{end}}
   {{else}}<span class="observation-method">Sin detalle de este puerto</span>{{end}}
 {{end}}
+{{define "comparison-fingerprint"}}
+  <span class="observation-fingerprint">SHA-256 <code>{{.SHA256}}</code></span>
+{{end}}
 <!doctype html>
 <html lang="es">
 <head>
@@ -57,13 +60,16 @@
         <div><dt>Abiertos solo en el base</dt><dd>{{.Result.OnlyBase}}</dd></div>
         <div><dt>Abiertos solo en el comparado</dt><dd>{{.Result.OnlyCurrent}}</dd></div>
         <div><dt>Datos de servicio distintos</dt><dd>{{.Result.Updated}}</dd></div>
-        <div><dt>Sin diferencias</dt><dd>{{.Result.Same}}</dd></div>
+        {{if .Result.ComparedCertificates}}<div><dt>Certificados TLS distintos</dt><dd>{{.Result.ChangedCertificates}}</dd></div>{{end}}
+        <div><dt>Sin diferencias observadas</dt><dd>{{.Result.Same}}</dd></div>
       </dl>
       <div class="compare-grid compare-reports">
         <p><a href="/informes/{{.BaseReport.Entry.ID}}">Abrir informe base</a><br>{{.BaseReport.Date}} · {{.BaseReport.Status}}</p>
         <p><a href="/informes/{{.CurrentReport.Entry.ID}}">Abrir informe comparado</a><br>{{.CurrentReport.Date}} · {{.CurrentReport.Status}}</p>
       </div>
       <p class="hint">La comparación usa la primera IP de cada equipo y los puertos TCP, UDP o SCTP enumerados individualmente. Si un puerto figura abierto solo en un informe, comprueba su estado en el otro y el alcance de ambos escaneos.</p>
+      {{if .Result.ComparedCertificates}}<p class="hint">Pares de huellas TLS comparados: {{.Result.ComparedCertificates}}. Un puerto puede incluir cambios de servicio y de certificado.</p>
+      {{else}}<p class="hint">Sin pares de huellas TLS para el mismo puerto abierto.</p>{{end}}
       {{if or .BaseReport.HasGroupedOpen .CurrentReport.HasGroupedOpen}}<p class="hint">Nmap agrupó puertos abiertos en al menos uno de los informes. El resumen de la comparación cuenta solo los puertos enumerados individualmente.</p>{{end}}
       {{if .Result.Differences}}
       <div class="table-frame" tabindex="0" role="region" aria-label="Diferencias de puertos y servicios">
@@ -72,8 +78,8 @@
           <tbody>{{range .Result.Differences}}<tr>
             <th scope="row"><code>{{.Endpoint.IP}}</code><br><code>{{.Endpoint.Port}}/{{.Endpoint.Protocol}}</code></th>
             <td>{{.Label}}</td>
-            <td>{{template "comparison-observation" .Base}}</td>
-            <td>{{template "comparison-observation" .Current}}</td>
+            <td>{{template "comparison-observation" .Base}}{{if .CertificateChanged}}{{template "comparison-fingerprint" .Base.TLSCertificate}}{{end}}</td>
+            <td>{{template "comparison-observation" .Current}}{{if .CertificateChanged}}{{template "comparison-fingerprint" .Current.TLSCertificate}}{{end}}</td>
           </tr>{{end}}</tbody>
         </table>
       </div>

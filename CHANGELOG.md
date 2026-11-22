@@ -2,6 +2,8 @@
 
 ## En desarrollo
 
+- La comparación de informes y el seguimiento por IP detectan certificados TLS distintos por su huella SHA-256. El PDF de comparación incluye las dos huellas.
+
 - Las ejecuciones guardan los argumentos revisados de Nmap, la plataforma y el momento en que el usuario declaró tener permiso. Los datos se pueden consultar en el detalle, el informe y el JSON de evidencias.
 
 - El selector de certificados TLS y el diagnóstico muestran los requisitos, categorías NSE y disponibilidad de `ssl-cert`. Los perfiles que pierden compatibilidad requieren revisión.

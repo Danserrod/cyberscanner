@@ -14,16 +14,18 @@ type endpoint struct {
 }
 
 type portDifference struct {
-	Endpoint      endpoint
-	Label         string
-	Base, Current portObservation
+	Endpoint           endpoint
+	Label              string
+	Base, Current      portObservation
+	CertificateChanged bool
 }
 
 type inventoryComparison struct {
-	OnlyBase, OnlyCurrent, Updated, Same int
-	Differences                          []portDifference
-	AddressesOnlyBase                    []netip.Addr
-	AddressesOnlyCurrent                 []netip.Addr
+	OnlyBase, OnlyCurrent, Updated, Same      int
+	ComparedCertificates, ChangedCertificates int
+	Differences                               []portDifference
+	AddressesOnlyBase                         []netip.Addr
+	AddressesOnlyCurrent                      []netip.Addr
 }
 
 func (s observedService) Detail() string {
@@ -89,13 +91,31 @@ func compareInventories(base, current inventory) inventoryComparison {
 		}
 		after := currentPorts[key]
 		change := portDifference{Endpoint: key, Base: before, Current: after}
-		switch {
-		case after.State.Value != "open":
+		if after.State.Value != "open" {
 			result.OnlyBase++
 			change.Label = "Abierto solo en el base"
-		case before.Service != after.Service:
+			result.Differences = append(result.Differences, change)
+			continue
+		}
+		if baseCert, currentCert := before.TLSCertificate, after.TLSCertificate; baseCert != nil &&
+			currentCert != nil && baseCert.SHA256 != "" && currentCert.SHA256 != "" {
+			result.ComparedCertificates++
+			change.CertificateChanged = baseCert.SHA256 != currentCert.SHA256
+		}
+		serviceChanged := before.Service != after.Service
+		if serviceChanged {
 			result.Updated++
+		}
+		if change.CertificateChanged {
+			result.ChangedCertificates++
+		}
+		switch {
+		case serviceChanged && change.CertificateChanged:
+			change.Label = "Datos del servicio y certificado TLS distintos"
+		case serviceChanged:
 			change.Label = "Datos del servicio distintos"
+		case change.CertificateChanged:
+			change.Label = "Certificado TLS distinto"
 		default:
 			result.Same++
 			continue

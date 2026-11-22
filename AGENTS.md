@@ -2,12 +2,12 @@
 
 ## Estado del proyecto
 
-Actualizado el 20 de noviembre de 2026.
+Actualizado el 22 de noviembre de 2026.
 
 - **Candidato local validado** `v0.1.0-rc.16`. Se generaron los ZIP x86-64 de Windows y Linux con su manifiesto `SHA256SUMS`.
 - **Versión pública** [`v0.1.0-rc.2`](https://github.com/Danserrod/cyberscanner/releases/tag/v0.1.0-rc.2), marcada como versión previa en GitHub. `main`, `origin/main` y la etiqueta pública apuntan a `4b84ebf`. El candidato local `rc.16` está consolidado en el commit `46965a0` de `codex/consolidar-rc16`. Los ZIP generados desde ese commit coinciden con los paquetes validados anteriormente.
 - La aplicación importa XML de Nmap e incluye dos inventarios ficticios. Admite escaneo TCP manual de una IP revisada, perfiles reutilizables, cancelación, diagnóstico y recuperación de ejecuciones interrumpidas.
-- El historial permite buscar y filtrar informes y ejecuciones, eliminar registros y sus evidencias locales, comparar inventarios y seguir un equipo por IP o nombre exacto. El seguimiento muestra las direcciones observadas para un nombre y pagina por fecha de observación.
+- El historial permite buscar y filtrar informes y ejecuciones, eliminar registros y sus evidencias locales, comparar inventarios y seguir un equipo por IP o nombre exacto. El seguimiento muestra las direcciones observadas para un nombre y pagina por fecha de observación. La comparación detecta certificados TLS distintos cuando hay dos huellas SHA-256 para el mismo puerto abierto.
 - Los informes admiten descarga en HTML, XML original, PDF y ZIP de evidencias con JSON y SHA-256. La comparación también se exporta a PDF. Los escaneos incompletos admiten un ZIP con el estado, el XML parcial y el diagnóstico disponible. En los completados, el diagnóstico se incluye en el ZIP cuando el usuario lo elige.
 - La copia del historial descarga una instantánea SQLite. `-restore` valida la copia y arranca una sesión con ella en un directorio nuevo indicado mediante `-data-dir`.
 
@@ -28,6 +28,7 @@ Actualizado el 20 de noviembre de 2026.
 - El 19 de noviembre se validó el ZIP de `rc.16` en el equipo principal con Windows 11 Pro 26H2 x64 (compilación `26300.9974`) y Nmap 7.991. Pasaron la importación, el escaneo de bucle local, los dos PDF, la comprobación de huellas del ZIP de evidencias, la persistencia y la restauración desde `rc.12`. Consulta [la matriz](README.md#pruebas-y-compatibilidad) y [la guía para contribuir](CONTRIBUTING.md).
 - En desarrollo, el 19 de noviembre pasaron 35 pruebas en Windows 11 26H2 y Kali Rolling. Con Nmap 7.991 y un servicio TLS en bucle local se verificaron la selección manual y por perfil, la ausencia de scripts por defecto, la huella del certificado y la conservación del XML en el ZIP. La comprobación de disponibilidad de NSE amplió la batería a 36 pruebas por plataforma. Se validaron el diagnóstico con Nmap 7.991, la invalidación de una revisión y el escaneo TLS local desde un perfil.
 - El 20 de noviembre pasaron 36 pruebas por plataforma con la instantánea de ejecución. En Windows 11 26H2 y Kali Rolling, Nmap 7.991 detectó un servicio TLS local y se verificó que el registro de argumentos se conserva tras reiniciar y restaurar una copia SQLite.
+- El 22 de noviembre pasaron 37 pruebas en Windows 11 26H2 y Kali Rolling. Se verificaron la comparación TLS, el seguimiento por IP y el PDF con dos XML sintéticos. El PDF se revisó visualmente en Windows.
 - Para generar los paquetes, sigue [la guía de publicación](docs/PUBLICACION.md). Registra la versión probada, el sistema, la versión de Nmap y el resultado. Usa [el README](README.md) para el uso de la aplicación y [el changelog](CHANGELOG.md) para los cambios por candidato.
 
 ## Tareas pendientes

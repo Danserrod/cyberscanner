@@ -1,10 +1,13 @@
 package main
 
 import (
+	"bytes"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -105,4 +108,58 @@ func TestCompareReportsFromHistory(t *testing.T) {
 	query.Set("comparado", current)
 	assertResponse(t, call(http.MethodGet, "/comparar?"+query.Encode(), nil).Result(), http.StatusOK,
 		"22/tcp", "445/tcp", "8080/tcp", "closed", "OpenSSH 9.6", "OpenSSH 9.7", "/informes/"+base, "/informes/"+current)
+}
+
+func TestCompareObservedTLSFingerprintsFromHistory(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	history, err := openHistory(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer history.db.Close()
+	a := newApp(history, "127.0.0.1:8080")
+	before, after := strings.Repeat("ab", 32), strings.Repeat("cd", 32)
+	fixed := strings.Repeat("ef", 32)
+	makePort := func(port int, version, fingerprint string) string {
+		var cert string
+		if fingerprint != "" {
+			cert = fmt.Sprintf(`<script id="ssl-cert"><table key="subject"><elem key="commonName">tls.test</elem></table><elem key="sha256">%s</elem></script>`, fingerprint)
+		}
+		return fmt.Sprintf(`<port protocol="tcp" portid="%d"><state state="open"/><service name="https" version="%s"/>%s</port>`, port, version, cert)
+	}
+	makeInventory := func(start int, ports ...string) []byte {
+		return fmt.Appendf(nil, `<nmaprun scanner="nmap" start="%d"><host><address addr="192.0.2.10" addrtype="ipv4"/><ports>%s</ports></host></nmaprun>`,
+			start, strings.Join(ports, ""))
+	}
+	baseXML := makeInventory(1, makePort(443, "1", before), makePort(8443, "1", fixed), makePort(9443, "1", before),
+		makePort(10443, "1", before), makePort(11443, "1", before))
+	currentXML := makeInventory(2, makePort(443, "1", after), makePort(8443, "1", strings.ToUpper(fixed)), makePort(9443, "1", ""),
+		makePort(10443, "1", "huella no válida"), makePort(11443, "2", after))
+	baseID, err := a.persistReport(ctx, "Base TLS", baseXML, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	currentID, err := a.persistReport(ctx, "TLS más reciente", currentXML, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := localTestHandler(a)
+	query := url.Values{"base": {baseID}, "comparado": {currentID}}
+	path := "/comparar?" + query.Encode()
+	body := assertResponse(t, call(http.MethodGet, path, nil).Result(), http.StatusOK,
+		"Certificados TLS distintos</dt><dd>2", "Datos de servicio distintos</dt><dd>1", "Sin diferencias observadas</dt><dd>3",
+		"Pares de huellas TLS comparados: 3", ">443/tcp<", ">11443/tcp<", "Certificado TLS distinto",
+		"Datos del servicio y certificado TLS distintos", before, after)
+	for _, port := range []string{"8443/tcp", "9443/tcp", "10443/tcp"} {
+		if strings.Contains(body, ">"+port+"<") {
+			t.Fatalf("el puerto %s apareció como un cambio", port)
+		}
+	}
+	assertResponse(t, call(http.MethodGet, "/historial/equipo?ip=192.0.2.10", nil).Result(), http.StatusOK,
+		"Certificado TLS distinto", "Datos del servicio y certificado TLS distintos", before, after)
+	pdf := call(http.MethodGet, path+"&formato=pdf", nil)
+	if pdf.Code != http.StatusOK || !bytes.HasPrefix(pdf.Body.Bytes(), []byte("%PDF-")) {
+		t.Fatalf("no se pudo descargar la comparación TLS en PDF: %d", pdf.Code)
+	}
 }

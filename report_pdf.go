@@ -183,7 +183,13 @@ func comparisonPDF(base, current comparisonReport, result inventoryComparison) (
 	pdfParagraph(doc, "Base: "+base.Entry.Source+" · "+base.Date)
 	pdfParagraph(doc, "Comparado: "+current.Entry.Source+" · "+current.Date)
 	pdfParagraph(doc, fmt.Sprintf("Abiertos solo en el base: %d  ·  Solo en el comparado: %d", result.OnlyBase, result.OnlyCurrent))
-	pdfParagraph(doc, fmt.Sprintf("Datos de servicio distintos: %d  ·  Sin diferencias: %d", result.Updated, result.Same))
+	pdfParagraph(doc, fmt.Sprintf("Datos de servicio distintos: %d  ·  Sin diferencias observadas: %d", result.Updated, result.Same))
+	if result.ComparedCertificates > 0 {
+		pdfParagraph(doc, fmt.Sprintf("Certificados TLS distintos: %d  ·  Pares de huellas comparados: %d", result.ChangedCertificates, result.ComparedCertificates))
+		pdfParagraph(doc, "Un puerto puede incluir cambios de servicio y de certificado.")
+	} else {
+		pdfParagraph(doc, "Sin pares de huellas TLS para el mismo puerto abierto.")
+	}
 	pdfParagraph(doc, "La comparación usa la primera IP de cada equipo y los puertos enumerados individualmente. Un puerto ausente puede estar agrupado o fuera del alcance.")
 	if base.HasGroupedOpen || current.HasGroupedOpen {
 		pdfParagraph(doc, "Nmap agrupó puertos abiertos en al menos uno de los informes.")
@@ -192,7 +198,13 @@ func comparisonPDF(base, current comparisonReport, result inventoryComparison) (
 		pdfHeading(doc, fmt.Sprintf("%s  ·  %d/%s", change.Endpoint.IP, change.Endpoint.Port, change.Endpoint.Protocol))
 		pdfParagraph(doc, change.Label)
 		pdfParagraph(doc, "Base: "+pdfObservation(change.Base))
+		if change.CertificateChanged {
+			pdfParagraph(doc, "SHA-256: "+change.Base.TLSCertificate.SHA256)
+		}
 		pdfParagraph(doc, "Comparado: "+pdfObservation(change.Current))
+		if change.CertificateChanged {
+			pdfParagraph(doc, "SHA-256: "+change.Current.TLSCertificate.SHA256)
+		}
 	}
 	if len(result.AddressesOnlyBase) > 0 || len(result.AddressesOnlyCurrent) > 0 {
 		pdfHeading(doc, "Direcciones presentes en un solo informe")

@@ -44,15 +44,16 @@
     <p class="hint">La misma dirección IP puede corresponder a distintos equipos con el tiempo.</p>
     {{if .Changes}}
     <section class="panel host" aria-labelledby="changes-title">
-      <h3 id="changes-title">Cambios en los puertos abiertos y sus servicios</h3>
+      <h3 id="changes-title">Cambios en los puertos abiertos, sus servicios y certificados</h3>
       <p class="hint">Un puerto ausente puede estar fuera del alcance o agrupado por Nmap.</p>
       <div class="table-frame" tabindex="0" role="region" aria-labelledby="changes-title">
         <table>
-          <thead><tr><th scope="col">Puerto</th><th scope="col">Informe anterior</th><th scope="col">Informe más reciente</th></tr></thead>
+          <thead><tr><th scope="col">Puerto</th><th scope="col">Diferencia</th><th scope="col">Informe anterior</th><th scope="col">Informe más reciente</th></tr></thead>
           <tbody>{{range .Changes}}<tr>
             <th scope="row"><code>{{.Endpoint.Port}}/{{.Endpoint.Protocol}}</code></th>
-            <td>{{if .Base.State.Value}}{{.Base.State.Value}}{{else}}Sin observación individual{{end}} {{.Base.Service.Detail}}</td>
-            <td>{{if .Current.State.Value}}{{.Current.State.Value}}{{else}}Sin observación individual{{end}} {{.Current.Service.Detail}}</td>
+            <td>{{.Label}}</td>
+            <td>{{if .Base.State.Value}}{{.Base.State.Value}}{{else}}Sin observación individual{{end}} {{.Base.Service.Detail}}{{if .CertificateChanged}}{{template "comparison-fingerprint" .Base.TLSCertificate}}{{end}}</td>
+            <td>{{if .Current.State.Value}}{{.Current.State.Value}}{{else}}Sin observación individual{{end}} {{.Current.Service.Detail}}{{if .CertificateChanged}}{{template "comparison-fingerprint" .Current.TLSCertificate}}{{end}}</td>
           </tr>{{end}}</tbody>
         </table>
       </div>
