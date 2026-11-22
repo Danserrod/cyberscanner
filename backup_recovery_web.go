@@ -43,6 +43,10 @@ func (a *app) renderBackup(w http.ResponseWriter, status int, message string) {
 }
 
 func (a *app) restoreBackupInBrowser(w http.ResponseWriter, r *http.Request) {
+	if r.ContentLength > maxBackupUpload {
+		a.recoveryResult(w, r, &http.MaxBytesError{Limit: maxBackupUpload})
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxBackupUpload)
 	parts, err := r.MultipartReader()
 	if err != nil {
@@ -62,7 +66,7 @@ func (a *app) restoreBackupInBrowser(w http.ResponseWriter, r *http.Request) {
 	file, err := parts.NextPart()
 	if err != nil {
 		var limit *http.MaxBytesError
-		if errors.As(err, &limit) {
+		if errors.As(err, &limit) || errors.Is(err, io.ErrUnexpectedEOF) {
 			a.recoveryResult(w, r, err)
 			return
 		}
@@ -95,6 +99,8 @@ func (a *app) recoveryResult(w http.ResponseWriter, r *http.Request, err error) 
 		http.Redirect(w, r, "/historial/copia", http.StatusSeeOther)
 	case errors.As(err, &limit):
 		a.renderBackup(w, http.StatusRequestEntityTooLarge, "La carga supera 256 MiB. Usa la opción de terminal para abrir esta copia.")
+	case errors.Is(err, io.ErrUnexpectedEOF):
+		a.renderBackup(w, http.StatusBadRequest, "La carga de la copia quedó incompleta. Selecciona el archivo y vuelve a intentarlo.")
 	case errors.Is(err, errInvalidHistoryBackup):
 		a.renderBackup(w, http.StatusUnprocessableEntity, err.Error())
 	case errors.Is(err, errRecoveryBusy), errors.Is(err, errRecoveryOpen):

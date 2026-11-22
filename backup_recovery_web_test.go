@@ -46,7 +46,7 @@ func TestBrowserRecoverySeparatesHistoryAndReopensCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	upload := func(session bool, token, origin string, data []byte) *http.Response {
+	uploadRequest := func(session bool, token, origin string, data []byte, complete bool) *http.Request {
 		t.Helper()
 		var body bytes.Buffer
 		writer := multipart.NewWriter(&body)
@@ -60,8 +60,10 @@ func TestBrowserRecoverySeparatesHistoryAndReopensCopy(t *testing.T) {
 		if _, err := file.Write(data); err != nil {
 			t.Fatal(err)
 		}
-		if err := writer.Close(); err != nil {
-			t.Fatal(err)
+		if complete {
+			if err := writer.Close(); err != nil {
+				t.Fatal(err)
+			}
 		}
 		request := httptest.NewRequest(http.MethodPost, "http://"+a.host+path+"/recuperar", &body)
 		request.Header.Set("Content-Type", writer.FormDataContentType())
@@ -69,17 +71,27 @@ func TestBrowserRecoverySeparatesHistoryAndReopensCopy(t *testing.T) {
 		if session {
 			request.AddCookie(&http.Cookie{Name: a.cookieName, Value: a.sessionKey})
 		}
+		return request
+	}
+	submit := func(request *http.Request) *http.Response {
 		response := httptest.NewRecorder()
 		a.handler().ServeHTTP(response, request)
 		return response.Result()
+	}
+	upload := func(session bool, token, origin string, data []byte) *http.Response {
+		return submit(uploadRequest(session, token, origin, data, true))
 	}
 	backup := archive.Body.Bytes()
 	assertResponse(t, upload(false, a.csrfKey, "", backup), http.StatusUnauthorized)
 	assertResponse(t, upload(true, "token-apócrifo", "", backup), http.StatusForbidden)
 	assertResponse(t, upload(true, a.csrfKey, "http://127.0.0.1:65535", backup), http.StatusForbidden)
+	large := uploadRequest(true, a.csrfKey, "", nil, true)
+	large.ContentLength = maxBackupUpload + 1
+	assertResponse(t, submit(large), http.StatusRequestEntityTooLarge, "256 MiB")
 	if _, err := os.Stat(a.recovery.root); !os.IsNotExist(err) {
 		t.Fatalf("una petición no autorizada creó un destino: %v", err)
 	}
+	assertResponse(t, submit(uploadRequest(true, a.csrfKey, "", backup, false)), http.StatusBadRequest, "carga de la copia quedó incompleta")
 	assertResponse(t, upload(true, a.csrfKey, "", []byte("copia inválida")), http.StatusUnprocessableEntity, errInvalidHistoryBackup.Error())
 	if entries, err := os.ReadDir(a.recovery.root); err != nil || len(entries) != 0 {
 		t.Fatalf("la validación fallida dejó archivos: %v (%v)", entries, err)
