@@ -1,6 +1,6 @@
 # Cambios de CyberScanner
 
-## En desarrollo
+## v0.1.0-rc.17 · 2026-11-23
 
 - El editor de perfiles muestra una vista previa de los argumentos de Nmap con ejemplos IPv4 e IPv6.
 
