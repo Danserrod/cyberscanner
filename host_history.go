@@ -16,10 +16,10 @@ import (
 const hostHistoryLimit = 20
 
 type hostHistoryReport struct {
-	ID, Source string
-	Date       time.Time
-	ByImport   bool
-	Hosts      []host
+	ID, Source, PreviousComparison string
+	Date                           time.Time
+	ByImport                       bool
+	Hosts                          []host
 }
 
 func (report hostHistoryReport) DateLabel() string {
@@ -117,6 +117,10 @@ func (a *app) viewHostHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows.Close()
+	for index := 1; index < len(page.Reports); index++ {
+		newer, older := &page.Reports[index-1], page.Reports[index]
+		newer.PreviousComparison = comparisonLink(older.ID, newer.ID, ip)
+	}
 	if page.Page == 1 && len(page.Reports) >= 2 {
 		base, current := page.Reports[1], page.Reports[0]
 		page.Changes = compareInventories(inventory{Hosts: base.Hosts}, inventory{Hosts: current.Hosts}).Differences

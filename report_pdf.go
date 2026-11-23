@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"mime"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -201,8 +202,11 @@ func pdfObservation(port portObservation) string {
 	return strings.Join(parts, " · ")
 }
 
-func comparisonPDF(base, current comparisonReport, result inventoryComparison) ([]byte, error) {
+func comparisonPDF(base, current comparisonReport, result inventoryComparison, target netip.Addr) ([]byte, error) {
 	doc := newReportPDF("Comparación de inventarios")
+	if target.IsValid() {
+		pdfParagraph(doc, "Dirección comparada "+target.String())
+	}
 	pdfParagraph(doc, "Base: "+base.Entry.Source+" · "+base.Date)
 	pdfParagraph(doc, "Comparado: "+current.Entry.Source+" · "+current.Date)
 	pdfParagraph(doc, fmt.Sprintf("Abiertos solo en el base: %d  ·  Solo en el comparado: %d", result.OnlyBase, result.OnlyCurrent))
@@ -213,7 +217,11 @@ func comparisonPDF(base, current comparisonReport, result inventoryComparison) (
 	} else {
 		pdfParagraph(doc, "Sin pares de huellas TLS para el mismo puerto abierto.")
 	}
-	pdfParagraph(doc, "Los puertos se comparan usando una IP estable por equipo, con preferencia por IPv4. Un puerto ausente puede estar agrupado o fuera del alcance.")
+	if target.IsValid() {
+		pdfParagraph(doc, "Un puerto ausente puede estar agrupado o fuera del alcance.")
+	} else {
+		pdfParagraph(doc, "Los puertos se comparan usando una IP estable por equipo, con preferencia por IPv4. Un puerto ausente puede estar agrupado o fuera del alcance.")
+	}
 	if base.HasGroupedOpen || current.HasGroupedOpen {
 		pdfParagraph(doc, "Nmap agrupó puertos abiertos en al menos uno de los informes.")
 	}

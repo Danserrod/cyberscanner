@@ -108,7 +108,9 @@ func TestHostHistoryTracksSecondaryIPv6AndOrdersByObservation(t *testing.T) {
 	assertResponse(t, guest.Result(), http.StatusUnauthorized)
 	call := localTestHandler(a)
 	assertResponse(t, call(http.MethodGet, "/", nil).Result(), http.StatusOK, route)
+	comparison := "/comparar?base=" + oldID + "&comparado=" + newID + "&ip=2001%3Adb8%3A%3A20"
 	body := assertResponse(t, call(http.MethodGet, route+"?"+query.Encode(), nil).Result(), http.StatusOK,
+		"Comparar con la observación anterior", strings.ReplaceAll(comparison, "&", "&amp;"),
 		"Informes para <code>2001:db8::20</code>", "Cambios en los puertos abiertos",
 		"445/tcp", "closed", "8443/tcp", "Sin observación individual", "archivos.example.test",
 		"/informes/"+newID, "/informes/"+oldID)
@@ -116,6 +118,20 @@ func TestHostHistoryTracksSecondaryIPv6AndOrdersByObservation(t *testing.T) {
 		strings.Contains(body, "fuera.example.test") || strings.Contains(body, "web.example.test") {
 		t.Fatal("el orden o el alcance de los informes de la IP es incorrecto")
 	}
+	result := assertResponse(t, call(http.MethodGet, comparison, nil).Result(), http.StatusOK,
+		"Dirección comparada <code>2001:db8::20</code>", "445/tcp", "8443/tcp", "ip=2001%3Adb8%3A%3A20&amp;formato=pdf")
+	if strings.Contains(result, "192.0.2.55") || strings.Contains(result, "2001:db8::200") {
+		t.Fatal("la comparación con una IP incluyó otras direcciones")
+	}
+	pdf := call(http.MethodGet, comparison+"&formato=pdf", nil)
+	if pdf.Code != http.StatusOK || pdf.Header().Get("Content-Type") != "application/pdf" ||
+		!strings.Contains(pdf.Header().Get("Content-Disposition"), "2001-db8--20.pdf") {
+		t.Fatalf("PDF de comparación con IP: %d (%s)", pdf.Code, pdf.Header().Get("Content-Disposition"))
+	}
+	assertResponse(t, call(http.MethodGet, strings.Replace(comparison, "2001%3Adb8%3A%3A20", "192.0.2.253", 1), nil).Result(),
+		http.StatusUnprocessableEntity, "carecen de observaciones para esa dirección")
+	assertResponse(t, call(http.MethodGet, strings.Replace(comparison, "2001%3Adb8%3A%3A20", "2001%3Adb8%3A%3A%2F64", 1), nil).Result(),
+		http.StatusUnprocessableEntity, "dirección IPv4 o IPv6 individual")
 	assertResponse(t, call(http.MethodGet, route+"?ip=incorrecta", nil).Result(), http.StatusUnprocessableEntity,
 		"Introduce una dirección IPv4 o IPv6 válida")
 	assertResponse(t, call(http.MethodGet, route+"?ip=192.0.2.1", nil).Result(), http.StatusOK,

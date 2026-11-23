@@ -130,7 +130,9 @@ En **Historial**, abre **Comparar informes**, elige un informe base y otro para 
 
 Para probarlo con datos ficticios, pulsa **Cargar ejemplo** e importa `examples/nmap-ejemplo-comparacion.xml`. Compara `nmap-ejemplo.xml` como base con el segundo archivo. En el segundo informe figura abierto el puerto 8080/TCP, el 445/TCP figura cerrado y OpenSSH cambia de 9.6 a 9.7. El 443/TCP coincide.
 
-La comparación usa la dirección IPv4 de menor valor de cada equipo o, si solo tiene IPv6, la IPv6 de menor valor. Así, reordenar las direcciones en el XML conserva la comparación de puertos. Las diferencias de direcciones incluyen todas las IP válidas del inventario. Los puertos comparados son los TCP, UDP o SCTP que el XML enumera individualmente. Un puerto ausente puede haberse omitido del alcance o estar agrupado por Nmap. Si el XML indica un estado individual, la comparación lo muestra.
+Puedes limitar la comparación a una IP concreta, incluida una dirección secundaria. En **Seguimiento de equipos**, abre una observación y elige **Comparar con la observación anterior** para rellenar la dirección y los dos informes. La vista y el PDF identifican la dirección comparada.
+
+En una comparación completa, CyberScanner usa la dirección IPv4 de menor valor de cada equipo o, si solo tiene IPv6, la IPv6 de menor valor. Así, reordenar las direcciones en el XML conserva la comparación de puertos. Las diferencias de direcciones incluyen todas las IP válidas del inventario. Los puertos comparados son los TCP, UDP o SCTP que el XML enumera individualmente. Un puerto ausente puede haberse omitido del alcance o estar agrupado por Nmap. Si el XML indica un estado individual, la comparación lo muestra.
 
 ## Compartir informes en PDF
 

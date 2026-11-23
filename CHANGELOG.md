@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## En desarrollo
+
+- Las comparaciones se pueden limitar a una dirección IP, también desde dos observaciones consecutivas del seguimiento de equipos. El PDF incluye la dirección comparada.
+
 ## v0.1.0-rc.28 · 2026-11-23
 
 - La recuperación por terminal admite cancelación con Ctrl+C durante la copia o la validación y retira el destino temporal.

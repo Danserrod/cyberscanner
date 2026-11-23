@@ -85,6 +85,10 @@ Actualizado el 23 de noviembre de 2026.
 
 - **Cancelación de recuperación.** Ctrl+C cancela la copia o validación por terminal. Se retiran los temporales de una recuperación que no llegó a completarse. Pasaron 65 pruebas en Windows y 64 en Kali, incluido el caso en que se cancela la primera lectura de la copia.
 
+### Rama de desarrollo después de rc.28
+
+- **Comparación por dirección.** Se puede limitar una comparación y su PDF a una IP, incluidas las direcciones secundarias. El seguimiento enlaza cada observación con la anterior disponible en la página. Pasaron 65 pruebas en Windows y 64 en Kali.
+
 ### Historial de validaciones anteriores
 
 - En `rc.16` pasaron las 30 pruebas automatizadas en Windows y Kali. En ambos se restauró con el ejecutable empaquetado una copia creada con `rc.12`. En Kali Rolling x86-64, Nmap 7.991 detectó un servicio local y el diagnóstico persistió tras reiniciar. El 15 de noviembre pasaron tres pruebas de cierre forzado en Kali Rolling x86-64 con el kernel `7.2.15+kali-amd64`. El proceso hijo simulado terminó, el reinicio recuperó la ejecución como interrumpida y se pudo iniciar y cancelar otra ejecución.
