@@ -32,17 +32,22 @@ func main() {
 		fmt.Println("CyberScanner", version)
 		return
 	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	if *restore != "" {
-		if err := restoreHistory(context.Background(), *restore, *dataDir); err != nil {
+		if err := restoreHistory(ctx, *restore, *dataDir); err != nil {
+			if errors.Is(err, context.Canceled) {
+				log.Fatal("Recuperación cancelada.")
+			}
 			log.Fatal(err)
 		}
 	}
-	if err := run(*port, *dataDir); err != nil {
+	if err := run(ctx, *port, *dataDir); err != nil && !errors.Is(err, context.Canceled) {
 		log.Fatal(err)
 	}
 }
 
-func run(port int, dataDir string) error {
+func run(ctx context.Context, port int, dataDir string) error {
 	if dataDir == "" {
 		var err error
 		dataDir, err = defaultDataDir()
@@ -50,8 +55,6 @@ func run(port int, dataDir string) error {
 			return err
 		}
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	history, err := openHistory(ctx, dataDir)
 	if err != nil {
 		return err

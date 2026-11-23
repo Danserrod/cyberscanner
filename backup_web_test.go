@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"fmt"
 	"mime"
 	"net/http"
@@ -14,6 +16,42 @@ import (
 	"testing"
 	"time"
 )
+
+type interruptedHistoryInput struct {
+	cancel context.CancelFunc
+	reads  int
+}
+
+func (input *interruptedHistoryInput) Read(data []byte) (int, error) {
+	input.reads++
+	input.cancel()
+	return copy(data, "SQLite format 3"), nil
+}
+
+func TestHistoryRestoreCancellationRemovesOnlyThePendingDestination(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	original := filepath.Join(root, "historial existente")
+	if err := os.Mkdir(original, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	input := &interruptedHistoryInput{cancel: cancel}
+	destination := filepath.Join(root, "recuperación cancelada")
+	if err := restoreHistoryFromReader(ctx, input, destination); !errors.Is(err, context.Canceled) {
+		t.Fatalf("la recuperación no informó la cancelación: %v", err)
+	}
+	if input.reads != 1 {
+		t.Fatalf("se continuó leyendo después de cancelar: %d lecturas", input.reads)
+	}
+	if _, err := os.Stat(destination); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("quedó un destino de recuperación pendiente: %v", err)
+	}
+	if info, err := os.Stat(original); err != nil || !info.IsDir() {
+		t.Fatalf("la cancelación afectó a otra carpeta: %v", err)
+	}
+}
 
 func TestHistoryBackupOpensInSeparateDirectory(t *testing.T) {
 	t.Parallel()

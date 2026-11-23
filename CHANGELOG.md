@@ -2,6 +2,8 @@
 
 ## En desarrollo
 
+- La recuperación por terminal admite cancelación con Ctrl+C durante la copia o la validación y retira el destino temporal.
+
 - Si falla la escritura de resultados, la página de ejecución permite descargar un ZIP con la evidencia temporal que queda en la sesión.
 
 - Si se elimina un informe generado por un escaneo, la ejecución indica que el informe ya no está disponible y permite descargar los datos y el diagnóstico que conserva.

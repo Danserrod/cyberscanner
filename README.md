@@ -114,7 +114,7 @@ En **Historial → Copia del historial**, pulsa **Descargar copia del historial*
 
 En esa pantalla, selecciona un archivo y pulsa **Recuperar copia**. CyberScanner verifica la base SQLite y guarda los datos en una carpeta nueva dentro de `recuperaciones`, en la carpeta del historial. Pulsa **Abrir historial recuperado** para abrir esa sesión en otra pestaña. Puedes cerrar la sesión y volver a abrir la carpeta desde **Copias recuperadas**. El historial recuperado tiene sus propios informes y perfiles. La página indica cuánto ocupan los archivos SQLite de las copias recuperadas en conjunto y cuánto ocupa cada uno.
 
-Para cargas de más de 256 MiB, o para elegir otra ubicación, arranca CyberScanner con `-port 0 -restore "ruta-del-archivo.db" -data-dir "ruta-de-la-carpeta-nueva"`. La carpeta de destino debe ser nueva y su carpeta superior debe existir. Para volver a abrirla desde la terminal, usa `-port 0 -data-dir "ruta-de-la-carpeta-nueva"`.
+Para cargas de más de 256 MiB, o para elegir otra ubicación, arranca CyberScanner con `-port 0 -restore "ruta-del-archivo.db" -data-dir "ruta-de-la-carpeta-nueva"`. La carpeta de destino debe ser nueva y su carpeta superior debe existir. Durante la recuperación por terminal, pulsa Ctrl+C para cancelarla y retirar la copia temporal. Para volver a abrirla desde la terminal, usa `-port 0 -data-dir "ruta-de-la-carpeta-nueva"`.
 
 ## Seguir una dirección IP en el historial
 

@@ -6,11 +6,24 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 )
 
 var errInvalidHistoryBackup = errors.New("La copia del historial no es válida.")
+
+type historyBackupReader struct {
+	ctx   context.Context
+	input io.Reader
+}
+
+func (reader historyBackupReader) Read(data []byte) (int, error) {
+	if err := reader.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return reader.input.Read(data)
+}
 
 func restoreHistory(ctx context.Context, source, dir string) error {
 	info, err := os.Stat(source)
@@ -32,6 +45,9 @@ func restoreHistoryFromReader(ctx context.Context, input io.Reader, dir string) 
 	if dir == "" {
 		return errors.New("indica con -data-dir una carpeta nueva para la copia")
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	dir, err := filepath.Abs(dir)
 	if err != nil {
 		return err
@@ -44,18 +60,31 @@ func restoreHistoryFromReader(ctx context.Context, input io.Reader, dir string) 
 		return fmt.Errorf("crear la carpeta de recuperación: %w", err)
 	}
 	pending := filepath.Join(dir, "copia.pendiente")
-	defer os.Remove(dir)
-	defer os.Remove(pending)
+	restored := false
+	defer func() {
+		if restored {
+			return
+		}
+		if err := removeBackupFile(pending); err != nil && !errors.Is(err, os.ErrNotExist) {
+			log.Printf("CyberScanner: retirar la copia de recuperación temporal: %v", err)
+		}
+		if err := os.Remove(dir); err != nil && !errors.Is(err, os.ErrNotExist) {
+			log.Printf("CyberScanner: retirar la carpeta de recuperación sin completar: %v", err)
+		}
+	}()
 
 	output, err := os.OpenFile(pending, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return fmt.Errorf("crear la copia temporal: %w", err)
 	}
-	_, copyErr := io.Copy(output, input)
+	_, copyErr := io.Copy(output, historyBackupReader{ctx: ctx, input: input})
 	if err := errors.Join(copyErr, output.Close()); err != nil {
 		return fmt.Errorf("guardar la copia temporal: %w", err)
 	}
 	if err := validateHistoryBackup(ctx, pending); err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		return fmt.Errorf("%w %v", errInvalidHistoryBackup, err)
 	}
 	if err := ctx.Err(); err != nil {
@@ -64,6 +93,7 @@ func restoreHistoryFromReader(ctx context.Context, input io.Reader, dir string) 
 	if err := os.Rename(pending, filepath.Join(dir, historyFilename)); err != nil {
 		return fmt.Errorf("guardar la copia validada: %w", err)
 	}
+	restored = true
 	return nil
 }
 
