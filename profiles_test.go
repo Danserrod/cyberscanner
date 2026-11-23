@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -44,7 +45,7 @@ func TestProfilesMigrateExistingHistory(t *testing.T) {
 	if profiles, err := upgraded.profiles(ctx); err != nil || len(profiles) != 2 {
 		t.Fatalf("plantillas tras la migración: %+v (%v)", profiles, err)
 	}
-	if err := upgraded.deleteProfile(ctx, "web"); err != nil {
+	if err := upgraded.deleteProfile(ctx, "web", 1); err != nil {
 		t.Fatal(err)
 	}
 	if err := upgraded.db.Close(); err != nil {
@@ -100,13 +101,14 @@ func TestProfilesCRUDAndReviewedSnapshot(t *testing.T) {
 		t.Error("la lista manual sustituyó los puertos guardados")
 	}
 	form.Set("name", "Perfil editado")
+	form.Set("revision", strconv.FormatInt(profiles[1].Revision, 10))
 	form.Del("read_greeting")
 	form.Set("ports", "0")
 	assertResponse(t, call(http.MethodPost, base+"/editar", form).Result(), http.StatusUnprocessableEntity)
 	form.Set("ports", "8443")
 	assertResponse(t, call(http.MethodPost, base+"/editar", form).Result(), http.StatusSeeOther)
 	assertResponse(t, call(http.MethodGet, base+"/eliminar", nil).Result(), http.StatusOK, "Eliminar perfil", "Perfil editado")
-	assertResponse(t, call(http.MethodPost, base+"/eliminar", url.Values{"csrf": {a.csrfKey}}).Result(), http.StatusSeeOther)
+	assertResponse(t, call(http.MethodPost, base+"/eliminar", url.Values{"csrf": {a.csrfKey}, "revision": {"2"}}).Result(), http.StatusSeeOther)
 	assertResponse(t, call(http.MethodGet, base+"/editar", nil).Result(), http.StatusNotFound)
 
 	assertResponse(t, call(http.MethodPost, "/escaneos/iniciar", url.Values{
@@ -132,9 +134,43 @@ func TestProfilesCRUDAndReviewedSnapshot(t *testing.T) {
 	if run == nil || run.ID != job.ID || run.Target != "127.0.0.1" || run.Profile != "Prueba web" ||
 		!slices.Equal(run.TCPPorts, []uint16{8080, 443}) || run.State != "completado" || !run.ReadGreeting ||
 		run.StartedAt.UnixMilli() != job.StartedAt.UnixMilli() || run.FinishedAt.UnixMilli() != job.FinishedAt.UnixMilli() ||
+		run.Invocation == nil || run.Invocation.ProfileRevision != profiles[1].Revision ||
 		run.DurationMillis != max(0, job.FinishedAt.UnixMilli()-job.StartedAt.UnixMilli()) {
 		t.Fatalf("instantánea de ejecución exportada: %+v", run)
 	}
+}
+
+func TestProfileRejectsAnOlderDraft(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	history, err := openHistory(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer history.db.Close()
+	a := newApp(history, "127.0.0.1:8080")
+	call := localTestHandler(a)
+	const edit = "/perfiles/web/editar"
+	assertResponse(t, call(http.MethodGet, edit, nil).Result(), http.StatusOK,
+		`name="revision" value="1"`, "Último guardado", "Sin fecha registrada")
+	form := url.Values{"csrf": {a.csrfKey}, "name": {"Web actualizado"}, "ports": {"8443"}, "revision": {"1"}}
+	assertResponse(t, call(http.MethodPost, edit, form).Result(), http.StatusSeeOther)
+
+	form.Set("name", "Borrador anterior")
+	form.Set("ports", "8080")
+	assertResponse(t, call(http.MethodPost, edit, form).Result(), http.StatusConflict,
+		"Abrir perfil actual", `value="Borrador anterior"`, "Web actualizado")
+	form.Del("revision")
+	assertResponse(t, call(http.MethodPost, edit, form).Result(), http.StatusConflict, "Abrir perfil actual")
+	assertResponse(t, call(http.MethodPost, "/perfiles/web/eliminar", url.Values{
+		"csrf": {a.csrfKey}, "revision": {"1"},
+	}).Result(), http.StatusConflict, "Comprueba el perfil actual", "Web actualizado", "8443", `name="revision" value="2"`)
+	got, err := history.profile(ctx, "web")
+	if err != nil || got.Name != "Web actualizado" || got.Ports != "8443" || got.Revision != 2 || got.ModifiedAt.IsZero() {
+		t.Fatalf("una edición anterior cambió el perfil: %+v (%v)", got, err)
+	}
+	assertResponse(t, call(http.MethodGet, edit, nil).Result(), http.StatusOK,
+		`name="revision" value="2"`, got.ModifiedDate())
 }
 
 func TestProfileTemplatesOpenEditableDrafts(t *testing.T) {
@@ -213,7 +249,7 @@ func TestProfilePreviewPreservesSavedProfileAndScanReview(t *testing.T) {
 	call := localTestHandler(a)
 	const edit = "/perfiles/web/vista-previa"
 	assertResponse(t, call(http.MethodPost, edit, nil).Result(), http.StatusForbidden)
-	form := url.Values{"csrf": {a.csrfKey}, "name": {"Borrador"}, "ports": {"0443, 443, 8443"}, "read_certificate": {"yes"}, "read_greeting": {"yes"}}
+	form := url.Values{"csrf": {a.csrfKey}, "name": {"Borrador"}, "revision": {strconv.FormatInt(original.Revision, 10)}, "ports": {"0443, 443, 8443"}, "read_certificate": {"yes"}, "read_greeting": {"yes"}}
 	assertResponse(t, call(http.MethodPost, edit, form).Result(), http.StatusOK,
 		"Vista previa de Nmap", "Borrador", " -p 443,8443 ", "--script ssl-cert.nse",
 		"--script-timeout 6s 127.0.0.1", "--script-timeout 6s -6 ::1", "lee los saludos iniciales",

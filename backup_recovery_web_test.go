@@ -26,7 +26,7 @@ func TestBrowserRecoverySeparatesHistoryAndReopensCopy(t *testing.T) {
 	a := newApp(history, "127.0.0.1:8080")
 	a.recovery = &browserRecovery{root: filepath.Join(filepath.Dir(history.path), "recuperaciones")}
 	defer a.recovery.shutdown()
-	profile := scanProfile{ID: "web", Name: "Perfil de restauración", Ports: "8443", ReadCertificate: true}
+	profile := scanProfile{ID: "web", Revision: 1, Name: "Perfil de restauración", Ports: "8443", ReadCertificate: true}
 	if err := history.saveProfile(ctx, profile); err != nil {
 		t.Fatal(err)
 	}

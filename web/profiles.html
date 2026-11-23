@@ -22,8 +22,10 @@
       <section class="panel" aria-labelledby="delete-title">
         <h2 id="delete-title">Eliminar perfil</h2>
         <p class="job-message">¿Quieres eliminar <strong>{{.Delete.Name}}</strong> de la lista de perfiles?</p>
+        <p>Puertos TCP <code>{{.Delete.Ports}}</code> · {{.Delete.EffectiveTimeout}} s</p>
         <form action="/perfiles/{{.Delete.ID}}/eliminar" method="post">
           <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <input type="hidden" name="revision" value="{{.Delete.Revision}}">
           <div class="actions">
             <button type="submit" class="danger">Eliminar perfil</button>
             <a href="/perfiles">Cancelar</a>
@@ -33,6 +35,7 @@
       {{else}}
       <section class="panel" aria-labelledby="profile-form-title">
         <h2 id="profile-form-title">{{if .Form.ID}}Editar perfil{{else}}Crear perfil{{end}}</h2>
+        {{if .Stale}}<p><a href="/perfiles/{{.Form.ID}}/editar">Abrir perfil actual</a></p>{{end}}
         {{with .Templates}}
         <details class="scan-parameters">
           <summary>Plantillas de perfiles</summary>
@@ -45,6 +48,7 @@
         {{end}}
         <form action="{{if .Form.ID}}/perfiles/{{.Form.ID}}/editar{{else}}/perfiles/crear{{end}}" method="post">
           <input type="hidden" name="csrf" value="{{.CSRF}}">
+          {{if .Form.ID}}<input type="hidden" name="revision" value="{{.Form.Revision}}">{{end}}
           <div class="field">
             <label for="name">Nombre</label>
             <input id="name" name="name" value="{{.Form.Name}}" placeholder="Mi perfil web" maxlength="64" required>
@@ -92,13 +96,14 @@
         {{if .Profiles}}
         <div class="table-frame" tabindex="0" role="region" aria-label="Perfiles guardados">
           <table>
-            <thead><tr><th scope="col">Nombre</th><th scope="col">Puertos TCP</th><th scope="col">Límite</th><th scope="col">Lectura de saludos</th><th scope="col">Certificado TLS</th><th scope="col">Acciones</th></tr></thead>
+            <thead><tr><th scope="col">Nombre</th><th scope="col">Puertos TCP</th><th scope="col">Límite</th><th scope="col">Lectura de saludos</th><th scope="col">Certificado TLS</th><th scope="col">Último guardado</th><th scope="col">Acciones</th></tr></thead>
             <tbody>{{range .Profiles}}<tr>
               <th scope="row">{{.Name}}</th>
               <td><code>{{.Ports}}</code></td>
               <td>{{.EffectiveTimeout}} s</td>
               <td>{{if .ReadGreeting}}Activada{{else}}Desactivada{{end}}</td>
               <td>{{if .ReadCertificate}}{{if $.CertificateIssue}}Requiere revisión{{else}}Activado{{end}}{{else}}Desactivado{{end}}</td>
+              <td>{{with .ModifiedDate}}{{.}}{{else}}Sin fecha registrada{{end}}</td>
               <td><div class="actions">
                 <a href="/perfiles/{{.ID}}/editar" aria-label="Editar {{.Name}}">Editar</a>
                 <a href="/perfiles/{{.ID}}/duplicar" aria-label="Duplicar {{.Name}}">Duplicar</a>

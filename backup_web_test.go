@@ -24,8 +24,12 @@ func TestHistoryBackupOpensInSeparateDirectory(t *testing.T) {
 	}
 	defer store.db.Close()
 	a := newApp(store, "127.0.0.1:8080")
-	profile := scanProfile{ID: "web", Name: "Perfil de copia", Ports: "22,443", ReadGreeting: true, ReadCertificate: true, TimeoutSeconds: 25}
+	profile := scanProfile{ID: "web", Revision: 1, Name: "Perfil de copia", Ports: "22,443", ReadGreeting: true, ReadCertificate: true, TimeoutSeconds: 25}
 	if err := store.saveProfile(ctx, profile); err != nil {
+		t.Fatal(err)
+	}
+	profile, err = store.profile(ctx, profile.ID)
+	if err != nil {
 		t.Fatal(err)
 	}
 	spec, err := parseScan("127.0.0.1", profile.Ports)
@@ -154,7 +158,7 @@ func TestHistoryRestoreRejectsInvalidBackups(t *testing.T) {
 }
 
 func TestRestoreBackupsFromEarlierSchemas(t *testing.T) {
-	for _, schema := range []int{6, 7, 8, 9, 10, 11, 12} {
+	for _, schema := range []int{6, 7, 8, 9, 10, 11, 12, 13} {
 		t.Run(fmt.Sprint(schema), func(t *testing.T) {
 			ctx, root := t.Context(), t.TempDir()
 			source, err := openHistory(ctx, filepath.Join(root, "original"))
@@ -162,7 +166,7 @@ func TestRestoreBackupsFromEarlierSchemas(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer source.db.Close()
-			profile := scanProfile{ID: "web", Name: "Perfil anterior", Ports: "443", ReadGreeting: schema >= 8, ReadCertificate: schema >= 9}
+			profile := scanProfile{ID: "web", Revision: 1, Name: "Perfil anterior", Ports: "443", ReadGreeting: schema >= 8, ReadCertificate: schema >= 9}
 			if err := source.saveProfile(ctx, profile); err != nil {
 				t.Fatal(err)
 			}
@@ -175,7 +179,10 @@ func TestRestoreBackupsFromEarlierSchemas(t *testing.T) {
 			if err := source.beginScan(ctx, job, ""); err != nil {
 				t.Fatal(err)
 			}
-			changes := `ALTER TABLE scan_runs DROP COLUMN partial_xml_sha256;`
+			changes := `ALTER TABLE scan_profiles DROP COLUMN edit_revision; ALTER TABLE scan_profiles DROP COLUMN modified_at;`
+			if schema < 13 {
+				changes += `ALTER TABLE scan_runs DROP COLUMN partial_xml_sha256;`
+			}
 			if schema < 12 {
 				changes += `DROP TABLE scan_settings;`
 			}

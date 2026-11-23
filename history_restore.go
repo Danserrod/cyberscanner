@@ -124,6 +124,9 @@ func validateHistoryBackup(ctx context.Context, file string) error {
 	if schema >= 11 {
 		profileColumns += ", timeout_seconds"
 	}
+	if schema >= 14 {
+		profileColumns += ", edit_revision, modified_at"
+	}
 	for _, query := range []string{
 		"SELECT id, source, version, imported_at, hosts, open_ports, xml_sha256, original_xml, report_html, html_sha256, host_search" + observedColumn + " FROM imports LIMIT 0",
 		"SELECT " + profileColumns + " FROM scan_profiles LIMIT 0",

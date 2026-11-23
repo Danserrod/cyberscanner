@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/netip"
+	"strconv"
 )
 
 type profileTemplate struct {
@@ -31,6 +32,7 @@ type profilesPage struct {
 	CSRF             string
 	Error            string
 	CertificateIssue string
+	Stale            bool
 }
 
 type profilePreview struct {
@@ -91,11 +93,27 @@ func (a *app) profileAction(w http.ResponseWriter, r *http.Request) {
 
 func readProfileForm(r *http.Request) (scanProfile, error) {
 	seconds, err := parseScanTimeout(r.PostForm.Get("timeout_seconds"))
-	return scanProfile{
+	p := scanProfile{
 		ID: r.PathValue("id"), Name: r.PostForm.Get("name"), Ports: r.PostForm.Get("ports"),
 		ReadGreeting: r.PostForm.Get("read_greeting") == "yes", ReadCertificate: r.PostForm.Get("read_certificate") == "yes",
 		TimeoutSeconds: seconds,
-	}, err
+	}
+	if p.ID != "" {
+		var revisionErr error
+		p.Revision, revisionErr = readProfileRevision(r.PostForm.Get("revision"))
+		if revisionErr != nil {
+			return p, errProfileChanged
+		}
+	}
+	return p, err
+}
+
+func readProfileRevision(value string) (int64, error) {
+	revision, err := strconv.ParseInt(value, 10, 64)
+	if err != nil || revision < 1 {
+		return 0, errProfileChanged
+	}
+	return revision, nil
 }
 
 func (a *app) previewProfile(w http.ResponseWriter, r *http.Request) {
@@ -132,6 +150,10 @@ func (a *app) saveProfile(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		err = profile.validate()
 	}
+	if errors.Is(err, errProfileChanged) {
+		a.renderProfiles(w, r, http.StatusConflict, profilesPage{Form: profile, Error: err.Error(), Stale: true})
+		return
+	}
 	if err != nil {
 		a.renderProfiles(w, r, http.StatusUnprocessableEntity, profilesPage{Form: profile, Error: err.Error()})
 		return
@@ -144,8 +166,8 @@ func (a *app) saveProfile(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	err = a.history.saveProfile(r.Context(), profile)
-	if errors.Is(err, errProfileNameTaken) {
-		a.renderProfiles(w, r, http.StatusConflict, profilesPage{Form: profile, Error: err.Error()})
+	if errors.Is(err, errProfileNameTaken) || errors.Is(err, errProfileChanged) {
+		a.renderProfiles(w, r, http.StatusConflict, profilesPage{Form: profile, Error: err.Error(), Stale: errors.Is(err, errProfileChanged)})
 		return
 	}
 	if !respondLookupError(w, r, err) {
@@ -157,7 +179,19 @@ func (a *app) deleteProfile(w http.ResponseWriter, r *http.Request) {
 	if !a.checkForm(w, r) {
 		return
 	}
-	if err := a.history.deleteProfile(r.Context(), r.PathValue("id")); !respondLookupError(w, r, err) {
+	id := r.PathValue("id")
+	revision, err := readProfileRevision(r.PostForm.Get("revision"))
+	if err == nil {
+		err = a.history.deleteProfile(r.Context(), id, revision)
+	}
+	if errors.Is(err, errProfileChanged) {
+		current, err := a.history.profile(r.Context(), id)
+		if !respondLookupError(w, r, err) {
+			a.renderProfiles(w, r, http.StatusConflict, profilesPage{Delete: &current, Error: "El perfil cambió. Comprueba el perfil actual antes de eliminarlo."})
+		}
+		return
+	}
+	if !respondLookupError(w, r, err) {
 		http.Redirect(w, r, "/perfiles", http.StatusSeeOther)
 	}
 }

@@ -37,6 +37,7 @@ type scanSpec struct {
 	Ports              string
 	ProfileName        string
 	ProfileID          string
+	ProfileRevision    int64
 	ReadGreeting       bool
 	ReadCertificate    bool
 	TimeoutSeconds     int
@@ -276,6 +277,7 @@ type scanInvocation struct {
 	ResolvedAddresses []netip.Addr `json:"resolved_addresses,omitempty"`
 	TimeoutSeconds    int          `json:"timeout_seconds,omitempty"`
 	ProfileID         string       `json:"profile_id,omitempty"`
+	ProfileRevision   int64        `json:"profile_revision,omitempty"`
 }
 
 func (invocation scanInvocation) ConfirmedDate() string {
@@ -391,6 +393,7 @@ func (s *scanner) start(ctx context.Context, reviewID string) (string, error) {
 			Platform: runtime.GOOS + "/" + runtime.GOARCH, NmapVersion: diagnostic.Version,
 			TargetName: destination.Name, ResolvedAddresses: destination.Addresses,
 			TimeoutSeconds: s.review.TimeoutSeconds(), ProfileID: s.review.Spec.ProfileID,
+			ProfileRevision: s.review.Spec.ProfileRevision,
 		},
 	}
 	if err := s.store.markInterruptedScans(ctx); err != nil {

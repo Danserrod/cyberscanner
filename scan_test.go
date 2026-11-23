@@ -452,7 +452,7 @@ func TestProfileDurationIsValidatedAndPinnedAtReview(t *testing.T) {
 		return exampleXML, scanDiagnostic{}, nil
 	}
 	call := localTestHandler(a)
-	profile := url.Values{"csrf": {a.csrfKey}, "name": {"Web"}, "ports": {"443"}, "timeout_seconds": {"25"}}
+	profile := url.Values{"csrf": {a.csrfKey}, "name": {"Web"}, "ports": {"443"}, "timeout_seconds": {"25"}, "revision": {"1"}}
 	assertResponse(t, call(http.MethodPost, "/perfiles/web/editar", profile).Result(), http.StatusSeeOther)
 	assertResponse(t, call(http.MethodGet, "/perfiles/web/duplicar", nil).Result(), http.StatusOK,
 		`value="25" placeholder="60"`)
@@ -464,6 +464,7 @@ func TestProfileDurationIsValidatedAndPinnedAtReview(t *testing.T) {
 	review := a.scanner.review.ID
 	profile.Set("timeout_seconds", "10")
 	profile.Set("name", "Web actual")
+	profile.Set("revision", "2")
 	assertResponse(t, call(http.MethodPost, "/perfiles/web/editar", profile).Result(), http.StatusSeeOther)
 	assertResponse(t, call(http.MethodPost, "/escaneos/iniciar", url.Values{
 		"csrf": {a.csrfKey}, "review": {review}, "authorized": {"yes"}, "timeout_seconds": {"5"},
@@ -480,10 +481,10 @@ func TestProfileDurationIsValidatedAndPinnedAtReview(t *testing.T) {
 	job := a.scanner.current()
 	saved, err := history.scanRun(ctx, job.ID)
 	if err != nil || saved.Invocation == nil || saved.Invocation.TimeoutSeconds != 25 ||
-		saved.Invocation.ProfileID != "web" || saved.Spec.ProfileName != "Web" {
+		saved.Invocation.ProfileID != "web" || saved.Invocation.ProfileRevision != 2 || saved.Spec.ProfileName != "Web" {
 		t.Fatalf("límite persistido: %+v (%v)", saved, err)
 	}
-	assertResponse(t, call(http.MethodPost, "/perfiles/web/eliminar", url.Values{"csrf": {a.csrfKey}}).Result(), http.StatusSeeOther)
+	assertResponse(t, call(http.MethodPost, "/perfiles/web/eliminar", url.Values{"csrf": {a.csrfKey}, "revision": {"3"}}).Result(), http.StatusSeeOther)
 	assertResponse(t, call(http.MethodGet, "/escaneos?perfil=web", nil).Result(), http.StatusOK,
 		"1 de 1 ejecuciones", saved.ID)
 	assertResponse(t, call(http.MethodGet, "/escaneos?perfil=web+actual", nil).Result(), http.StatusOK,

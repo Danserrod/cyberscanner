@@ -40,7 +40,7 @@ func TestHostHistoryFindsExactNameAndPaginatesObservationDates(t *testing.T) {
 	}
 	if _, err := store.db.ExecContext(ctx, `ALTER TABLE imports DROP COLUMN observed_at; ALTER TABLE imports DROP COLUMN greeting_services; ALTER TABLE scan_profiles DROP COLUMN read_greeting;
 		ALTER TABLE scan_runs DROP COLUMN read_greeting; ALTER TABLE scan_profiles DROP COLUMN read_certificate;
-		ALTER TABLE scan_runs DROP COLUMN read_certificate; ALTER TABLE scan_runs DROP COLUMN invocation; ALTER TABLE scan_profiles DROP COLUMN timeout_seconds; ALTER TABLE scan_runs DROP COLUMN partial_xml_sha256; DROP TABLE scan_settings; PRAGMA user_version = 6`); err != nil {
+		ALTER TABLE scan_runs DROP COLUMN read_certificate; ALTER TABLE scan_runs DROP COLUMN invocation; ALTER TABLE scan_profiles DROP COLUMN timeout_seconds; ALTER TABLE scan_runs DROP COLUMN partial_xml_sha256; ALTER TABLE scan_profiles DROP COLUMN edit_revision; ALTER TABLE scan_profiles DROP COLUMN modified_at; DROP TABLE scan_settings; PRAGMA user_version = 6`); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.db.Close(); err != nil {

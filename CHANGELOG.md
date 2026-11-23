@@ -2,6 +2,8 @@
 
 ## En desarrollo
 
+- Perfiles muestra la fecha de guardado y revisa que la edición o la eliminación correspondan a la versión que se abrió. Cada ejecución conserva la revisión del perfil utilizado.
+
 - Windows reintenta retirar una copia temporal del historial si otro proceso la mantiene abierta durante un instante.
 
 ## v0.1.0-rc.24 · 2026-11-23

@@ -90,6 +90,7 @@ func (a *app) reviewScan(w http.ResponseWriter, r *http.Request) {
 	form.TimeoutInput = r.PostForm.Get("timeout_seconds")
 	ports, name := form.Ports, ""
 	var timeout int
+	var profileRevision int64
 	var durationErr error
 	if form.ProfileID != "" {
 		profile, err := a.history.profile(r.Context(), form.ProfileID)
@@ -106,6 +107,7 @@ func (a *app) reviewScan(w http.ResponseWriter, r *http.Request) {
 		ports, name = profile.Ports, profile.Name
 		form.ReadGreeting, form.ReadCertificate = profile.ReadGreeting, profile.ReadCertificate
 		timeout = profile.TimeoutSeconds
+		profileRevision = profile.Revision
 	} else {
 		timeout, durationErr = parseScanTimeout(form.TimeoutInput)
 	}
@@ -146,7 +148,7 @@ func (a *app) reviewScan(w http.ResponseWriter, r *http.Request) {
 		a.renderScanForm(w, r, http.StatusServiceUnavailable, form)
 		return
 	}
-	spec.ProfileName, spec.ProfileID = name, form.ProfileID
+	spec.ProfileName, spec.ProfileID, spec.ProfileRevision = name, form.ProfileID, profileRevision
 	spec.ReadGreeting, spec.ReadCertificate = form.ReadGreeting, form.ReadCertificate
 	if spec.ReadCertificate {
 		if spec.certificateDataDir, err = a.scanner.certificateDirectory(diagnostic.Path); err != nil {

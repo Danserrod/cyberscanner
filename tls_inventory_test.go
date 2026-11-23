@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -113,6 +114,7 @@ func TestCertificateProfileRequiresReviewAfterCapabilityChanges(t *testing.T) {
 	assertResponse(t, call(http.MethodPost, "/escaneos/revisar", input).Result(), http.StatusUnprocessableEntity, errCertificateScript.Error())
 
 	editURL := "/perfiles/" + profile.ID + "/editar"
+	form.Set("revision", strconv.FormatInt(profile.Revision, 10))
 	assertResponse(t, call(http.MethodGet, editURL, nil).Result(), http.StatusOK,
 		"Requiere revisión", `name="read_certificate" type="checkbox" value="yes" aria-describedby="certificate-hint" checked`)
 	assertResponse(t, call(http.MethodPost, editURL, form).Result(), http.StatusUnprocessableEntity, "desmarca Leer certificado TLS")
