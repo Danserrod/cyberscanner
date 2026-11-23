@@ -110,6 +110,57 @@ func TestImportFileValidationAndLocalSession(t *testing.T) {
 	}
 }
 
+func TestLocalSessionChecksOriginForReadsAndWrites(t *testing.T) {
+	t.Parallel()
+	server, a, client, _ := startTestApp(t, t.TempDir())
+	assertResponse(t, get(t, client, a.launchURL()), http.StatusSeeOther)
+	id, err := a.persistReport(t.Context(), "Prueba de sesión local", exampleXML, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const foreignOrigin = "http://127.0.0.1:1"
+	for _, test := range []struct {
+		method, path, origin, site string
+		want                       int
+	}{
+		{http.MethodGet, "/informes/" + id, foreignOrigin, "", http.StatusForbidden},
+		{http.MethodGet, "/informes/" + id + "/evidencias.zip", "", "cross-site", http.StatusForbidden},
+		{http.MethodHead, "/informes/" + id + "/evidencias.zip", foreignOrigin, "", http.StatusForbidden},
+		{http.MethodGet, "/informes/" + id + "/evidencias.zip", server.URL, "same-origin", http.StatusOK},
+		{http.MethodGet, "/", "", "same-site", http.StatusOK}, // La sesión recuperada se abre en otro puerto local.
+		{http.MethodPost, "/importar-ejemplo", "", "same-site", http.StatusForbidden},
+		{http.MethodPost, "/importar-ejemplo", "", "cross-site", http.StatusForbidden},
+	} {
+		form := url.Values{"csrf": {a.csrfKey}}.Encode()
+		var body io.Reader
+		if test.method == http.MethodPost {
+			body = strings.NewReader(form)
+		}
+		request, err := http.NewRequest(test.method, server.URL+test.path, body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if body != nil {
+			request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		}
+		if test.origin != "" {
+			request.Header.Set("Origin", test.origin)
+		}
+		if test.site != "" {
+			request.Header.Set("Sec-Fetch-Site", test.site)
+		}
+		response, err := client.Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertResponse(t, response, test.want)
+	}
+	list, err := a.history.reportPage(t.Context(), historyFilter{}, 1)
+	if err != nil || list.Total != 1 {
+		t.Fatalf("una solicitud rechazada modificó el historial: %d (%v)", list.Total, err)
+	}
+}
+
 func startTestApp(t *testing.T, dir string) (*httptest.Server, *app, *http.Client, func()) {
 	t.Helper()
 	history, err := openHistory(t.Context(), dir)

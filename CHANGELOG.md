@@ -2,6 +2,8 @@
 
 ## En desarrollo
 
+- Las rutas con sesión comprueban el origen también al leer informes y evidencias. Los POST desde otro puerto local se rechazan si el navegador los marca como procedentes de otro origen del mismo sitio.
+
 - Comparar informes permite buscar y paginar el historial sin perder los informes seleccionados, incluso si están en páginas distintas.
 
 - Perfiles ofrece las plantillas editables TCP rápido y Saludos SSH y SMTP. Puedes revisar los parámetros antes de guardar el perfil.

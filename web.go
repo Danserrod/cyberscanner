@@ -165,13 +165,12 @@ func (a *app) withSession(next http.HandlerFunc) http.HandlerFunc {
 			http.Error(w, "Abre el enlace de sesión que aparece en la terminal de CyberScanner.", http.StatusUnauthorized)
 			return
 		}
-		if r.Method == http.MethodPost {
-			origin := r.Header.Get("Origin")
-			site := r.Header.Get("Sec-Fetch-Site")
-			if (origin != "" && origin != "http://"+a.host) || site == "cross-site" {
-				http.Error(w, "Origen no permitido.", http.StatusForbidden)
-				return
-			}
+		origin := r.Header.Get("Origin")
+		site := r.Header.Get("Sec-Fetch-Site")
+		if (origin != "" && origin != "http://"+a.host) || site == "cross-site" ||
+			(r.Method == http.MethodPost && site == "same-site") {
+			http.Error(w, "Origen no permitido.", http.StatusForbidden)
+			return
 		}
 		next(w, r)
 	}

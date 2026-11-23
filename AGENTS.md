@@ -48,6 +48,7 @@ Actualizado el 23 de noviembre de 2026.
 - La comprobación del XML parcial pasó 50 pruebas en Windows 11 26H2 y Kali Rolling. Se detectaron cambios y archivos ausentes, se exportó el diagnóstico disponible y se restauró una copia del esquema 12 con su XML histórico.
 - Las plantillas de perfiles pasaron 51 pruebas en Windows 11 26H2 y Kali Rolling. Se comprobó que abrir, editar y revisar el borrador no cambia el historial hasta guardar el perfil.
 - La búsqueda paginada para comparar informes pasó 52 pruebas en Windows 11 26H2 y Kali Rolling. Se verificó que los informes elegidos se conservan al cambiar de página o buscar, incluso si quedan fuera del filtro actual.
+- La comprobación de origen en rutas con sesión pasó 53 pruebas en Windows 11 26H2 y Kali Rolling. Se rechazaron lecturas y escrituras de otro origen con una sesión de prueba, y la navegación local conservó el acceso.
 - Para generar los paquetes, sigue [la guía de publicación](docs/PUBLICACION.md). Registra la versión probada, el sistema, la versión de Nmap y el resultado. Usa [el README](README.md) para el uso de la aplicación y [el changelog](CHANGELOG.md) para los cambios por candidato.
 
 ## Tareas pendientes
