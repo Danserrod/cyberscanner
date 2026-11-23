@@ -4,7 +4,7 @@
 
 Actualizado el 23 de noviembre de 2026.
 
-- **Candidato local validado** `v0.1.0-rc.22`. Los ZIP x86-64 de Windows y Linux y su manifiesto `SHA256SUMS` se generaron a partir de `b73e964` en `codex/consolidar-rc16`. Dos compilaciones independientes dieron los mismos hashes.
+- **Candidato local validado** `v0.1.0-rc.23`. Los ZIP x86-64 de Windows y Linux y su manifiesto `SHA256SUMS` se generaron a partir de `8ae7c3c` en `codex/consolidar-rc16`. Dos compilaciones independientes dieron los mismos hashes.
 - **Versión pública** [`v0.1.0-rc.2`](https://github.com/Danserrod/cyberscanner/releases/tag/v0.1.0-rc.2), marcada como versión previa en GitHub. `main`, `origin/main` y la etiqueta pública apuntan a `4b84ebf`.
 - La aplicación importa XML de Nmap e incluye dos inventarios ficticios. Admite escaneo TCP manual de una IP revisada, perfiles reutilizables, cancelación, diagnóstico y recuperación de ejecuciones interrumpidas.
 - El historial permite buscar y filtrar informes y ejecuciones, eliminar registros y sus evidencias locales, comparar inventarios y seguir un equipo por IP o nombre exacto. El seguimiento muestra las direcciones observadas para un nombre y pagina por fecha de observación. La comparación detecta certificados TLS distintos cuando hay dos huellas SHA-256 para el mismo puerto abierto.
@@ -49,6 +49,7 @@ Actualizado el 23 de noviembre de 2026.
 - Las plantillas de perfiles pasaron 51 pruebas en Windows 11 26H2 y Kali Rolling. Se comprobó que abrir, editar y revisar el borrador no cambia el historial hasta guardar el perfil.
 - La búsqueda paginada para comparar informes pasó 52 pruebas en Windows 11 26H2 y Kali Rolling. Se verificó que los informes elegidos se conservan al cambiar de página o buscar, incluso si quedan fuera del filtro actual.
 - La comprobación de origen en rutas con sesión pasó 53 pruebas en Windows 11 26H2 y Kali Rolling. Se rechazaron lecturas y escrituras de otro origen con una sesión de prueba, y la navegación local conservó el acceso.
+- Los ZIP de `rc.23` pasaron 53 pruebas por plataforma. En Windows 11 26H2 y Kali Rolling, Nmap 7.991 detectó servicios temporales en `127.0.0.1` y `::1` y conservó los resultados con el alcance revisado. Se recuperaron copias del esquema 12 generadas por `rc.22` desde navegador y terminal. Se repitieron cinco cierres forzados, tres cancelaciones y dos límites de 5 segundos por plataforma.
 - Para generar los paquetes, sigue [la guía de publicación](docs/PUBLICACION.md). Registra la versión probada, el sistema, la versión de Nmap y el resultado. Usa [el README](README.md) para el uso de la aplicación y [el changelog](CHANGELOG.md) para los cambios por candidato.
 
 ## Tareas pendientes

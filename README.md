@@ -178,6 +178,8 @@ Ese mismo día, `v0.1.0-rc.21` pasó 49 pruebas por plataforma en Windows 11 Pro
 
 `v0.1.0-rc.22` pasó las 49 pruebas y el recorrido completo de los ZIP en las dos plataformas. Se compararon los resultados de los filtros de informes con `rc.21` sobre un historial de 2501 registros sintéticos, incluida una búsqueda con tilde.
 
+`v0.1.0-rc.23` pasó 53 pruebas en Windows 11 Pro 26H2 x64 y Kali Rolling x86-64. En ambas plataformas se probaron servicios de bucle local IPv4 e IPv6 con Nmap 7.991 y se recuperó una copia de `rc.22` desde el navegador y la terminal.
+
 ## Paquetes de publicación
 
 Los candidatos se empaquetan con instrucciones, ejemplos, licencia y avisos de terceros. El procedimiento de compilación y verificación está en la [guía de publicación](docs/PUBLICACION.md).
