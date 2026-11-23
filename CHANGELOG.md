@@ -1,6 +1,6 @@
 # Cambios de CyberScanner
 
-## En desarrollo
+## v0.1.0-rc.23 · 2026-11-23
 
 - Las rutas con sesión comprueban el origen también al leer informes y evidencias. Los POST desde otro puerto local se rechazan si el navegador los marca como procedentes de otro origen del mismo sitio.
 
