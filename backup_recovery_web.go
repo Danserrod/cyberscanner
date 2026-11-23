@@ -16,6 +16,7 @@ type backupPage struct {
 	Entries          []recoveryEntry
 	Active           *recoveryEntry
 	OpenURL          string
+	RecoveredDBSize  string
 }
 
 func (a *app) renderBackup(w http.ResponseWriter, status int, message string) {
@@ -35,6 +36,13 @@ func (a *app) renderBackup(w http.ResponseWriter, status int, message string) {
 				}
 			}
 			page.Entries = entries
+			if len(entries) > 0 {
+				var totalBytes int64
+				for _, entry := range entries {
+					totalBytes += entry.DBBytes
+				}
+				page.RecoveredDBSize = formatByteSize(totalBytes)
+			}
 		} else {
 			page.Busy = true
 		}

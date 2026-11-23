@@ -2,6 +2,8 @@
 
 ## En desarrollo
 
+- Copia del historial muestra el tamaño de cada base recuperada y el espacio total de esas bases.
+
 - Si falla la escritura del XML de un escaneo, CyberScanner intenta guardar su estado y diagnóstico. La ejecución indica qué información faltó.
 
 ## v0.1.0-rc.20 · 2026-11-23

@@ -34,7 +34,10 @@ type browserRecovery struct {
 
 type recoveryEntry struct {
 	ID, Folder string
+	DBBytes    int64
 }
+
+func (entry recoveryEntry) DBSize() string { return formatByteSize(entry.DBBytes) }
 
 func (entry recoveryEntry) Date() string {
 	stamp, _, _ := strings.Cut(entry.ID, "_")
@@ -76,7 +79,7 @@ func (recovery *browserRecovery) entries() ([]recoveryEntry, error) {
 		}
 		folder := filepath.Join(recovery.root, file.Name())
 		if info, err := os.Lstat(filepath.Join(folder, historyFilename)); err == nil && info.Mode().IsRegular() {
-			entries = append(entries, recoveryEntry{ID: file.Name(), Folder: folder})
+			entries = append(entries, recoveryEntry{ID: file.Name(), Folder: folder, DBBytes: info.Size()})
 		}
 	}
 	slices.Reverse(entries)

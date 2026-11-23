@@ -25,6 +25,7 @@
     <section class="panel scan-panel history" aria-labelledby="restore-title">
       <h2 id="restore-title">Abrir una copia</h2>
       {{if .RestoreAvailable}}
+        {{if .RecoveredDBSize}}<p class="hint">Archivos SQLite de las copias recuperadas <strong>{{.RecoveredDBSize}}</strong></p>{{end}}
         {{if .Busy}}
         <p role="status">Hay una operación de recuperación en curso.</p>
         <p class="hint"><a href="/historial/copia">Actualizar estado</a></p>
@@ -56,7 +57,7 @@
               <form class="actions" action="/historial/copia/abrir" method="post">
                 <input type="hidden" name="csrf" value="{{$.CSRF}}">
                 <input type="hidden" name="copia" value="{{.ID}}">
-                <span>{{.Date}}</span>
+                <span>{{.Date}} · {{.DBSize}}</span>
                 <button class="secondary" type="submit" aria-label="Abrir copia del {{.Date}}">Abrir</button>
               </form>
             </li>

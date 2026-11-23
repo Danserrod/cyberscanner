@@ -102,7 +102,13 @@ func TestBrowserRecoverySeparatesHistoryAndReopensCopy(t *testing.T) {
 		t.Fatal("el historial recuperado no tiene una sesión independiente")
 	}
 	link := active.app.launchURL()
-	assertResponse(t, call(http.MethodGet, path, nil).Result(), http.StatusOK, "Abrir historial recuperado", link)
+	info, err := os.Stat(active.app.history.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	size := formatByteSize(info.Size())
+	assertResponse(t, call(http.MethodGet, path, nil).Result(), http.StatusOK,
+		"Abrir historial recuperado", link, "Archivos SQLite de las copias recuperadas", size)
 	assertResponse(t, upload(true, a.csrfKey, "", backup), http.StatusConflict, errRecoveryOpen.Error())
 
 	jar, err := cookiejar.New(nil)
@@ -144,12 +150,14 @@ func TestBrowserRecoverySeparatesHistoryAndReopensCopy(t *testing.T) {
 	if a.recovery.active != nil {
 		t.Fatal("la sesión seguía activa después de cerrar")
 	}
-	assertResponse(t, call(http.MethodGet, path, nil).Result(), http.StatusOK, "Copias recuperadas", active.entry.ID)
+	assertResponse(t, call(http.MethodGet, path, nil).Result(), http.StatusOK,
+		"Copias recuperadas", active.entry.ID, "· "+size)
 	open := url.Values{"csrf": {a.csrfKey}, "copia": {"../historial"}}
 	assertResponse(t, call(http.MethodPost, path+"/abrir", open).Result(), http.StatusNotFound)
 	open.Set("copia", active.entry.ID)
 	assertResponse(t, call(http.MethodPost, path+"/abrir", open).Result(), http.StatusSeeOther)
-	if reopened := a.recovery.active; reopened == nil || reopened.entry != active.entry || reopened.app.launchURL() == link {
+	if reopened := a.recovery.active; reopened == nil || reopened.entry.ID != active.entry.ID ||
+		reopened.entry.Folder != active.entry.Folder || reopened.app.launchURL() == link {
 		t.Fatal("no se reabrió la misma copia con una nueva sesión")
 	}
 	if _, err := history.entry(ctx, newID); err != nil {
