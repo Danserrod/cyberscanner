@@ -149,7 +149,7 @@ func TestHistoryRestoreRejectsInvalidBackups(t *testing.T) {
 	if err := source.db.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := restoreHistory(ctx, source.path, dest); err == nil || !strings.Contains(err.Error(), "tablas de una copia") {
+	if err := restoreHistory(ctx, source.path, dest); err == nil || !strings.Contains(err.Error(), errHistoryObjects.Error()) {
 		t.Fatalf("se esperaba rechazar el esquema inesperado: %v", err)
 	}
 	if _, err := os.Stat(dest); !os.IsNotExist(err) {
@@ -158,7 +158,7 @@ func TestHistoryRestoreRejectsInvalidBackups(t *testing.T) {
 }
 
 func TestRestoreBackupsFromEarlierSchemas(t *testing.T) {
-	for _, schema := range []int{6, 7, 8, 9, 10, 11, 12, 13} {
+	for _, schema := range []int{6, 7, 8, 9, 10, 11, 12, 13, 14} {
 		t.Run(fmt.Sprint(schema), func(t *testing.T) {
 			ctx, root := t.Context(), t.TempDir()
 			source, err := openHistory(ctx, filepath.Join(root, "original"))
@@ -179,7 +179,17 @@ func TestRestoreBackupsFromEarlierSchemas(t *testing.T) {
 			if err := source.beginScan(ctx, job, ""); err != nil {
 				t.Fatal(err)
 			}
-			changes := `ALTER TABLE scan_profiles DROP COLUMN edit_revision; ALTER TABLE scan_profiles DROP COLUMN modified_at;`
+			if schema == 14 {
+				profile, err = source.profile(ctx, profile.ID)
+				if err != nil || profile.ModifiedAt.IsZero() {
+					t.Fatalf("perfil del esquema 14: %+v (%v)", profile, err)
+				}
+			}
+			dropHistoryIndexes(t, source.db)
+			var changes string
+			if schema < 14 {
+				changes = `ALTER TABLE scan_profiles DROP COLUMN edit_revision; ALTER TABLE scan_profiles DROP COLUMN modified_at;`
+			}
 			if schema < 13 {
 				changes += `ALTER TABLE scan_runs DROP COLUMN partial_xml_sha256;`
 			}

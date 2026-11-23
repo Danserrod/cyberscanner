@@ -226,6 +226,7 @@ func TestEvidenceMigrationFromVersion3(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Esquema utilizado por la versión pública v0.1.0-rc.2.
+	dropHistoryIndexes(t, history.db)
 	if _, err := history.db.ExecContext(ctx, `ALTER TABLE imports DROP COLUMN observed_at; ALTER TABLE imports DROP COLUMN host_search;
 		ALTER TABLE imports DROP COLUMN html_sha256; ALTER TABLE scan_runs DROP COLUMN exit_code;
 		ALTER TABLE scan_runs DROP COLUMN diagnostic; ALTER TABLE scan_runs DROP COLUMN diagnostic_truncated;

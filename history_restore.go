@@ -81,24 +81,8 @@ func validateHistoryBackup(ctx context.Context, file string) error {
 	if schema < 6 || schema > historySchemaVersion {
 		return fmt.Errorf("versión de copia no compatible: %d", schema)
 	}
-	var validTables, unexpectedObjects int
-	requiredTables := "'imports', 'scan_profiles', 'scan_runs'"
-	tableCount := 3
-	if schema >= 12 {
-		requiredTables += ", 'scan_settings'"
-		tableCount++
-	}
-	err = db.QueryRowContext(ctx, fmt.Sprintf(`SELECT count(*) FILTER (
-		WHERE type = 'table' AND name IN (%s)
-			AND upper(ltrim(sql)) LIKE 'CREATE TABLE %%'),
-		count(*) FILTER (WHERE name NOT LIKE 'sqlite\_%%' ESCAPE '\'
-			AND (type != 'table' OR name NOT IN (%s)))
-		FROM sqlite_schema`, requiredTables, requiredTables)).Scan(&validTables, &unexpectedObjects)
-	if err != nil {
+	if err := validateHistoryObjects(ctx, db, schema); err != nil {
 		return err
-	}
-	if validTables != tableCount || unexpectedObjects != 0 {
-		return errors.New("el archivo no contiene las tablas de una copia de CyberScanner")
 	}
 	observedColumn := ""
 	if schema >= 7 {

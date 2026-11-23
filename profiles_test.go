@@ -25,6 +25,7 @@ func TestProfilesMigrateExistingHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Reconstruye el estado de la versión anterior en una base de datos temporal.
+	dropHistoryIndexes(t, old.db)
 	if _, err := old.db.ExecContext(ctx, `DROP TABLE scan_runs; DROP TABLE scan_profiles;
 		ALTER TABLE imports DROP COLUMN observed_at; ALTER TABLE imports DROP COLUMN host_search; ALTER TABLE imports DROP COLUMN html_sha256;
 		ALTER TABLE imports DROP COLUMN greeting_services;

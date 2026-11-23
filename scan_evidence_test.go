@@ -82,6 +82,7 @@ func TestScanPartialXMLChecksSavedFingerprint(t *testing.T) {
 	}
 
 	// Una copia del esquema 12 conserva el XML tal como se guardaba antes de que hubiera huellas.
+	dropHistoryIndexes(t, store.db)
 	if _, err := store.db.ExecContext(ctx, "UPDATE scan_runs SET partial_xml = ? WHERE id = ?", partial, job.ID); err != nil {
 		t.Fatal(err)
 	}

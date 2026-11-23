@@ -59,6 +59,7 @@ func TestHistorySearchByHostAfterUpgrade(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	dropHistoryIndexes(t, history.db)
 	if _, err := history.db.ExecContext(ctx, `ALTER TABLE imports DROP COLUMN observed_at; ALTER TABLE imports DROP COLUMN host_search;
 		ALTER TABLE scan_runs DROP COLUMN exit_code; ALTER TABLE scan_runs DROP COLUMN diagnostic;
 		ALTER TABLE scan_runs DROP COLUMN diagnostic_truncated; ALTER TABLE imports DROP COLUMN greeting_services; ALTER TABLE scan_profiles DROP COLUMN read_greeting;
