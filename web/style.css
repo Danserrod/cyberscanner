@@ -52,7 +52,7 @@ a:hover { text-decoration-thickness: .14em; }
 .scan-parameters summary { cursor: pointer; }
 .scan-parameters p { margin: .5rem 0 0; overflow-wrap: anywhere; }
 .field { margin-bottom: 1.1rem; }
-.field input, .field select { width: 100%; padding: .55rem .65rem; border: 1px solid #9eafa8; border-radius: .4rem; color: var(--ink); background: #fff; font: inherit; }
+.field input:not([type=checkbox]):not([type=radio]), .field select { width: 100%; padding: .55rem .65rem; border: 1px solid #9eafa8; border-radius: .4rem; color: var(--ink); background: #fff; font: inherit; }
 .profile-grid { display: grid; grid-template-columns: minmax(15rem, 1fr) minmax(0, 1.65fr); gap: 1rem; align-items: start; }
 .compare-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem 1rem; }
 .compare-grid select { text-overflow: ellipsis; }

@@ -25,6 +25,7 @@ const maxScanDiagnosticSize = 2048
 var (
 	errReviewExpired = errors.New("La revisión ha caducado. Vuelve a revisar la IP y los puertos.")
 	errScanBusy      = errors.New("Ya hay un escaneo activo. Espera a que termine o cancélalo.")
+	errScanAddress   = errors.New("El objetivo debe ser una dirección individual o de bucle local.")
 	errScanOutput    = errors.New("La salida XML de Nmap supera el límite de 4 MiB.")
 )
 
@@ -43,14 +44,18 @@ func parseScan(target, ports string) (scanSpec, error) {
 		return scanSpec{}, errors.New("Introduce una única dirección IPv4 o IPv6, por ejemplo 127.0.0.1.")
 	}
 	ip = ip.Unmap()
-	if !ip.IsGlobalUnicast() && !ip.IsLoopback() {
-		return scanSpec{}, errors.New("El objetivo debe ser una dirección individual o de bucle local.")
+	if !scanIPAllowed(ip) {
+		return scanSpec{}, errScanAddress
 	}
 	normalized, err := normalizeScanPorts(ports)
 	if err != nil {
 		return scanSpec{}, err
 	}
 	return scanSpec{Target: ip, Ports: normalized}, nil
+}
+
+func scanIPAllowed(ip netip.Addr) bool {
+	return ip.Zone() == "" && (ip.Unmap().IsGlobalUnicast() || ip.Unmap().IsLoopback())
 }
 
 func (spec scanSpec) nmapArgs() []string {
@@ -191,11 +196,12 @@ func (b *limitedScanBuffer) Write(p []byte) (int, error) {
 }
 
 type scanReview struct {
-	ID      string
-	Spec    scanSpec
-	Nmap    nmapDiagnostic
-	args    []string
-	expires time.Time
+	ID          string
+	Spec        scanSpec
+	Nmap        nmapDiagnostic
+	Destination scanDestination
+	args        []string
+	expires     time.Time
 }
 
 func (review scanReview) NmapParameters() string {
@@ -203,10 +209,12 @@ func (review scanReview) NmapParameters() string {
 }
 
 type scanInvocation struct {
-	Args        []string  `json:"nmap_args"`
-	ConfirmedAt time.Time `json:"confirmed_at"`
-	Platform    string    `json:"platform"`
-	NmapVersion string    `json:"nmap_version,omitempty"`
+	Args              []string     `json:"nmap_args"`
+	ConfirmedAt       time.Time    `json:"confirmed_at"`
+	Platform          string       `json:"platform"`
+	NmapVersion       string       `json:"nmap_version,omitempty"`
+	TargetName        string       `json:"target_name,omitempty"`
+	ResolvedAddresses []netip.Addr `json:"resolved_addresses,omitempty"`
 }
 
 func (invocation scanInvocation) ConfirmedDate() string {
@@ -251,6 +259,7 @@ type scanner struct {
 	timeout              time.Duration
 	resolve              func() (string, error)
 	probeVersion         func(*exec.Cmd) error
+	lookupIP             func(context.Context, string, string) ([]netip.Addr, error)
 	certificateDirectory func(string) (string, error)
 	run                  func(context.Context, string, []string) ([]byte, scanDiagnostic, error)
 	save                 func(context.Context, scanJob, []byte) (string, error)
@@ -258,10 +267,10 @@ type scanner struct {
 
 var errNmapReview = errors.New("La instalación de Nmap cambió. Vuelve a revisar el escaneo.")
 
-func (s *scanner) prepare(spec scanSpec, diagnostic nmapDiagnostic) scanReview {
+func (s *scanner) prepare(spec scanSpec, diagnostic nmapDiagnostic, destination scanDestination) scanReview {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.review = scanReview{ID: rand.Text(), Spec: spec, Nmap: diagnostic, args: spec.nmapArgs(), expires: time.Now().Add(5 * time.Minute)}
+	s.review = scanReview{ID: rand.Text(), Spec: spec, Nmap: diagnostic, Destination: destination, args: spec.nmapArgs(), expires: time.Now().Add(5 * time.Minute)}
 	return s.review
 }
 
@@ -275,6 +284,14 @@ func (s *scanner) start(ctx context.Context, reviewID string) (string, error) {
 		return "", errReviewExpired
 	}
 	confirmedAt := time.Now().UTC().Truncate(time.Millisecond)
+	destination := s.review.Destination
+	if destination.Name != "" {
+		current, err := s.resolveDestination(ctx, destination.Name)
+		if err != nil || !slices.Equal(current.Addresses, destination.Addresses) {
+			s.review = scanReview{}
+			return "", errTargetReview
+		}
+	}
 	diagnostic := s.diagnose(ctx)
 	reviewed := s.review.Nmap
 	if !diagnostic.Available || diagnostic.Path != reviewed.Path || diagnostic.Version != reviewed.Version || diagnostic.Platform != reviewed.Platform {
@@ -300,6 +317,7 @@ func (s *scanner) start(ctx context.Context, reviewID string) (string, error) {
 		Invocation: &scanInvocation{
 			Args: s.review.args, ConfirmedAt: confirmedAt,
 			Platform: runtime.GOOS + "/" + runtime.GOARCH, NmapVersion: diagnostic.Version,
+			TargetName: destination.Name, ResolvedAddresses: destination.Addresses,
 		},
 	}
 	if err := s.store.markInterruptedScans(ctx); err != nil {

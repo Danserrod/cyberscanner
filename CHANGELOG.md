@@ -2,6 +2,8 @@
 
 ## En desarrollo
 
+- El formulario acepta nombres DNS y permite elegir una sola dirección resuelta. Si la resolución cambia antes de confirmar, la revisión caduca.
+
 - La revisión comprueba la versión de Nmap. Si la instalación ya no responde igual al confirmar, CyberScanner pide una nueva revisión.
 
 - El navegador verifica un ZIP de evidencias contra su manifiesto SHA-256 y muestra qué archivos coinciden, difieren o faltan.

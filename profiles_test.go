@@ -158,7 +158,7 @@ func TestProfilePreviewPreservesSavedProfileAndScanReview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	review := a.scanner.prepare(spec, a.scanner.diagnose(t.Context()))
+	review := a.scanner.prepare(spec, a.scanner.diagnose(t.Context()), scanDestination{})
 	original, err := history.profile(ctx, "web")
 	if err != nil {
 		t.Fatal(err)

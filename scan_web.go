@@ -14,6 +14,7 @@ import (
 type scanForm struct {
 	Target, Ports, CSRF, Error, Dependency string
 	ProfileID                              string
+	ResolvedAddresses                      []netip.Addr
 	ReadGreeting                           bool
 	ReadCertificate                        bool
 	CertificateIssue                       string
@@ -79,12 +80,24 @@ func (a *app) reviewScan(w http.ResponseWriter, r *http.Request) {
 		ports, name = profile.Ports, profile.Name
 		form.ReadGreeting, form.ReadCertificate = profile.ReadGreeting, profile.ReadCertificate
 	}
-	spec, err := parseScan(form.Target, ports)
+	ports, err := normalizeScanPorts(ports)
 	if err != nil {
 		form.Error = err.Error()
 		a.renderScanForm(w, r, http.StatusUnprocessableEntity, form)
 		return
 	}
+	ip, destination, err := a.scanner.scanTarget(r.Context(), form.Target, r.PostForm.Get("target_ip"))
+	form.ResolvedAddresses = destination.Addresses
+	if err != nil {
+		form.Error = err.Error()
+		a.renderScanForm(w, r, http.StatusUnprocessableEntity, form)
+		return
+	}
+	if !ip.IsValid() {
+		a.renderScanForm(w, r, http.StatusOK, form)
+		return
+	}
+	spec := scanSpec{Target: ip, Ports: ports}
 	diagnostic := a.scanner.diagnose(r.Context())
 	if !diagnostic.Available {
 		form.Dependency = diagnostic.Message()
@@ -102,7 +115,7 @@ func (a *app) reviewScan(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	review := a.scanner.prepare(spec, diagnostic)
+	review := a.scanner.prepare(spec, diagnostic, destination)
 	form.Review = &review
 	a.renderScanForm(w, r, http.StatusOK, form)
 }
@@ -118,7 +131,7 @@ func (a *app) startScan(w http.ResponseWriter, r *http.Request) {
 	id, err := a.scanner.start(r.Context(), r.PostForm.Get("review"))
 	if err != nil {
 		status := http.StatusServiceUnavailable
-		if errors.Is(err, errReviewExpired) || errors.Is(err, errScanBusy) || errors.Is(err, errCertificateReview) || errors.Is(err, errNmapReview) {
+		if errors.Is(err, errReviewExpired) || errors.Is(err, errScanBusy) || errors.Is(err, errCertificateReview) || errors.Is(err, errNmapReview) || errors.Is(err, errTargetReview) {
 			status = http.StatusConflict
 		}
 		a.renderScanForm(w, r, status, scanForm{Error: err.Error()})

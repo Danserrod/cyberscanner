@@ -1,6 +1,7 @@
 {{define "scan-invocation-metadata"}}
 <div><dt>Permiso de escaneo</dt><dd>Declarado el {{.ConfirmedDate}}</dd></div>
 <div><dt>Plataforma de ejecución</dt><dd><code>{{.Platform}}</code></dd></div>
+{{if .TargetName}}<div><dt>Nombre DNS revisado</dt><dd><code>{{.TargetName}}</code></dd></div>{{end}}
 {{end}}
 
 {{define "scan-invocation-args"}}

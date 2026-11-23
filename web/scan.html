@@ -18,6 +18,7 @@
     <p class="intro">Comprueba el objetivo, los puertos y los parámetros antes de ejecutar Nmap.</p>
     <section class="panel scan-panel" aria-label="Configuración que se aplicará">
       <dl class="metadata review-details">
+        {{if .Review.Destination.Name}}<div><dt>Nombre DNS</dt><dd><code>{{.Review.Destination.Name}}</code></dd></div>{{end}}
         <div><dt>IP objetivo</dt><dd><code>{{.Review.Spec.Target}}</code></dd></div>
         <div><dt>Versión de Nmap</dt><dd>{{.Review.Nmap.Version}}</dd></div>
         {{if .Review.Spec.ProfileName}}<div><dt>Perfil</dt><dd>{{.Review.Spec.ProfileName}}</dd></div>{{end}}
@@ -49,9 +50,15 @@
       <form action="/escaneos/revisar" method="post">
         <input type="hidden" name="csrf" value="{{.CSRF}}">
         <div class="field">
-          <label for="target">Dirección IP</label>
-          <input id="target" name="target" type="text" value="{{.Target}}" placeholder="127.0.0.1" maxlength="64" spellcheck="false" required>
+          <label for="target">Dirección IP o nombre DNS</label>
+          <input id="target" name="target" type="text" value="{{.Target}}" placeholder="127.0.0.1" maxlength="254" spellcheck="false" required>
         </div>
+        {{if .ResolvedAddresses}}
+        <fieldset class="field">
+          <legend>Direcciones resueltas</legend>
+          {{range .ResolvedAddresses}}<label class="check"><input type="radio" name="target_ip" value="{{.}}" required> <code>{{.}}</code></label>{{end}}
+        </fieldset>
+        {{end}}
         <div class="field">
           <label for="profile">Perfil</label>
           <select id="profile" name="profile" aria-describedby="profile-hint">
