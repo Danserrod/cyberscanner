@@ -2,6 +2,8 @@
 
 ## En desarrollo
 
+- Comparar informes permite buscar y paginar el historial sin perder los informes seleccionados, incluso si están en páginas distintas.
+
 - Perfiles ofrece las plantillas editables TCP rápido y Saludos SSH y SMTP. Puedes revisar los parámetros antes de guardar el perfil.
 
 - CyberScanner registra la huella del XML parcial y la verifica al descargarlo. Si el archivo falta o cambió, el ZIP de la ejecución conserva el diagnóstico disponible e indica el problema.

@@ -245,14 +245,6 @@ func readHistoryEntry(row interface{ Scan(...any) error }) (historyEntry, error)
 	return entry, err
 }
 
-func (store *historyStore) list(ctx context.Context) ([]historyEntry, error) {
-	rows, err := store.db.QueryContext(ctx, selectHistoryEntry+historyOrder)
-	if err != nil {
-		return nil, err
-	}
-	return readHistoryEntries(rows)
-}
-
 func readHistoryEntries(rows *sql.Rows) ([]historyEntry, error) {
 	defer rows.Close()
 	var entries []historyEntry

@@ -118,7 +118,7 @@ func TestEvidenceZipVerificationInBrowser(t *testing.T) {
 	assertResponse(t, send(true, a.csrfKey, []byte("archivo dañado")), http.StatusUnprocessableEntity, errEvidenceNotZip.Error())
 	assertResponse(t, send(true, a.csrfKey, archive), http.StatusOK,
 		"Todos los archivos coinciden", "mis-evidencias.zip", "ejecucion.json")
-	if entries, err := history.list(t.Context()); err != nil || len(entries) != 0 {
+	if entries, err := history.reportPage(t.Context(), historyFilter{}, 1); err != nil || entries.Total != 0 {
 		t.Fatalf("la comprobación cambió el historial: %v (%v)", entries, err)
 	}
 }

@@ -110,6 +110,55 @@ func TestCompareReportsFromHistory(t *testing.T) {
 		"22/tcp", "445/tcp", "8080/tcp", "closed", "OpenSSH 9.6", "OpenSSH 9.7", "/informes/"+base, "/informes/"+current)
 }
 
+func TestComparisonPickerPaginatesAndKeepsSelectedReports(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, err := openHistory(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+	a := newApp(store, "127.0.0.1:8080")
+	save := func(source string) string {
+		t.Helper()
+		id, err := a.persistReport(ctx, source, exampleXML, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	base := save("Red ÁMBAR previa")
+	for range reportsPerPage {
+		save("Lote intermedio")
+	}
+	current := save("Red Azul reciente")
+	call := localTestHandler(a)
+	initial := assertResponse(t, call(http.MethodGet, "/comparar", nil).Result(), http.StatusOK,
+		"Página 1 de 2", "Red Azul reciente", "Informes anteriores")
+	if strings.Contains(initial, "Red ÁMBAR previa") {
+		t.Fatal("se devolvieron informes fuera de la página")
+	}
+
+	parameters := url.Values{"pagina": {"2"}, "comparado": {current}}
+	assertResponse(t, call(http.MethodGet, "/comparar?"+parameters.Encode(), nil).Result(), http.StatusOK,
+		"Página 2 de 2", "Red ÁMBAR previa", `value="`+current+`" selected`)
+	parameters.Set("base", base)
+	parameters.Set("q", "ámbar")
+	parameters.Set("pagina", "1")
+	filtered := assertResponse(t, call(http.MethodGet, "/comparar?"+parameters.Encode(), nil).Result(), http.StatusOK,
+		"Red ÁMBAR previa", `value="`+current+`" selected`, `value="`+base+`" selected`)
+	if strings.Contains(filtered, "Lote intermedio") || strings.Contains(filtered, "Puertos abiertos y servicios") {
+		t.Fatal("buscar ejecutó la comparación o mostró informes ajenos al filtro")
+	}
+	parameters.Del("pagina")
+	assertResponse(t, call(http.MethodGet, "/comparar?"+parameters.Encode(), nil).Result(), http.StatusOK,
+		"Puertos abiertos y servicios", "Abrir informe base", "Abrir informe comparado")
+	parameters.Set("pagina", "1")
+	parameters.Set("q", "no hay coincidencias")
+	assertResponse(t, call(http.MethodGet, "/comparar?"+parameters.Encode(), nil).Result(), http.StatusOK,
+		"No hay informes que coincidan", `value="`+current+`" selected`, `value="`+base+`" selected`)
+}
+
 func TestCompareObservedTLSFingerprintsFromHistory(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()

@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"net/url"
+	"slices"
 )
 
 type comparisonReport struct {
@@ -14,38 +16,62 @@ type comparisonReport struct {
 }
 
 type comparisonPage struct {
-	Entries                   []historyEntry
-	BaseID, CurrentID, Error  string
-	BaseReport, CurrentReport comparisonReport
-	Result                    *inventoryComparison
+	reportList
+	BaseID, CurrentID, Query, Error string
+	Previous, Next                  int
+	BaseReport, CurrentReport       comparisonReport
+	Result                          *inventoryComparison
 }
 
 func (a *app) compareReports(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	entries, err := a.history.list(ctx)
+	query := r.URL.Query()
+	filter, filterErr := readHistoryFilter(url.Values{"q": {query.Get("q")}})
+	number, numberErr := readHistoryPage(query.Get("pagina"))
+	page := comparisonPage{
+		Query:  filter.Query,
+		BaseID: query.Get("base"), CurrentID: query.Get("comparado"),
+	}
+	if filterErr != nil {
+		filter = historyFilter{}
+	}
+	list, err := a.history.reportPage(ctx, filter, number)
 	if err != nil {
 		serverError(w, err)
 		return
 	}
-	page := comparisonPage{Entries: entries}
-	query := r.URL.Query()
-	if !query.Has("base") && !query.Has("comparado") {
-		if len(entries) >= 2 {
-			page.BaseID, page.CurrentID = entries[1].ID, entries[0].ID
-		}
+	page.reportList = list
+	if page.Page > 1 {
+		page.Previous = page.Page - 1
+	}
+	if page.Page < page.Pages {
+		page.Next = page.Page + 1
+	}
+	choosing := query.Has("pagina") || (!query.Has("base") && !query.Has("comparado"))
+	if !query.Has("base") && !query.Has("comparado") && len(list.Entries) >= 2 {
+		page.BaseID, page.CurrentID = list.Entries[1].ID, list.Entries[0].ID
+	}
+	base, current, err := a.comparisonChoices(ctx, &page)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	if err := errors.Join(filterErr, numberErr); err != nil {
+		page.Error = err.Error()
+		renderPage(w, http.StatusUnprocessableEntity, "compare.html", page)
+		return
+	}
+	if choosing {
 		renderPage(w, http.StatusOK, "compare.html", page)
 		return
 	}
-	page.BaseID, page.CurrentID = query.Get("base"), query.Get("comparado")
 	if page.BaseID == "" || page.CurrentID == "" || page.BaseID == page.CurrentID {
 		page.Error = "Selecciona dos informes diferentes."
 		renderPage(w, http.StatusUnprocessableEntity, "compare.html", page)
 		return
 	}
-	base, current := comparisonEntries(entries, page.BaseID, page.CurrentID)
 	if base.ID == "" || current.ID == "" {
-		page.Error = "Alguno de los informes elegidos ya no está disponible en el historial."
-		renderPage(w, http.StatusNotFound, "compare.html", page)
+		a.renderCompareError(w, page, sql.ErrNoRows)
 		return
 	}
 	baseInventory, err := a.comparisonInventory(ctx, base.ID)
@@ -72,16 +98,30 @@ func (a *app) compareReports(w http.ResponseWriter, r *http.Request) {
 	renderPage(w, http.StatusOK, "compare.html", page)
 }
 
-func comparisonEntries(entries []historyEntry, baseID, currentID string) (base, current historyEntry) {
-	for _, entry := range entries {
-		switch entry.ID {
-		case baseID:
-			base = entry
-		case currentID:
-			current = entry
+func (a *app) comparisonChoices(ctx context.Context, page *comparisonPage) (base, current historyEntry, err error) {
+	for _, choice := range []struct {
+		id    string
+		entry *historyEntry
+	}{{page.BaseID, &base}, {page.CurrentID, &current}} {
+		if choice.id == "" {
+			continue
 		}
+		index := slices.IndexFunc(page.Entries, func(entry historyEntry) bool { return entry.ID == choice.id })
+		if index >= 0 {
+			*choice.entry = page.Entries[index]
+			continue
+		}
+		entry, err := a.history.entry(ctx, choice.id)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return base, current, err
+		}
+		page.Entries = append(page.Entries, entry)
+		*choice.entry = entry
 	}
-	return base, current
+	return base, current, nil
 }
 
 func (a *app) comparisonInventory(ctx context.Context, id string) (inventory, error) {

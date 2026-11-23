@@ -47,6 +47,7 @@ Actualizado el 23 de noviembre de 2026.
 - Los ZIP extraídos de `rc.22` pasaron 49 pruebas en Windows 11 26H2 y Kali Rolling. Pasaron los recorridos con Nmap 7.991 en bucle local, la recuperación de `rc.19` desde navegador y terminal, cinco cierres forzados, tres cancelaciones y dos límites de 5 segundos por plataforma. Una comprobación puntual de temporales de copia falló en Windows. Se repitieron 29 rondas de copia, reapertura y verificación con una espera de hasta un segundo para observar el cierre de la operación. El fallo no se reprodujo.
 - La comprobación del XML parcial pasó 50 pruebas en Windows 11 26H2 y Kali Rolling. Se detectaron cambios y archivos ausentes, se exportó el diagnóstico disponible y se restauró una copia del esquema 12 con su XML histórico.
 - Las plantillas de perfiles pasaron 51 pruebas en Windows 11 26H2 y Kali Rolling. Se comprobó que abrir, editar y revisar el borrador no cambia el historial hasta guardar el perfil.
+- La búsqueda paginada para comparar informes pasó 52 pruebas en Windows 11 26H2 y Kali Rolling. Se verificó que los informes elegidos se conservan al cambiar de página o buscar, incluso si quedan fuera del filtro actual.
 - Para generar los paquetes, sigue [la guía de publicación](docs/PUBLICACION.md). Registra la versión probada, el sistema, la versión de Nmap y el resultado. Usa [el README](README.md) para el uso de la aplicación y [el changelog](CHANGELOG.md) para los cambios por candidato.
 
 ## Tareas pendientes

@@ -115,7 +115,7 @@ Un puerto que no aparece individualmente puede estar agrupado por Nmap o fuera d
 
 ## Comparar dos informes
 
-En **Historial**, abre **Comparar informes**, elige un informe base y otro para comparar y pulsa **Comparar**. La vista muestra diferencias en puertos abiertos, cambios en los datos de servicio, certificados TLS distintos y direcciones presentes en un solo informe. Se puede usar con informes de escaneos e importaciones anteriores. La comparación y el seguimiento por IP muestran un cambio de certificado cuando dos huellas SHA-256 son distintas en el mismo puerto TCP abierto en ambos informes. Si falta una huella, esa pareja queda fuera de la comparación de certificados.
+En **Historial**, abre **Comparar informes**, elige un informe base y otro para comparar y pulsa **Comparar**. Puedes buscar por nombre, IP o identificador y recorrer las páginas sin perder la selección. La vista muestra diferencias en puertos abiertos, cambios en los datos de servicio, certificados TLS distintos y direcciones presentes en un solo informe. Se puede usar con informes de escaneos e importaciones anteriores. La comparación y el seguimiento por IP muestran un cambio de certificado cuando dos huellas SHA-256 son distintas en el mismo puerto TCP abierto en ambos informes. Si falta una huella, esa pareja queda fuera de la comparación de certificados.
 
 Para probarlo con datos ficticios, pulsa **Cargar ejemplo** e importa `examples/nmap-ejemplo-comparacion.xml`. Compara `nmap-ejemplo.xml` como base con el segundo archivo. En el segundo informe figura abierto el puerto 8080/TCP, el 445/TCP figura cerrado y OpenSSH cambia de 9.6 a 9.7. El 443/TCP coincide.
 

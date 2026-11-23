@@ -27,8 +27,16 @@
       <a href="/#historial">Volver al historial</a>
     </div>
     {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
-    {{if ge (len .Entries) 2}}
+    {{if ge .Total 2}}
     <form class="panel" action="/comparar" method="get">
+      <div class="field">
+        <label for="report-search">Buscar informes</label>
+        <div class="actions">
+          <input id="report-search" name="q" value="{{.Query}}" maxlength="160" placeholder="Nombre, IP o identificador">
+          <button class="secondary" type="submit" name="pagina" value="1" formnovalidate>Buscar</button>
+        </div>
+      </div>
+      {{if not .Matched}}<p class="hint">No hay informes que coincidan con la búsqueda.</p>{{end}}
       <div class="compare-grid">
         <div class="field">
           <label for="base">Informe base</label>
@@ -45,7 +53,12 @@
           </select>
         </div>
       </div>
-      <button type="submit">Comparar</button>
+      <div class="actions">
+        <button type="submit" {{if lt (len .Entries) 2}}disabled{{end}}>Comparar</button>
+        {{if .Previous}}<button class="secondary" type="submit" name="pagina" value="{{.Previous}}" formnovalidate>Informes más recientes</button>{{end}}
+        {{if gt .Pages 1}}<span class="hint">Página {{.Page}} de {{.Pages}}</span>{{end}}
+        {{if .Next}}<button class="secondary" type="submit" name="pagina" value="{{.Next}}" formnovalidate>Informes anteriores</button>{{end}}
+      </div>
     </form>
     {{else}}
     <p class="empty">Guarda o importa al menos dos informes para poder compararlos.</p>

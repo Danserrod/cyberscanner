@@ -240,7 +240,7 @@ func TestReportSaveRollsBackWithoutMatchingScan(t *testing.T) {
 	if _, err := a.persistReport(t.Context(), "Nmap · 127.0.0.1", exampleXML, &job); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("se esperaba que fallara la actualización de la ejecución: %v", err)
 	}
-	if entries, err := store.list(t.Context()); err != nil || len(entries) != 0 {
+	if entries, err := store.reportPage(t.Context(), historyFilter{}, 1); err != nil || entries.Total != 0 {
 		t.Fatalf("quedó un informe sin ejecución: %+v (%v)", entries, err)
 	}
 }
