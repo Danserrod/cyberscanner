@@ -55,6 +55,8 @@ La opción requiere una instalación de Nmap con la copia revisada de `ssl-cert.
 
 ## Consultar ejecuciones y recuperar estados
 
+En **Ejecuciones** puedes combinar la IP o el nombre DNS exacto con el estado y las fechas de inicio en UTC. Cada página muestra hasta 25 ejecuciones.
+
 Desde **Historial → Ejecuciones** puedes volver al estado de un escaneo tras reiniciar CyberScanner. Se guardan la IP, los puertos revisados, el perfil, la fecha y el resultado. Los completados enlazan con su informe. En cancelaciones, errores y tiempos agotados puedes descargar el XML parcial si Nmap llegó a producir salida y CyberScanner pudo guardarla.
 
 Para eliminar una ejecución finalizada, pulsa **Eliminar** en **Ejecuciones** y revisa la IP, la fecha y los archivos asociados antes de confirmar. Se borran juntos el registro y su informe o XML parcial guardado. Las copias descargadas se gestionan desde la carpeta de destino. Para los escaneos en curso está disponible **Cancelar escaneo**.

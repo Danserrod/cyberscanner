@@ -107,23 +107,6 @@ func (store *historyStore) scanRun(ctx context.Context, id string) (scanJob, err
 	return readScanRun(store.db.QueryRowContext(ctx, selectScanRun+` WHERE id = ?`, id))
 }
 
-func (store *historyStore) scanRuns(ctx context.Context) ([]scanJob, error) {
-	rows, err := store.db.QueryContext(ctx, selectScanRun+` ORDER BY started_at DESC, rowid DESC`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var jobs []scanJob
-	for rows.Next() {
-		job, err := readScanRun(rows)
-		if err != nil {
-			return nil, err
-		}
-		jobs = append(jobs, job)
-	}
-	return jobs, rows.Err()
-}
-
 func (store *historyStore) partialScanXML(ctx context.Context, id string) ([]byte, error) {
 	var data []byte
 	err := store.db.QueryRowContext(ctx, `SELECT partial_xml FROM scan_runs WHERE id = ? AND partial_xml IS NOT NULL`, id).Scan(&data)

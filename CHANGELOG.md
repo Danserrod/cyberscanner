@@ -2,6 +2,8 @@
 
 ## En desarrollo
 
+- El historial de ejecuciones filtra por nombre DNS, IP, estado y fechas de inicio UTC, y muestra hasta 25 filas por página.
+
 - El formulario acepta nombres DNS y permite elegir una sola dirección resuelta. Si la resolución cambia antes de confirmar, la revisión caduca.
 
 - La revisión comprueba la versión de Nmap. Si la instalación ya no responde igual al confirmar, CyberScanner pide una nueva revisión.

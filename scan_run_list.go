@@ -1,0 +1,180 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const scanRunsPerPage = 25
+
+var scanRunStates = []string{"en curso", "completado", "cancelado", "fallido", "tiempo agotado", "interrumpido"}
+
+type scanRunFilter struct {
+	Target, State, From, To string
+	ip                      netip.Addr
+	name                    string
+	start, endExclusive     time.Time
+}
+
+func (filter scanRunFilter) Active() bool {
+	return filter.Target != "" || filter.State != "" || filter.From != "" || filter.To != ""
+}
+
+type scanRunList struct {
+	Jobs                        []scanJob
+	Total, Matched, Page, Pages int
+}
+
+type scanRunPage struct {
+	scanRunList
+	Filter                scanRunFilter
+	States                []string
+	Error, Previous, Next string
+	Deleted               bool
+}
+
+func readScanRunFilter(query url.Values) (scanRunFilter, error) {
+	filter := scanRunFilter{
+		Target: strings.TrimSpace(query.Get("objetivo")), State: query.Get("estado"),
+		From: query.Get("desde"), To: query.Get("hasta"),
+	}
+	if filter.Target != "" {
+		if ip, err := netip.ParseAddr(filter.Target); err == nil && ip.Zone() == "" {
+			filter.ip = ip.Unmap()
+		} else if name, err := normalizeTargetName(filter.Target); err == nil {
+			filter.name = name
+		} else {
+			return filter, errors.New("Introduce una dirección IPv4 o IPv6 válida o un nombre DNS completo.")
+		}
+	}
+	if filter.State != "" && !slices.Contains(scanRunStates, filter.State) {
+		return filter, errors.New("Elige un estado de la lista.")
+	}
+	var err error
+	filter.start, filter.endExclusive, err = parseHistoryDates(filter.From, filter.To)
+	return filter, err
+}
+
+func (filter scanRunFilter) sqlConditions() (string, []any) {
+	var clauses []string
+	var parameters []any
+	if filter.ip.IsValid() {
+		clauses = append(clauses, "target = ?")
+		parameters = append(parameters, filter.ip.String())
+	}
+	if filter.name != "" {
+		clauses = append(clauses, "CASE WHEN json_valid(invocation) THEN json_extract(invocation, '$.target_name') END = ?")
+		parameters = append(parameters, filter.name)
+	}
+	if filter.State != "" {
+		clauses = append(clauses, "state = ?")
+		parameters = append(parameters, filter.State)
+	}
+	if !filter.start.IsZero() {
+		clauses = append(clauses, "started_at >= ?")
+		parameters = append(parameters, filter.start.UnixMilli())
+	}
+	if !filter.endExclusive.IsZero() {
+		clauses = append(clauses, "started_at < ?")
+		parameters = append(parameters, filter.endExclusive.UnixMilli())
+	}
+	if len(clauses) == 0 {
+		return "", nil
+	}
+	return " WHERE " + strings.Join(clauses, " AND "), parameters
+}
+
+func (store *historyStore) scanRuns(ctx context.Context, filter scanRunFilter, page int) (scanRunList, error) {
+	tx, err := store.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return scanRunList{}, err
+	}
+	defer tx.Rollback()
+
+	const countQuery = "SELECT count(*) FROM scan_runs"
+	var list scanRunList
+	if err := tx.QueryRowContext(ctx, countQuery).Scan(&list.Total); err != nil {
+		return scanRunList{}, err
+	}
+	where, arguments := filter.sqlConditions()
+	list.Matched = list.Total
+	if where != "" {
+		if err := tx.QueryRowContext(ctx, countQuery+where, arguments...).Scan(&list.Matched); err != nil {
+			return scanRunList{}, err
+		}
+	}
+	list.Pages = max(1, (list.Matched+scanRunsPerPage-1)/scanRunsPerPage)
+	list.Page = min(max(1, page), list.Pages)
+	rows, err := tx.QueryContext(ctx, selectScanRun+where+" ORDER BY started_at DESC, rowid DESC LIMIT ? OFFSET ?",
+		append(arguments, scanRunsPerPage, (list.Page-1)*scanRunsPerPage)...)
+	if err != nil {
+		return scanRunList{}, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		job, err := readScanRun(rows)
+		if err != nil {
+			return scanRunList{}, err
+		}
+		list.Jobs = append(list.Jobs, job)
+	}
+	if err := rows.Err(); err != nil {
+		return scanRunList{}, err
+	}
+	return list, tx.Commit()
+}
+
+func (filter scanRunFilter) pageLink(page int) string {
+	query := url.Values{"pagina": {strconv.Itoa(page)}}
+	for name, value := range map[string]string{
+		"objetivo": filter.Target, "estado": filter.State, "desde": filter.From, "hasta": filter.To,
+	} {
+		if value != "" {
+			query.Set(name, value)
+		}
+	}
+	return "/escaneos?" + query.Encode()
+}
+
+func (a *app) listScans(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	view := scanRunPage{States: scanRunStates, Deleted: query.Get("eliminada") == "1"}
+	var err error
+	view.Filter, err = readScanRunFilter(query)
+	if err != nil {
+		view.Error = err.Error()
+		renderPage(w, http.StatusUnprocessableEntity, "scan-runs.html", view)
+		return
+	}
+	page := 1
+	if value := query.Get("pagina"); value != "" {
+		number, err := strconv.ParseInt(value, 10, 32)
+		if err != nil || number < 1 {
+			view.Error = "Elige un número de página válido."
+			renderPage(w, http.StatusUnprocessableEntity, "scan-runs.html", view)
+			return
+		}
+		page = int(number)
+	}
+
+	view.scanRunList, err = a.history.scanRuns(r.Context(), view.Filter, page)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	if view.Page > 1 {
+		view.Previous = view.Filter.pageLink(view.Page - 1)
+	}
+	if view.Page < view.Pages {
+		view.Next = view.Filter.pageLink(view.Page + 1)
+	}
+	renderPage(w, http.StatusOK, "scan-runs.html", view)
+}

@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -242,4 +243,46 @@ func TestReportSaveRollsBackWithoutMatchingScan(t *testing.T) {
 	if entries, err := store.list(t.Context()); err != nil || len(entries) != 0 {
 		t.Fatalf("quedó un informe sin ejecución: %+v (%v)", entries, err)
 	}
+}
+
+func TestScanHistoryPaginatesExactDNSAndUTCDates(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, err := openHistory(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+	spec, err := parseScan("127.0.0.1", "443")
+	if err != nil {
+		t.Fatal(err)
+	}
+	day := time.Date(2026, 11, 23, 0, 0, 0, 0, time.UTC)
+	const hostname = "equipo.example"
+	for index := -1; index < scanRunsPerPage+2; index++ {
+		job := scanJob{
+			ID: fmt.Sprintf("prueba-%02d", index), Spec: spec, State: "en curso",
+			StartedAt:  day.Add(time.Duration(index) * time.Minute),
+			Invocation: &scanInvocation{TargetName: hostname},
+		}
+		if err := store.beginScan(ctx, job); err != nil {
+			t.Fatal(err)
+		}
+	}
+	call := localTestHandler(newApp(store, "127.0.0.1:8080"))
+	query := url.Values{"objetivo": {"Equipo.Example."}, "desde": {"2026-11-23"}, "hasta": {"2026-11-23"}}
+	page := assertResponse(t, call(http.MethodGet, "/escaneos?"+query.Encode(), nil).Result(), http.StatusOK,
+		"27 de 28 ejecuciones", "Página 1 de 2", "prueba-26", "Ejecuciones anteriores", "equipo.example")
+	if strings.Contains(page, "/escaneos/prueba-00") || strings.Contains(page, "/escaneos/prueba--1") {
+		t.Fatal("la primera página incluyó ejecuciones antiguas o fuera de la fecha")
+	}
+	query.Set("pagina", "2")
+	second := assertResponse(t, call(http.MethodGet, "/escaneos?"+query.Encode(), nil).Result(), http.StatusOK,
+		"27 de 28 ejecuciones", "Página 2 de 2", "prueba-00", "prueba-01", "Ejecuciones más recientes")
+	if strings.Contains(second, "/escaneos/prueba-26") || strings.Contains(second, "/escaneos/prueba--1") {
+		t.Fatal("la segunda página incluyó ejecuciones ajenas a la consulta")
+	}
+	query.Set("hasta", "2026-11-22")
+	assertResponse(t, call(http.MethodGet, "/escaneos?"+query.Encode(), nil).Result(), http.StatusUnprocessableEntity,
+		"La fecha final debe ser igual o posterior")
 }

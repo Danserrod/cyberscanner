@@ -95,7 +95,7 @@ func TestNmapVersionRequiredAndRecheckedBeforeScan(t *testing.T) {
 	assertResponse(t, call(http.MethodPost, "/escaneos/iniciar", ticket).Result(), http.StatusConflict, errNmapReview.Error())
 	a.scanner.probeVersion = versionOutput("7.991")
 	assertResponse(t, call(http.MethodPost, "/escaneos/iniciar", ticket).Result(), http.StatusConflict, errReviewExpired.Error())
-	if jobs, err := history.scanRuns(ctx); err != nil || len(jobs) != 0 {
+	if jobs, err := history.scanRuns(ctx, scanRunFilter{}, 1); err != nil || len(jobs.Jobs) != 0 {
 		t.Fatalf("la revisión rechazada dejó ejecuciones: %v (%v)", jobs, err)
 	}
 }

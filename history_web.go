@@ -28,21 +28,9 @@ func readHistoryFilter(query url.Values) (historyFilter, error) {
 		return filter, errors.New("Escribe hasta 160 caracteres en la búsqueda.")
 	}
 	var err error
-	if filter.From != "" {
-		filter.start, err = time.Parse(time.DateOnly, filter.From)
-		if err != nil {
-			return filter, errors.New("La fecha inicial no es válida.")
-		}
-	}
-	if filter.To != "" {
-		end, err := time.Parse(time.DateOnly, filter.To)
-		if err != nil {
-			return filter, errors.New("La fecha final no es válida.")
-		}
-		if end.Before(filter.start) && !filter.start.IsZero() {
-			return filter, errors.New("La fecha final debe ser igual o posterior a la inicial.")
-		}
-		filter.endExclusive = end.AddDate(0, 0, 1)
+	filter.start, filter.endExclusive, err = parseHistoryDates(filter.From, filter.To)
+	if err != nil {
+		return filter, err
 	}
 	switch filter.Ports {
 	case "", "abiertos", "sin-abiertos":
@@ -50,6 +38,26 @@ func readHistoryFilter(query url.Values) (historyFilter, error) {
 	default:
 		return filter, errors.New("Elige un filtro de puertos válido.")
 	}
+}
+
+func parseHistoryDates(from, to string) (start, endExclusive time.Time, err error) {
+	if from != "" {
+		start, err = time.Parse(time.DateOnly, from)
+		if err != nil {
+			return start, endExclusive, errors.New("La fecha inicial no es válida.")
+		}
+	}
+	if to != "" {
+		end, err := time.Parse(time.DateOnly, to)
+		if err != nil {
+			return start, endExclusive, errors.New("La fecha final no es válida.")
+		}
+		if !start.IsZero() && end.Before(start) {
+			return start, endExclusive, errors.New("La fecha final debe ser igual o posterior a la inicial.")
+		}
+		endExclusive = end.AddDate(0, 0, 1)
+	}
+	return start, endExclusive, nil
 }
 
 func (filter historyFilter) selectEntries(entries []historyEntry) []historyEntry {

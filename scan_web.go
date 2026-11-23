@@ -7,8 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/netip"
-	"slices"
-	"strings"
 )
 
 type scanForm struct {
@@ -172,49 +170,6 @@ func (a *app) scanJob(ctx context.Context, id string) (scanJob, bool, error) {
 		return live, false, nil
 	}
 	return stored, false, err
-}
-
-func (a *app) listScans(w http.ResponseWriter, r *http.Request) {
-	jobs, err := a.history.scanRuns(r.Context())
-	if err != nil {
-		serverError(w, err)
-		return
-	}
-	query := r.URL.Query()
-	view := struct {
-		Jobs                 []scanJob
-		Total                int
-		Target, State, Error string
-		States               []string
-		Deleted              bool
-	}{
-		Jobs: jobs, Total: len(jobs), Deleted: query.Get("eliminada") == "1",
-		Target: strings.TrimSpace(query.Get("objetivo")), State: query.Get("estado"),
-		States: []string{"en curso", "completado", "cancelado", "fallido", "tiempo agotado", "interrumpido"},
-	}
-	var target netip.Addr
-	if view.Target != "" {
-		ip, err := netip.ParseAddr(view.Target)
-		if err != nil || ip.Zone() != "" {
-			view.Error = "Introduce una dirección IPv4 o IPv6 válida."
-		} else {
-			target = ip.Unmap()
-		}
-	}
-	if view.State != "" && !slices.Contains(view.States, view.State) {
-		view.Error = "Elige un estado de la lista."
-	}
-	if view.Error != "" {
-		renderPage(w, http.StatusUnprocessableEntity, "scan-runs.html", view)
-		return
-	}
-	if target.IsValid() || view.State != "" {
-		view.Jobs = slices.DeleteFunc(jobs, func(job scanJob) bool {
-			return (target.IsValid() && job.Spec.Target != target) ||
-				(view.State != "" && job.State != view.State)
-		})
-	}
-	renderPage(w, http.StatusOK, "scan-runs.html", view)
 }
 
 func (a *app) confirmScanDeletion(w http.ResponseWriter, r *http.Request) {

@@ -35,6 +35,7 @@ Actualizado el 23 de noviembre de 2026.
 - La verificación de un ZIP desde la interfaz pasó 41 pruebas por plataforma en Windows 11 26H2 y Kali Rolling. Se comprobó un paquete exportado y otro con archivos de prueba cambiados o ausentes.
 - La validación de Nmap al revisar y confirmar pasó 42 pruebas en Windows 11 26H2 y Kali Rolling. En ambos, el informe de un escaneo de bucle local conservó la versión comprobada de Nmap 7.991 en sus evidencias.
 - Los objetivos DNS pasaron 44 pruebas en Windows 11 26H2 y Kali Rolling. Se verificó la elección de una sola IP, la caducidad al cambiar una resolución simulada y la ejecución real contra 127.0.0.1 al elegir localhost.
+- La paginación de ejecuciones y los filtros por DNS y fecha UTC pasaron 45 pruebas en Windows 11 26H2 y Kali Rolling. Se comprobó el filtro con el historial de un escaneo de bucle local.
 - Para generar los paquetes, sigue [la guía de publicación](docs/PUBLICACION.md). Registra la versión probada, el sistema, la versión de Nmap y el resultado. Usa [el README](README.md) para el uso de la aplicación y [el changelog](CHANGELOG.md) para los cambios por candidato.
 
 ## Tareas pendientes

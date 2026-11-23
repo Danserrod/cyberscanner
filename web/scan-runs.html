@@ -21,34 +21,42 @@
     </div>
     {{if .Deleted}}<p class="notice-ok" role="status">Ejecución eliminada del historial.</p>{{end}}
     {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
-    {{if or .Total .Target .State}}
+    {{if or .Total .Filter.Active}}
     <form class="panel history-filters" action="/escaneos" method="get" role="search" aria-label="Filtrar ejecuciones">
       <div class="history-fields scan-run-fields">
         <div class="field">
-          <label for="objetivo">Dirección IP del objetivo</label>
-          <input id="objetivo" name="objetivo" type="search" value="{{.Target}}" maxlength="64" spellcheck="false">
+          <label for="objetivo">IP o nombre DNS del objetivo</label>
+          <input id="objetivo" name="objetivo" type="search" value="{{.Filter.Target}}" maxlength="254" spellcheck="false">
         </div>
         <div class="field">
           <label for="estado">Estado</label>
           <select id="estado" name="estado">
             <option value="">Todos los estados</option>
-            {{range .States}}<option value="{{.}}" {{if eq . $.State}}selected{{end}}>{{.}}</option>{{end}}
+            {{range .States}}<option value="{{.}}" {{if eq . $.Filter.State}}selected{{end}}>{{.}}</option>{{end}}
           </select>
+        </div>
+        <div class="field">
+          <label for="desde">Inicio desde (UTC)</label>
+          <input id="desde" name="desde" type="date" value="{{.Filter.From}}">
+        </div>
+        <div class="field">
+          <label for="hasta">Inicio hasta (UTC)</label>
+          <input id="hasta" name="hasta" type="date" value="{{.Filter.To}}">
         </div>
       </div>
       <div class="actions">
         <button type="submit">Filtrar ejecuciones</button>
-        {{if or .Target .State}}<a href="/escaneos">Limpiar filtros</a>{{end}}
+        {{if .Filter.Active}}<a href="/escaneos">Limpiar filtros</a>{{end}}
       </div>
     </form>
     {{end}}
-    {{if and (not .Error) (or .Target .State)}}<p class="hint">{{len .Jobs}} de {{.Total}} ejecuciones coinciden con los filtros.</p>{{end}}
+    {{if and (not .Error) .Filter.Active}}<p class="hint">{{.Matched}} de {{.Total}} ejecuciones coinciden con los filtros.</p>{{end}}
     {{if .Jobs}}
     <div class="table-frame" tabindex="0" role="region" aria-label="Historial de ejecuciones">
       <table>
         <thead><tr><th scope="col">Objetivo</th><th scope="col">Inicio</th><th scope="col">Duración</th><th scope="col">Perfil</th><th scope="col">Estado</th><th scope="col">Evidencias</th><th scope="col">Acciones</th></tr></thead>
         <tbody>{{range .Jobs}}<tr>
-          <th scope="row"><code>{{.Spec.Target}}</code></th>
+          <th scope="row"><code>{{.Spec.Target}}</code>{{with .Invocation}}{{if .TargetName}}<br><span class="observation-method">{{.TargetName}}</span>{{end}}{{end}}</th>
           <td>{{.StartedDate}}</td>
           <td>{{if .FinishedDate}}{{.Duration}}{{else}}—{{end}}</td>
           <td>{{if .Spec.ProfileName}}{{.Spec.ProfileName}}{{else}}Personalizado{{end}}</td>
@@ -67,7 +75,14 @@
         </tr>{{end}}</tbody>
       </table>
     </div>
-    {{else if or .Target .State}}
+    {{if gt .Pages 1}}
+    <nav class="actions history" aria-label="Páginas de ejecuciones">
+      {{if .Previous}}<a href="{{.Previous}}">Ejecuciones más recientes</a>{{end}}
+      <span>Página {{.Page}} de {{.Pages}}</span>
+      {{if .Next}}<a href="{{.Next}}">Ejecuciones anteriores</a>{{end}}
+    </nav>
+    {{end}}
+    {{else if .Filter.Active}}
     {{if not .Error}}<p class="empty">No hay ejecuciones que coincidan con los filtros.</p>{{end}}
     {{else}}
     <p class="empty">Aquí aparecerán las ejecuciones que inicies desde Nuevo escaneo.</p>
