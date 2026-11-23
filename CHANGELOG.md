@@ -1,6 +1,6 @@
 # Cambios de CyberScanner
 
-## En desarrollo
+## v0.1.0-rc.29 · 2026-11-23
 
 - El estado de un escaneo muestra el tiempo transcurrido estimado. El detalle de las ejecuciones cerradas muestra la duración registrada.
 
