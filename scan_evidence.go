@@ -8,17 +8,18 @@ import (
 )
 
 const (
-	incompleteSummaryName = "ejecucion.json"
-	partialXMLName        = "nmap/resultado-parcial.xml"
-	diagnosticName        = "nmap/diagnostico.txt"
+	runSummaryName = "ejecucion.json"
+	partialXMLName = "nmap/resultado-parcial.xml"
+	diagnosticName = "nmap/diagnostico.txt"
 )
 
-var errNoIncompleteEvidence = errors.New("El ZIP de ejecución incompleta está disponible para escaneos cerrados sin completar.")
+var errNoRunEvidence = errors.New("El ZIP de ejecución está disponible al terminar un escaneo que carece de informe asociado.")
 
-type incompleteScanSummary struct {
+type scanRunSummary struct {
 	SchemaVersion int `json:"schema_version"`
 	evidenceExecution
 	Message             string `json:"message,omitempty"`
+	ReportUnavailable   bool   `json:"report_unavailable,omitempty"`
 	ExitCode            *int   `json:"exit_code,omitempty"`
 	DiagnosticTruncated bool   `json:"diagnostic_truncated"`
 	DiagnosticFile      string `json:"diagnostic_file,omitempty"`
@@ -27,44 +28,44 @@ type incompleteScanSummary struct {
 	PartialXMLIssue     string `json:"partial_xml_issue,omitempty"`
 }
 
-type incompleteScanEvidence struct {
+type scanRunEvidence struct {
 	Job          scanJob
 	PartialXML   []byte
 	PartialIssue string
 }
 
-func (store *historyStore) incompleteScanEvidence(ctx context.Context, id string) (incompleteScanEvidence, error) {
+func (store *historyStore) scanRunEvidence(ctx context.Context, id string) (scanRunEvidence, error) {
 	tx, err := store.db.BeginTx(ctx, nil)
 	if err != nil {
-		return incompleteScanEvidence{}, err
+		return scanRunEvidence{}, err
 	}
 	defer tx.Rollback()
 	job, err := readScanRun(tx.QueryRowContext(ctx, selectScanRun+` WHERE id = ?`, id))
 	if err != nil {
-		return incompleteScanEvidence{}, err
+		return scanRunEvidence{}, err
 	}
-	if !job.CanExportIncomplete() {
-		return incompleteScanEvidence{}, errNoIncompleteEvidence
+	if !job.CanExportRunEvidence() {
+		return scanRunEvidence{}, errNoRunEvidence
 	}
-	evidence := incompleteScanEvidence{Job: job}
+	evidence := scanRunEvidence{Job: job}
 	if job.HasPartialXML {
 		evidence.PartialXML, err = readStoredArtifact(tx.QueryRowContext(ctx, selectPartialXML, id), false)
 		if isArtifactError(err) {
 			evidence.PartialIssue = err.Error()
 		} else if err != nil {
-			return incompleteScanEvidence{}, err
+			return scanRunEvidence{}, err
 		}
 	}
 	return evidence, tx.Commit()
 }
 
-func createIncompleteScanZip(evidence incompleteScanEvidence) ([]byte, error) {
+func createScanRunZip(evidence scanRunEvidence) ([]byte, error) {
 	job := evidence.Job
 	ports, err := evidencePorts(job.Spec.Ports)
 	if err != nil {
 		return nil, err
 	}
-	summary := incompleteScanSummary{
+	summary := scanRunSummary{
 		SchemaVersion: 1,
 		evidenceExecution: evidenceExecution{
 			ID: job.ID, Target: job.Spec.Target.String(), Profile: job.Spec.ProfileName, TCPPorts: ports,
@@ -75,9 +76,9 @@ func createIncompleteScanZip(evidence incompleteScanEvidence) ([]byte, error) {
 			Invocation:      job.Invocation,
 		},
 		Message: job.Message, ExitCode: job.Diagnostic.ExitCode, DiagnosticTruncated: job.Diagnostic.Truncated,
-		PartialXMLIssue: evidence.PartialIssue,
+		PartialXMLIssue: evidence.PartialIssue, ReportUnavailable: job.ReportUnavailable(),
 	}
-	files := []evidenceFile{{name: incompleteSummaryName}}
+	files := []evidenceFile{{name: runSummaryName}}
 	if job.Diagnostic.Output != "" {
 		summary.DiagnosticFile = diagnosticName
 		files = append(files, evidenceFile{diagnosticName, []byte(job.Diagnostic.Output + "\n")})
@@ -95,16 +96,16 @@ func createIncompleteScanZip(evidence incompleteScanEvidence) ([]byte, error) {
 	return zipEvidence(files)
 }
 
-func (a *app) downloadIncompleteScanEvidence(w http.ResponseWriter, r *http.Request) {
-	evidence, err := a.history.incompleteScanEvidence(r.Context(), r.PathValue("id"))
-	if errors.Is(err, errNoIncompleteEvidence) {
+func (a *app) downloadScanRunEvidence(w http.ResponseWriter, r *http.Request) {
+	evidence, err := a.history.scanRunEvidence(r.Context(), r.PathValue("id"))
+	if errors.Is(err, errNoRunEvidence) {
 		http.Error(w, err.Error(), http.StatusConflict)
 		return
 	}
 	if respondLookupError(w, r, err) {
 		return
 	}
-	archive, err := createIncompleteScanZip(evidence)
+	archive, err := createScanRunZip(evidence)
 	if err != nil {
 		serverError(w, err)
 		return

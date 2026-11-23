@@ -10,7 +10,7 @@
   <header class="bar"><div class="wrap brand"><a href="/">CyberScanner</a></div></header>
   <main class="wrap content">
     <h1>Eliminar informe</h1>
-    <p class="intro">Se eliminará de forma permanente la copia guardada en CyberScanner.</p>
+    <p class="intro">Se eliminará de forma permanente la copia guardada en CyberScanner.{{if .HasRun}} Los datos de la ejecución seguirán disponibles en su historial.{{end}}</p>
     <section class="panel scan-panel" aria-label="Informe que se va a eliminar">
       <dl class="metadata">
         <div><dt>Informe</dt><dd>{{.Entry.Source}}</dd></div>

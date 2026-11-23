@@ -182,10 +182,17 @@ func (a *app) confirmReportDeletion(w http.ResponseWriter, r *http.Request) {
 	if respondLookupError(w, r, err) {
 		return
 	}
+	var hasRun bool
+	if err := a.history.db.QueryRowContext(r.Context(),
+		"SELECT EXISTS(SELECT 1 FROM scan_runs WHERE report_id = ?)", entry.ID).Scan(&hasRun); err != nil {
+		serverError(w, err)
+		return
+	}
 	view := struct {
-		Entry historyEntry
-		CSRF  string
-	}{Entry: entry, CSRF: a.csrfKey}
+		Entry  historyEntry
+		CSRF   string
+		HasRun bool
+	}{Entry: entry, CSRF: a.csrfKey, HasRun: hasRun}
 	renderPage(w, http.StatusOK, "delete-report.html", view)
 }
 

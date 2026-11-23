@@ -225,7 +225,7 @@ func TestScanStopsAndReleasesSlot(t *testing.T) {
 				t.Fatalf("descarga ZIP inesperada: %d %s", response.Code, response.Body)
 			}
 			files := readTestZip(t, response.Body.Bytes())
-			var summary incompleteScanSummary
+			var summary scanRunSummary
 			if err := json.Unmarshal(files["ejecucion.json"], &summary); err != nil {
 				t.Fatal(err)
 			}

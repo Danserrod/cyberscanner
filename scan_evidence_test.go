@@ -43,8 +43,8 @@ func TestScanPartialXMLChecksSavedFingerprint(t *testing.T) {
 			t.Fatalf("descarga de evidencias: %d %s", response.Code, response.Body)
 		}
 		files := readTestZip(t, response.Body.Bytes())
-		var summary incompleteScanSummary
-		if err := json.Unmarshal(files[incompleteSummaryName], &summary); err != nil {
+		var summary scanRunSummary
+		if err := json.Unmarshal(files[runSummaryName], &summary); err != nil {
 			t.Fatal(err)
 		}
 		if !bytes.Equal(files[partialXMLName], expectedXML) || summary.PartialXMLSHA256 != hash ||

@@ -72,6 +72,8 @@ Actualizado el 23 de noviembre de 2026.
 
 - **Edición de un perfil eliminado.** Si un perfil desaparece mientras está abierto, el formulario conserva los valores para que el usuario decida si quiere guardar un perfil nuevo. Pasaron 63 pruebas en Windows y 62 en Kali.
 
+- **Ejecuciones sin informe asociado.** Al retirar un informe generado, la ejecución conserva su estado, datos y diagnóstico. La interfaz indica que falta el informe y el ZIP de ejecución lo registra en el resumen. Pasaron 64 pruebas en Windows y 63 en Kali, incluida la verificación de las huellas del ZIP.
+
 ### Historial de validaciones anteriores
 
 - En `rc.16` pasaron las 30 pruebas automatizadas en Windows y Kali. En ambos se restauró con el ejecutable empaquetado una copia creada con `rc.12`. En Kali Rolling x86-64, Nmap 7.991 detectó un servicio local y el diagnóstico persistió tras reiniciar. El 15 de noviembre pasaron tres pruebas de cierre forzado en Kali Rolling x86-64 con el kernel `7.2.15+kali-amd64`. El proceso hijo simulado terminó, el reinicio recuperó la ejecución como interrumpida y se pudo iniciar y cancelar otra ejecución.

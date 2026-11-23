@@ -83,7 +83,7 @@ func TestEvidenceZipVerificationInBrowser(t *testing.T) {
 	const path = "/evidencias/verificar"
 	assertResponse(t, call(http.MethodGet, path, nil).Result(), http.StatusOK, "Verificar ZIP de evidencias")
 
-	archive, err := zipEvidence([]evidenceFile{{incompleteSummaryName, []byte("{}\n")}})
+	archive, err := zipEvidence([]evidenceFile{{runSummaryName, []byte("{}\n")}})
 	if err != nil {
 		t.Fatal(err)
 	}

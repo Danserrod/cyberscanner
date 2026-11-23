@@ -2,6 +2,8 @@
 
 ## En desarrollo
 
+- Si se elimina un informe generado por un escaneo, la ejecución indica que el informe ya no está disponible y permite descargar los datos y el diagnóstico que conserva.
+
 - Si un perfil se elimina mientras está abierto para editar, el formulario conserva los cambios y ofrece guardarlos como un perfil nuevo.
 
 ## v0.1.0-rc.27 · 2026-11-23

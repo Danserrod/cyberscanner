@@ -15,7 +15,8 @@
     <section class="panel scan-panel" aria-labelledby="estado" {{if .Job.Active}}data-scan-state="{{.Job.State}}"{{end}}>
       <h2 id="estado">Escaneo {{.Job.State}}</h2>
       {{if .Job.Active}}<p id="scan-update" class="visually-hidden" role="status"></p>{{end}}
-      {{if .Job.Message}}<p class="job-message">{{.Job.Message}}</p>{{end}}
+      {{if .Job.ReportUnavailable}}<p class="job-message">El informe asociado ya no está en el historial. Puedes descargar los datos que se conservaron de la ejecución.</p>
+      {{else if .Job.Message}}<p class="job-message">{{.Job.Message}}</p>{{end}}
       <dl class="metadata">
         {{with .Job.Invocation}}
         {{template "scan-invocation-metadata" .}}
@@ -46,7 +47,7 @@
         {{if .Job.Active}}<a id="refresh-scan" href="/escaneos/{{.Job.ID}}">Actualizar estado</a>{{end}}
         {{if .Job.ReportID}}<a class="button" href="/informes/{{.Job.ReportID}}">Abrir informe</a>{{end}}
         {{if and .Job.HasPartialXML (not .PartialIssue)}}<a href="/escaneos/{{.Job.ID}}/xml-parcial">Descargar XML parcial</a>{{end}}
-        {{if .Job.CanExportIncomplete}}<a class="button" href="/escaneos/{{.Job.ID}}/evidencias.zip">Descargar evidencias ZIP</a>{{end}}
+        {{if .Job.CanExportRunEvidence}}<a class="button" href="/escaneos/{{.Job.ID}}/evidencias.zip">Descargar evidencias ZIP</a>{{end}}
         {{if .Job.CanDelete}}
         <a href="/escaneos/{{.Job.ID}}/configuracion">Cargar configuración</a>
         <a class="danger-link" href="/escaneos/{{.Job.ID}}/eliminar">Eliminar ejecución</a>

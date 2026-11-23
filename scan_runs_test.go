@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -166,6 +167,62 @@ func TestDeleteFinishedScanAndItsEvidence(t *testing.T) {
 	}
 }
 
+func TestCompletedScanKeepsEvidenceAfterItsReportIsDeleted(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, err := openHistory(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+	a := newApp(store, "127.0.0.1:8080")
+	call := localTestHandler(a)
+	spec, err := parseScan("127.0.0.1", "443")
+	if err != nil {
+		t.Fatal(err)
+	}
+	job := scanJob{ID: "informe-eliminado", Spec: spec, State: "en curso", StartedAt: time.Now().UTC()}
+	if err := store.beginScan(ctx, job, ""); err != nil {
+		t.Fatal(err)
+	}
+	job.State, job.FinishedAt = "completado", job.StartedAt.Add(time.Second)
+	job.Diagnostic.Output = "Diagnóstico que conserva la ejecución"
+	id, err := a.persistReport(ctx, "Informe independiente", exampleXML, &job)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reportRoute := "/informes/" + id
+	jobRoute := "/escaneos/" + job.ID
+	assertResponse(t, call(http.MethodGet, jobRoute+"/evidencias.zip", nil).Result(), http.StatusConflict)
+	assertResponse(t, call(http.MethodGet, reportRoute+"/eliminar", nil).Result(), http.StatusOK,
+		"Los datos de la ejecución seguirán disponibles")
+	form := url.Values{"csrf": {a.csrfKey}}
+	assertResponse(t, call(http.MethodPost, reportRoute+"/eliminar", form).Result(), http.StatusSeeOther)
+	assertResponse(t, call(http.MethodGet, reportRoute, nil).Result(), http.StatusNotFound)
+	assertResponse(t, call(http.MethodGet, jobRoute, nil).Result(), http.StatusOK,
+		"Escaneo completado", "El informe asociado ya no está en el historial", job.Diagnostic.Output, "Descargar evidencias ZIP")
+	assertResponse(t, call(http.MethodGet, "/escaneos", nil).Result(), http.StatusOK,
+		"Informe no disponible", jobRoute+"/evidencias.zip")
+
+	response := call(http.MethodGet, jobRoute+"/evidencias.zip", nil)
+	if response.Code != http.StatusOK || response.Header().Get("Content-Type") != "application/zip" {
+		t.Fatalf("ZIP de ejecución sin informe: %d", response.Code)
+	}
+	files := readTestZip(t, response.Body.Bytes())
+	var summary scanRunSummary
+	if err := json.Unmarshal(files[runSummaryName], &summary); err != nil {
+		t.Fatal(err)
+	}
+	if summary.State != "completado" || !summary.ReportUnavailable || summary.PartialXMLFile != "" ||
+		summary.DiagnosticFile != diagnosticName || string(files[diagnosticName]) != job.Diagnostic.Output+"\n" {
+		t.Fatalf("datos de ejecución sin informe inesperados: %+v", summary)
+	}
+	check, err := checkEvidenceZip(bytes.NewReader(response.Body.Bytes()), int64(response.Body.Len()))
+	if err != nil || !check.Valid {
+		t.Fatalf("la verificación del ZIP falló: %+v (%v)", check, err)
+	}
+}
+
 func TestRecoverScansAfterPreviousInstanceStops(t *testing.T) {
 	t.Parallel()
 	ctx, dir := t.Context(), t.TempDir()
@@ -227,7 +284,7 @@ func TestRecoverScansAfterPreviousInstanceStops(t *testing.T) {
 		t.Fatalf("no se pudo exportar la ejecución interrumpida: %d %s", response.Code, response.Body)
 	}
 	files := readTestZip(t, response.Body.Bytes())
-	var summary incompleteScanSummary
+	var summary scanRunSummary
 	if err := json.Unmarshal(files["ejecucion.json"], &summary); err != nil {
 		t.Fatal(err)
 	}
