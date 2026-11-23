@@ -32,6 +32,8 @@ func attachNmapJob() error {
 	return nil
 }
 
+func runNmapWatchMode() bool { return false }
+
 func runNmapProcess(cmd *exec.Cmd) error {
 	if err := guardNmapProcesses(); err != nil {
 		return fmt.Errorf("Windows no permitió asociar Nmap al ciclo de vida de CyberScanner: %w", err)

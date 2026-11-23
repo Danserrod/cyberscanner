@@ -20,6 +20,9 @@ import (
 var version = "desarrollo"
 
 func main() {
+	if runNmapWatchMode() {
+		return
+	}
 	port := flag.Int("port", 8080, "puerto local; 0 elige uno libre")
 	dataDir := flag.String("data-dir", "", "carpeta del historial (por defecto, datos locales del usuario)")
 	restore := flag.String("restore", "", "abrir una copia del historial en la carpeta nueva indicada con -data-dir")

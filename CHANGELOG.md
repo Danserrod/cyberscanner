@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## En desarrollo
+
+- En Linux, el cierre forzado de CyberScanner termina el grupo de procesos de Nmap, incluido el ejecutable con capacidades de archivo de Kali.
+
 ## v0.1.0-rc.18 · 2026-11-23
 
 - El historial de ejecuciones filtra por nombre DNS, IP, estado y fechas de inicio UTC, y muestra hasta 25 filas por página.
