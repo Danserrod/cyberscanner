@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## En desarrollo
+
+- El estado del escaneo se anuncia sin recargar la página ni interrumpir el uso del teclado. Al finalizar, el enlace permite abrir el resultado.
+
 ## v0.1.0-rc.26 · 2026-11-23
 
 - Las ejecuciones muestran el tamaño de sus evidencias guardadas en el historial, el detalle y la confirmación de eliminación.

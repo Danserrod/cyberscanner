@@ -32,9 +32,9 @@ input::file-selector-button { font: inherit; margin-right: .6rem; padding: .4rem
 .hint { margin-block: .35rem .85rem; color: var(--muted); font-size: .86rem; }
 button, .button { display: inline-block; font: inherit; font-weight: 650; padding: .55rem .9rem; border: 1px solid var(--accent); border-radius: .45rem; color: #fff; background: var(--accent); cursor: pointer; text-decoration: none; }
 button:hover, .button:hover { background: #0d4839; }
-button:disabled { color: var(--muted); background: #edf3ef; border-color: var(--line); cursor: default; }
 button.secondary { color: var(--accent); background: #fff; }
 button.secondary:hover { background: #e0efe6; }
+button:disabled, button[aria-disabled=true], button[aria-disabled=true]:hover { color: var(--muted); background: #edf3ef; border-color: var(--line); cursor: default; }
 button.danger { background: #932f26; border-color: #932f26; }
 button.danger:hover { background: #71231d; }
 .danger-link { color: #842b22; }
@@ -72,6 +72,7 @@ a:hover { text-decoration-thickness: .14em; }
 .review-details { margin-bottom: 1rem; }
 .review-details dd, .job-message { overflow-wrap: anywhere; }
 .job-message { white-space: pre-wrap; margin-bottom: 1rem; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .scan-diagnostic { white-space: pre-wrap; overflow-wrap: anywhere; }
 .history { margin-top: 2rem; }
 .history-summary dd { font-weight: 650; }

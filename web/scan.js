@@ -1,19 +1,47 @@
 const job = document.querySelector('[data-scan-state]');
+if (job) {
+  const title = job.querySelector('#estado');
+  const announcement = job.querySelector('#scan-update');
+  const updateLink = job.querySelector('#refresh-scan');
+  const cancelForm = job.querySelector('#cancel-scan');
+  const cancelButton = cancelForm?.querySelector('button');
+  const activeStates = ['en curso', 'cancelando', 'guardando resultado'];
 
-async function checkStatus() {
-  try {
-    const response = await fetch(`${location.pathname}/estado`);
-    if (response.status === 404 || (response.ok && (await response.text()) !== job.dataset.scanState)) {
-      location.reload();
-      return;
+  cancelForm?.addEventListener('submit', event => {
+    if (cancelButton.getAttribute('aria-disabled') === 'true') event.preventDefault();
+  });
+
+  async function checkStatus() {
+    try {
+      const response = await fetch(`${location.pathname}/estado`, { cache: 'no-store' });
+      if (response.status === 404) {
+        title.textContent = 'Ejecución no disponible';
+        announcement.textContent = 'La ejecución ya no aparece en el historial.';
+        cancelButton?.setAttribute('aria-disabled', 'true');
+        updateLink.href = '/escaneos';
+        updateLink.textContent = 'Volver a ejecuciones';
+        return;
+      }
+      if (response.ok) {
+        const state = await response.text();
+        const active = activeStates.includes(state);
+        if (state !== job.dataset.scanState) {
+          job.dataset.scanState = state;
+          title.textContent = `Escaneo ${state}`;
+          if (state !== 'en curso') cancelButton?.setAttribute('aria-disabled', 'true');
+          if (!active) updateLink.textContent = 'Ver resultado';
+          announcement.textContent = active ? `Escaneo ${state}.` : `Escaneo ${state}. Selecciona Ver resultado para consultar el detalle.`;
+        }
+        if (!active) return;
+      }
+    } catch {
+      // La actualización manual sigue disponible.
     }
-  } catch {
-    // El enlace Actualizar estado sigue disponible si falla la consulta.
+    setTimeout(checkStatus, 1500);
   }
+
   setTimeout(checkStatus, 1500);
 }
-
-if (job) setTimeout(checkStatus, 1500);
 
 const profile = document.querySelector('#profile');
 if (profile) {

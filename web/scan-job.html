@@ -14,6 +14,7 @@
     <p class="intro"><code>{{.Job.Spec.Target}}</code> · Puertos TCP <code>{{.Job.Spec.Ports}}</code>{{if .Job.Spec.ProfileName}} · Perfil {{.Job.Spec.ProfileName}}{{end}}</p>
     <section class="panel scan-panel" aria-labelledby="estado" {{if .Job.Active}}data-scan-state="{{.Job.State}}"{{end}}>
       <h2 id="estado">Escaneo {{.Job.State}}</h2>
+      {{if .Job.Active}}<p id="scan-update" class="visually-hidden" role="status"></p>{{end}}
       {{if .Job.Message}}<p class="job-message">{{.Job.Message}}</p>{{end}}
       <dl class="metadata">
         {{with .Job.Invocation}}
@@ -37,12 +38,12 @@
       {{end}}
       <div class="actions">
         {{if .CanCancel}}
-        <form action="/escaneos/{{.Job.ID}}/cancelar" method="post">
+        <form id="cancel-scan" action="/escaneos/{{.Job.ID}}/cancelar" method="post">
           <input type="hidden" name="csrf" value="{{.CSRF}}">
           <button class="secondary" type="submit">Cancelar escaneo</button>
         </form>
         {{end}}
-        {{if .Job.Active}}<a href="/escaneos/{{.Job.ID}}">Actualizar estado</a>{{end}}
+        {{if .Job.Active}}<a id="refresh-scan" href="/escaneos/{{.Job.ID}}">Actualizar estado</a>{{end}}
         {{if .Job.ReportID}}<a class="button" href="/informes/{{.Job.ReportID}}">Abrir informe</a>{{end}}
         {{if and .Job.HasPartialXML (not .PartialIssue)}}<a href="/escaneos/{{.Job.ID}}/xml-parcial">Descargar XML parcial</a>{{end}}
         {{if .Job.CanExportIncomplete}}<a class="button" href="/escaneos/{{.Job.ID}}/evidencias.zip">Descargar evidencias ZIP</a>{{end}}
