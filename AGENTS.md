@@ -21,7 +21,7 @@ Actualizado el 23 de noviembre de 2026.
 
 ## Desarrollo y validación
 
-- Ejecuta las pruebas de plataforma únicamente en **Windows y Kali GNU/Linux Rolling**. Usa el Windows principal del equipo para la validación habitual. Cuando ambas pasen, continúa con el siguiente trabajo acordado y reúne los avances hasta el siguiente hito relevante.
+- Ejecuta las pruebas de plataforma únicamente en **Windows y Kali GNU/Linux Rolling**. Usa el Windows principal del equipo, Windows 11 Pro 26H2 x64, como referencia de validación para Windows. Esta decisión actualiza la referencia inicial a 25H2 del PRD. Cuando ambas pasen, continúa con el siguiente trabajo acordado y reúne los avances hasta el siguiente hito relevante.
 - Desde la raíz, usa `go test ./...`, `go vet ./...` y `go mod verify` según el cambio. En la VM de Kali se puede ejecutar la batería compilada para Linux desde Windows. Una compilación cruzada confirma que el código compila, y el resultado en Kali se registra al ejecutar la batería dentro de la VM.
 - Para las pruebas del ejecutable, usa `-port 0`, una carpeta temporal con `-data-dir` y los archivos de `examples/`. Para verificar Nmap de extremo a extremo, usa un servicio temporal en `127.0.0.1` dentro de la plataforma de prueba.
 - En `rc.16` pasaron las 30 pruebas automatizadas en Windows y Kali. En ambos se restauró con el ejecutable empaquetado una copia creada con `rc.12`. En Kali Rolling x86-64, Nmap 7.991 detectó un servicio local y el diagnóstico persistió tras reiniciar. El 15 de noviembre pasaron tres pruebas de cierre forzado en Kali Rolling x86-64 con el kernel `7.2.15+kali-amd64`. El proceso hijo simulado terminó, el reinicio recuperó la ejecución como interrumpida y se pudo iniciar y cancelar otra ejecución.
@@ -67,5 +67,4 @@ Actualizado el 23 de noviembre de 2026.
 ## Tareas pendientes
 
 1. Publicar la versión previa consolidada con sus dos ZIP y `SHA256SUMS` en GitHub cuando se solicite esa publicación.
-2. Cerrar la matriz de compatibilidad para la primera estable. La prueba de Windows 11 25H2 x64, referencia del PRD, cubre las pruebas automatizadas y el uso del ZIP sin Nmap. Completar la validación en esa versión antes de anunciar su compatibilidad.
-3. Habilitar los reportes privados en GitHub antes de la primera estable y verificar que el formulario esté disponible. El canal es independiente de la [política de seguridad](SECURITY.md).
+2. Habilitar los reportes privados en GitHub antes de la primera estable y verificar que el formulario esté disponible. El canal es independiente de la [política de seguridad](SECURITY.md).

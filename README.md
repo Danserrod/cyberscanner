@@ -169,8 +169,9 @@ Las pruebas cubren la importación y reapertura del historial, los perfiles, el 
 | Plataforma | Estado de validación |
 |---|---|
 | Windows 11 Pro 26H2 x64 | El 19 de noviembre de 2026, el ZIP de `v0.1.0-rc.16` pasó en el equipo principal (compilación `26300.9974`). Nmap 7.991 detectó un servicio temporal en `127.0.0.1` y el resultado persistió tras reiniciar. Pasaron la importación, los PDF de informe y comparación, la verificación del ZIP de evidencias y la restauración de una copia de `rc.12`. En validaciones anteriores pasaron las pruebas automatizadas, `go vet` y el cierre forzado con un proceso simulado. |
-| Windows 11 Pro 25H2 x64 | Validación parcial del 15 de noviembre de 2026 (compilación `26200.6584`). Pasaron las 30 pruebas automatizadas, el arranque desde el ZIP, la importación del ejemplo y el aviso de que faltaba Nmap. Queda pendiente el recorrido completo con Nmap. |
 | Kali GNU/Linux Rolling x86-64 | El 14 de noviembre de 2026, `v0.1.0-rc.16` pasó las 30 pruebas automatizadas en VirtualBox. Se verificaron la restauración de una copia de `rc.12`, la importación, el seguimiento, las evidencias y la persistencia tras reiniciar. Nmap 7.991 detectó un servicio temporal en el bucle local. El 15 de noviembre, con el kernel `7.2.15+kali-amd64`, pasaron tres pruebas de cierre forzado del paquete del commit `46965a0`. En cada prueba, SIGKILL detuvo CyberScanner y el proceso hijo simulado. Al reiniciar se recuperó la ejecución como interrumpida, se pudo iniciar otra y se comprobó su cancelación. |
+
+La referencia de validación para Windows es Windows 11 Pro 26H2 x64 en el equipo principal. Como antecedente, el 15 de noviembre de 2026, Windows 11 Pro 25H2 x64 (compilación `26200.6584`) pasó 30 pruebas automatizadas, el arranque desde el ZIP, la importación del ejemplo y el aviso de que faltaba Nmap.
 
 Para cada validación, registra la versión y edición del sistema, la arquitectura y la versión de Nmap. La importación de XML y el ejemplo integrado funcionan aunque Nmap no esté instalado.
 
