@@ -38,6 +38,10 @@ Actualizado el 23 de noviembre de 2026.
 - Para las pruebas del ejecutable, usa `-port 0`, una carpeta temporal con `-data-dir` y los archivos de `examples/`. Para verificar Nmap de extremo a extremo, usa un servicio temporal en `127.0.0.1` dentro de la plataforma de prueba.
 - Para generar los paquetes, sigue [la guía de publicación](docs/PUBLICACION.md). Registra la versión probada, el sistema, la versión de Nmap y el resultado. Usa [el README](README.md) para el uso de la aplicación y [el changelog](CHANGELOG.md) para los cambios por candidato.
 
+### Rama de desarrollo después de rc.25
+
+- **Uso del historial actual.** En Copia del historial se pueden consultar la ruta del SQLite activo, el tamaño del archivo, el espacio interno reutilizable y los tamaños de los informes, los XML parciales y los diagnósticos. Pasaron 60 pruebas en Windows y 59 en Kali. La prueba de recuperación verifica los tamaños antes y después de borrar registros en una copia separada.
+
 ### Historial de validaciones anteriores
 
 - En `rc.16` pasaron las 30 pruebas automatizadas en Windows y Kali. En ambos se restauró con el ejecutable empaquetado una copia creada con `rc.12`. En Kali Rolling x86-64, Nmap 7.991 detectó un servicio local y el diagnóstico persistió tras reiniciar. El 15 de noviembre pasaron tres pruebas de cierre forzado en Kali Rolling x86-64 con el kernel `7.2.15+kali-amd64`. El proceso hijo simulado terminó, el reinicio recuperó la ejecución como interrumpida y se pudo iniciar y cancelar otra ejecución.

@@ -158,7 +158,8 @@ func TestScanStopsAndReleasesSlot(t *testing.T) {
 		timeout          time.Duration
 		cancel, fail     bool
 	}{
-		{name: "cancelación", finalState: "cancelado", timeout: time.Second, cancel: true},
+		// La cancelación se comprueba de forma explícita. El caso de límite usa su propio plazo corto.
+		{name: "cancelación", finalState: "cancelado", timeout: time.Minute, cancel: true},
 		{name: "límite", finalState: "tiempo agotado", timeout: 30 * time.Millisecond},
 		{name: "fallo", finalState: "fallido", timeout: time.Second, fail: true},
 	} {
@@ -189,12 +190,13 @@ func TestScanStopsAndReleasesSlot(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			id, err := s.start(t.Context(), s.prepare(spec, s.diagnose(t.Context()), scanDestination{}, "").ID)
+			diagnostic := s.diagnose(t.Context())
+			id, err := s.start(t.Context(), s.prepare(spec, diagnostic, scanDestination{}, "").ID)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if test.cancel {
-				if _, err := s.start(t.Context(), s.prepare(spec, s.diagnose(t.Context()), scanDestination{}, "").ID); err != errScanBusy {
+				if _, err := s.start(t.Context(), s.prepare(spec, diagnostic, scanDestination{}, "").ID); err != errScanBusy {
 					t.Fatalf("se esperaba un escaneo activo: %v", err)
 				}
 				if s.stop("otro escaneo") || !s.stop(id) {
@@ -262,7 +264,7 @@ func TestScanStopsAndReleasesSlot(t *testing.T) {
 					t.Fatal("se mostró un código de salida que no estaba disponible")
 				}
 			}
-			if _, err := s.start(t.Context(), s.prepare(spec, s.diagnose(t.Context()), scanDestination{}, "").ID); err != nil {
+			if _, err := s.start(t.Context(), s.prepare(spec, diagnostic, scanDestination{}, "").ID); err != nil {
 				t.Fatalf("el escaneo anterior no liberó el turno: %v", err)
 			}
 		})

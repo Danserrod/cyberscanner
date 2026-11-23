@@ -17,10 +17,19 @@ type backupPage struct {
 	Active           *recoveryEntry
 	OpenURL          string
 	RecoveredDBSize  string
+	Storage          *historyStorage
 }
 
-func (a *app) renderBackup(w http.ResponseWriter, status int, message string) {
+func (a *app) renderBackup(w http.ResponseWriter, r *http.Request, status int, message string) {
 	page := backupPage{CSRF: a.csrfKey, Error: message, RestoreAvailable: a.recovery != nil}
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
+		storage, err := a.history.storage(r.Context())
+		if err == nil {
+			page.Storage = &storage
+		} else if r.Context().Err() == nil {
+			log.Printf("CyberScanner: consultar el uso del historial: %v", err)
+		}
+	}
 	if a.recovery != nil {
 		if a.recovery.mu.TryLock() {
 			if a.recovery.active != nil {
@@ -58,7 +67,7 @@ func (a *app) restoreBackupInBrowser(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxBackupUpload)
 	parts, err := r.MultipartReader()
 	if err != nil {
-		a.renderBackup(w, http.StatusBadRequest, "Selecciona un archivo de copia del historial.")
+		a.renderBackup(w, r, http.StatusBadRequest, "Selecciona un archivo de copia del historial.")
 		return
 	}
 	csrf, err := parts.NextPart()
@@ -78,11 +87,11 @@ func (a *app) restoreBackupInBrowser(w http.ResponseWriter, r *http.Request) {
 			a.recoveryResult(w, r, err)
 			return
 		}
-		a.renderBackup(w, http.StatusBadRequest, "Selecciona un archivo de copia del historial.")
+		a.renderBackup(w, r, http.StatusBadRequest, "Selecciona un archivo de copia del historial.")
 		return
 	}
 	if file.FormName() != "copia" || file.FileName() == "" {
-		a.renderBackup(w, http.StatusBadRequest, "Selecciona un archivo de copia del historial.")
+		a.renderBackup(w, r, http.StatusBadRequest, "Selecciona un archivo de copia del historial.")
 		return
 	}
 	a.recoveryResult(w, r, a.recovery.restore(r.Context(), file))
@@ -106,20 +115,20 @@ func (a *app) recoveryResult(w http.ResponseWriter, r *http.Request, err error) 
 	case err == nil:
 		http.Redirect(w, r, "/historial/copia", http.StatusSeeOther)
 	case errors.As(err, &limit):
-		a.renderBackup(w, http.StatusRequestEntityTooLarge, "La carga supera 256 MiB. Usa la opción de terminal para abrir esta copia.")
+		a.renderBackup(w, r, http.StatusRequestEntityTooLarge, "La carga supera 256 MiB. Usa la opción de terminal para abrir esta copia.")
 	case errors.Is(err, io.ErrUnexpectedEOF):
-		a.renderBackup(w, http.StatusBadRequest, "La carga de la copia quedó incompleta. Selecciona el archivo y vuelve a intentarlo.")
+		a.renderBackup(w, r, http.StatusBadRequest, "La carga de la copia quedó incompleta. Selecciona el archivo y vuelve a intentarlo.")
 	case errors.Is(err, errInvalidHistoryBackup):
-		a.renderBackup(w, http.StatusUnprocessableEntity, err.Error())
+		a.renderBackup(w, r, http.StatusUnprocessableEntity, err.Error())
 	case errors.Is(err, errRecoveryBusy), errors.Is(err, errRecoveryOpen):
-		a.renderBackup(w, http.StatusConflict, err.Error())
+		a.renderBackup(w, r, http.StatusConflict, err.Error())
 	case errors.Is(err, errRecoveryMissing):
-		a.renderBackup(w, http.StatusNotFound, err.Error())
+		a.renderBackup(w, r, http.StatusNotFound, err.Error())
 	case errors.Is(err, errRecoverySaved):
 		log.Printf("CyberScanner: abrir una copia guardada: %v", err)
-		a.renderBackup(w, http.StatusInternalServerError, errRecoverySaved.Error())
+		a.renderBackup(w, r, http.StatusInternalServerError, errRecoverySaved.Error())
 	default:
 		log.Printf("CyberScanner: recuperar el historial: %v", err)
-		a.renderBackup(w, http.StatusInternalServerError, "No se pudo recuperar la copia. Comprueba el espacio libre y consulta la terminal.")
+		a.renderBackup(w, r, http.StatusInternalServerError, "No se pudo recuperar la copia. Comprueba el espacio libre y consulta la terminal.")
 	}
 }

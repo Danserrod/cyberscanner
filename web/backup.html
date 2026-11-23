@@ -14,7 +14,23 @@
       <a href="/#historial">Volver al historial</a>
     </div>
     {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
-    <section class="panel scan-panel" aria-labelledby="backup-title">
+    {{with .Storage}}
+    <section class="panel scan-panel" aria-labelledby="storage-title">
+      <h2 id="storage-title">Uso del historial actual</h2>
+      <dl class="metadata">
+        <div><dt>Archivo SQLite</dt><dd>{{.DatabaseSize}}</dd></div>
+        <div><dt>Espacio reutilizable en SQLite</dt><dd>{{.ReusableSize}}</dd></div>
+        <div><dt>HTML y XML de informes</dt><dd>{{.ReportSize}}</dd></div>
+        <div><dt>XML parciales</dt><dd>{{.PartialSize}}</dd></div>
+        <div><dt>Diagnósticos</dt><dd>{{.DiagnosticSize}}</dd></div>
+      </dl>
+      <p class="hint">El archivo SQLite contiene estos datos. Después de eliminar registros, SQLite puede reutilizar espacio del mismo archivo.</p>
+      <p class="hint fingerprint"><code>{{.Path}}</code></p>
+    </section>
+    {{else}}
+    {{if not .Error}}<p class="hint">El tamaño del historial no está disponible.</p>{{end}}
+    {{end}}
+    <section class="panel scan-panel{{if .Storage}} history{{end}}" aria-labelledby="backup-title">
       <h2 id="backup-title">Guardar una copia</h2>
       <p class="hint">Descarga un archivo de base de datos con tus informes, ejecuciones y perfiles. Guárdalo en un lugar privado.</p>
       <form action="/historial/copia" method="post">

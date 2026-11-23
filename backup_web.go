@@ -10,8 +10,8 @@ import (
 	"time"
 )
 
-func (a *app) viewBackup(w http.ResponseWriter, _ *http.Request) {
-	a.renderBackup(w, http.StatusOK, "")
+func (a *app) viewBackup(w http.ResponseWriter, r *http.Request) {
+	a.renderBackup(w, r, http.StatusOK, "")
 }
 
 func (a *app) downloadHistoryBackup(w http.ResponseWriter, r *http.Request) {

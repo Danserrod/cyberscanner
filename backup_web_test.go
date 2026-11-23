@@ -65,7 +65,9 @@ func TestHistoryBackupOpensInSeparateDirectory(t *testing.T) {
 	call := localTestHandler(a)
 	assertResponse(t, call(http.MethodGet, "/", nil).Result(), http.StatusOK, route)
 	assertResponse(t, call(http.MethodGet, route, nil).Result(), http.StatusOK,
-		"Descargar copia del historial", "Abrir una copia", "-data-dir")
+		"Descargar copia del historial", "Abrir una copia", "-data-dir", "Uso del historial actual",
+		"<dt>XML parciales</dt><dd>"+formatByteSize(int64(len(partial)))+"</dd>",
+		"<dt>Diagnósticos</dt><dd>"+formatByteSize(int64(len(job.Diagnostic.Output)))+"</dd>")
 	assertResponse(t, call(http.MethodPost, route, nil).Result(), http.StatusForbidden)
 
 	response := call(http.MethodPost, route, url.Values{"csrf": {a.csrfKey}})
@@ -115,6 +117,14 @@ func TestHistoryBackupOpensInSeparateDirectory(t *testing.T) {
 	if _, err := store.entry(ctx, reportID); err != nil {
 		t.Fatalf("un cambio en la copia afectó al historial original: %v", err)
 	}
+	if err := copied.deleteScanRun(ctx, job.ID); err != nil {
+		t.Fatal(err)
+	}
+	copiedCall := localTestHandler(newApp(copied, "127.0.0.1:8080"))
+	assertResponse(t, copiedCall(http.MethodGet, route, nil).Result(), http.StatusOK,
+		"<dt>HTML y XML de informes</dt><dd>0 B</dd>", "<dt>XML parciales</dt><dd>0 B</dd>", "<dt>Diagnósticos</dt><dd>0 B</dd>")
+	assertResponse(t, call(http.MethodGet, route, nil).Result(), http.StatusOK,
+		"<dt>XML parciales</dt><dd>"+formatByteSize(int64(len(partial)))+"</dd>")
 	if err := restoreHistory(ctx, backup, dir); err == nil {
 		t.Fatal("se aceptó sobrescribir la carpeta recuperada")
 	}

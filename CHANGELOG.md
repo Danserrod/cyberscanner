@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## En desarrollo
+
+- Copia del historial muestra la ruta y el tamaño del archivo SQLite activo, el espacio interno reutilizable y los tamaños de los informes, los XML parciales y los diagnósticos guardados.
+
 ## v0.1.0-rc.25 · 2026-11-23
 
 - El PDF del inventario incluye el DNS revisado, las direcciones resueltas, la versión comprobada de Nmap y la revisión del perfil cuando están guardados.
