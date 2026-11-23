@@ -295,6 +295,7 @@ type scanJob struct {
 	Spec                          scanSpec
 	StartedAt, FinishedAt         time.Time
 	HasPartialXML, ResultNotSaved bool
+	EvidenceBytes                 int64
 	Diagnostic                    scanDiagnostic
 	Greetings                     serviceGreetings
 }

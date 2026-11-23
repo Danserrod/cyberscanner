@@ -71,7 +71,7 @@ En una ejecución finalizada, **Cargar configuración** abre un borrador con la 
 
 Para eliminar una ejecución finalizada, pulsa **Eliminar** en **Ejecuciones** y revisa la IP, la fecha y los archivos asociados antes de confirmar. Se borran juntos el registro y su informe o XML parcial guardado. Las copias descargadas se gestionan desde la carpeta de destino. Para los escaneos en curso está disponible **Cancelar escaneo**.
 
-En **Ejecuciones**, puedes combinar los filtros de IP o DNS, estado, fechas UTC y nombre completo del perfil registrado. La lista muestra la duración registrada al cerrar cada ejecución y ofrece acceso directo a sus evidencias o al XML parcial si está disponible.
+En **Ejecuciones**, puedes combinar los filtros de IP o DNS, estado, fechas UTC y nombre completo del perfil registrado. La lista muestra la duración registrada al cerrar cada ejecución, el tamaño de las evidencias guardadas y acceso directo a los archivos disponibles. El tamaño también se muestra antes de eliminar una ejecución e incluye el informe asociado, el XML parcial y el diagnóstico cuando están guardados.
 
 Abre **Ver estado** para consultar el código de salida registrado y los primeros 2 KiB de mensajes de diagnóstico de Nmap. Se guardan con la ejecución y la interfaz indica si la salida se recortó. Esta información se registra a partir de `v0.1.0-rc.9`.
 

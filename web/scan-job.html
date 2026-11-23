@@ -24,6 +24,7 @@
         {{if .Job.Spec.ReadGreeting}}<div><dt>Lectura de saludos</dt><dd>Activada</dd></div>{{end}}
         {{if .Job.Spec.ReadCertificate}}<div><dt>Certificado TLS</dt><dd>Activado</dd></div>{{end}}
         {{if .Job.FinishedDate}}<div><dt>{{if .Job.ResultNotSaved}}Fin de ejecución{{else}}Cierre registrado{{end}}</dt><dd>{{.Job.FinishedDate}}</dd></div>{{end}}
+        {{if .Job.CanDelete}}<div><dt>Tamaño de evidencias guardadas</dt><dd>{{.Job.EvidenceSize}}</dd></div>{{end}}
         {{if .Job.Diagnostic.ExitCode}}<div><dt>Código de salida de Nmap</dt><dd>{{.Job.Diagnostic.ExitCode}}</dd></div>{{end}}
       </dl>
       {{with .Job.Invocation}}{{template "scan-invocation-args" .}}{{end}}

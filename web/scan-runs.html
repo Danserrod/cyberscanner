@@ -65,7 +65,7 @@
           <td>{{if .FinishedDate}}{{.Duration}}{{else}}—{{end}}</td>
           <td>{{if .Spec.ProfileName}}{{.Spec.ProfileName}}{{else}}Personalizado{{end}}</td>
           <td>{{.State}}</td>
-          <td><div class="actions">
+          <td>{{if .EvidenceBytes}}<span>{{.EvidenceSize}}</span>{{end}}<div class="actions">
             {{if .ReportID}}<a href="/informes/{{.ReportID}}/evidencias">Ver evidencias</a>{{end}}
             {{if .HasPartialXML}}<a href="/escaneos/{{.ID}}/xml-parcial">XML parcial</a>{{end}}
             {{if .CanExportIncomplete}}<a href="/escaneos/{{.ID}}/evidencias.zip">Descargar ZIP</a>{{end}}

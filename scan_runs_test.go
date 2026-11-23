@@ -98,6 +98,7 @@ func TestDeleteFinishedScanAndItsEvidence(t *testing.T) {
 	assertResponse(t, call(http.MethodGet, partialRoute+"/eliminar", nil).Result(), http.StatusConflict, "debe terminar")
 	assertResponse(t, call(http.MethodPost, partialRoute+"/eliminar", csrf).Result(), http.StatusConflict, "debe terminar")
 	complete.State, complete.FinishedAt = "completado", started
+	complete.Diagnostic.Output = "Diagnóstico completo"
 	reportID, err := a.persistReport(ctx, "Nmap de ejemplo", exampleXML, &complete)
 	if err != nil {
 		t.Fatal(err)
@@ -107,15 +108,26 @@ func TestDeleteFinishedScanAndItsEvidence(t *testing.T) {
 		t.Fatal(err)
 	}
 	partial.State, partial.FinishedAt = "cancelado", started
-	if err := store.finishScan(ctx, partial, []byte("<nmaprun>")); err != nil {
+	partial.Diagnostic.Output = "Diagnóstico parcial"
+	const partialXML = "<nmaprun>"
+	if err := store.finishScan(ctx, partial, []byte(partialXML)); err != nil {
 		t.Fatal(err)
 	}
+	report, err := store.entry(ctx, reportID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	completeSize := formatByteSize(report.EvidenceBytes + int64(len(complete.Diagnostic.Output)))
+	partialSize := formatByteSize(int64(len(partialXML) + len(partial.Diagnostic.Output)))
 	assertResponse(t, call(http.MethodGet, "/escaneos", nil).Result(), http.StatusOK,
-		completeRoute+"/eliminar", partialRoute+"/eliminar")
+		completeRoute+"/eliminar", partialRoute+"/eliminar", "<span>"+completeSize+"</span>", "<span>"+partialSize+"</span>")
 	assertResponse(t, call(http.MethodGet, completeRoute+"/eliminar", nil).Result(), http.StatusOK,
-		"Eliminar ejecución", "127.0.0.1", "completado", "/informes/"+reportID+"/evidencias")
+		"Eliminar ejecución", "127.0.0.1", "completado", "/informes/"+reportID+"/evidencias",
+		"<dt>Tamaño de evidencias guardadas</dt><dd>"+completeSize+"</dd>")
 	assertResponse(t, call(http.MethodGet, partialRoute+"/eliminar", nil).Result(), http.StatusOK,
-		"cancelado", partialRoute+"/xml-parcial")
+		"cancelado", partialRoute+"/xml-parcial", "<dt>Tamaño de evidencias guardadas</dt><dd>"+partialSize+"</dd>")
+	assertResponse(t, call(http.MethodGet, partialRoute, nil).Result(), http.StatusOK,
+		"<dt>Tamaño de evidencias guardadas</dt><dd>"+partialSize+"</dd>")
 	assertResponse(t, call(http.MethodPost, completeRoute+"/eliminar", nil).Result(), http.StatusForbidden)
 
 	// Simula un fallo al borrar el informe después de iniciar la eliminación de la ejecución.

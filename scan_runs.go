@@ -14,7 +14,10 @@ const scanRunFields = `SELECT id, target, ports, profile_name, state, message, s
 
 const scanRunOptions = scanRunFields + `, read_greeting, read_certificate`
 const scanRunInvocation = scanRunOptions + `, invocation`
-const selectScanRun = scanRunInvocation + `, partial_xml_sha256 FROM scan_runs`
+const selectScanRun = scanRunInvocation + `, partial_xml_sha256,
+	coalesce(octet_length(partial_xml), 0) + coalesce(octet_length(diagnostic), 0)
+		+ coalesce((SELECT ` + historyEvidenceSize + ` FROM imports WHERE imports.id = scan_runs.report_id), 0)
+	FROM scan_runs`
 const selectPartialXML = `SELECT partial_xml, partial_xml_sha256 FROM scan_runs WHERE id = ?
 	AND (partial_xml IS NOT NULL OR partial_xml_sha256 != '')`
 
@@ -27,6 +30,8 @@ func (job scanJob) CanExportIncomplete() bool {
 func (job scanJob) CanDelete() bool {
 	return !job.Active() && !job.FinishedAt.IsZero() && !job.ResultNotSaved
 }
+
+func (job scanJob) EvidenceSize() string { return formatByteSize(job.EvidenceBytes) }
 
 func (job scanJob) Duration() string {
 	millis := max(0, job.FinishedAt.UnixMilli()-job.StartedAt.UnixMilli())
@@ -100,7 +105,7 @@ func readScanRun(row interface{ Scan(...any) error }) (scanJob, error) {
 	var finished sql.NullInt64
 	err := row.Scan(&job.ID, &target, &job.Spec.Ports, &job.Spec.ProfileName, &job.State, &job.Message,
 		&started, &finished, &job.ReportID, &job.HasPartialXML,
-		&job.Diagnostic.ExitCode, &job.Diagnostic.Output, &job.Diagnostic.Truncated, &job.Spec.ReadGreeting, &job.Spec.ReadCertificate, &invocation, &job.PartialXMLSHA256)
+		&job.Diagnostic.ExitCode, &job.Diagnostic.Output, &job.Diagnostic.Truncated, &job.Spec.ReadGreeting, &job.Spec.ReadCertificate, &invocation, &job.PartialXMLSHA256, &job.EvidenceBytes)
 	if err != nil {
 		return scanJob{}, err
 	}

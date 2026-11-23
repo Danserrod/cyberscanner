@@ -2,6 +2,8 @@
 
 ## En desarrollo
 
+- Las ejecuciones muestran el tamaño de sus evidencias guardadas en el historial, el detalle y la confirmación de eliminación.
+
 - El historial puede ordenar los informes por el tamaño combinado de su HTML y XML y conserva ese orden al filtrar y cambiar de página.
 
 - Copia del historial muestra la ruta y el tamaño del archivo SQLite activo, el espacio interno reutilizable y los tamaños de los informes, los XML parciales y los diagnósticos guardados.

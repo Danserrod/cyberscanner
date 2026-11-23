@@ -16,6 +16,7 @@
         <div><dt>Objetivo</dt><dd><code>{{.Job.Spec.Target}}</code></dd></div>
         <div><dt>Inicio</dt><dd>{{.Job.StartedDate}}</dd></div>
         <div><dt>Estado</dt><dd>{{.Job.State}}</dd></div>
+        <div><dt>Tamaño de evidencias guardadas</dt><dd>{{.Job.EvidenceSize}}</dd></div>
         {{if .Job.ReportID}}<div><dt>Archivos guardados</dt><dd><a href="/informes/{{.Job.ReportID}}/evidencias">Informe y evidencias</a></dd></div>{{end}}
         {{if .Job.HasPartialXML}}<div><dt>Salida parcial</dt><dd><a href="/escaneos/{{.Job.ID}}/xml-parcial">Descargar XML parcial</a></dd></div>{{end}}
       </dl>

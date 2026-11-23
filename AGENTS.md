@@ -44,6 +44,8 @@ Actualizado el 23 de noviembre de 2026.
 
 - **Informes por tamaño.** Desde el historial o el resumen de almacenamiento se pueden localizar los informes con mayor tamaño combinado de HTML y XML. El orden se aplica antes de paginar y conserva los filtros. Pasaron 60 pruebas en Windows y 59 en Kali con comprobaciones de orden, desempate y paginación.
 
+- **Evidencias por ejecución.** La lista, el detalle y la confirmación de eliminación muestran el tamaño guardado de los informes asociados, los XML parciales y el diagnóstico. Pasaron 60 pruebas en Windows y 59 en Kali con casos de ejecuciones completadas y parciales.
+
 ### Historial de validaciones anteriores
 
 - En `rc.16` pasaron las 30 pruebas automatizadas en Windows y Kali. En ambos se restauró con el ejecutable empaquetado una copia creada con `rc.12`. En Kali Rolling x86-64, Nmap 7.991 detectó un servicio local y el diagnóstico persistió tras reiniciar. El 15 de noviembre pasaron tres pruebas de cierre forzado en Kali Rolling x86-64 con el kernel `7.2.15+kali-amd64`. El proceso hijo simulado terminó, el reinicio recuperó la ejecución como interrumpida y se pudo iniciar y cancelar otra ejecución.
