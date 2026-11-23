@@ -64,10 +64,14 @@ func TestHistoryBackupOpensInSeparateDirectory(t *testing.T) {
 	assertResponse(t, guest.Result(), http.StatusUnauthorized)
 	call := localTestHandler(a)
 	assertResponse(t, call(http.MethodGet, "/", nil).Result(), http.StatusOK, route)
-	assertResponse(t, call(http.MethodGet, route, nil).Result(), http.StatusOK,
+	page := assertResponse(t, call(http.MethodGet, route, nil).Result(), http.StatusOK,
 		"Descargar copia del historial", "Abrir una copia", "-data-dir", "Uso del historial actual", "/?orden=tamano#historial",
+		"<dt>Espacio disponible en el volumen</dt><dd>",
 		"<dt>XML parciales</dt><dd>"+formatByteSize(int64(len(partial)))+"</dd>",
 		"<dt>Diagnósticos</dt><dd>"+formatByteSize(int64(len(job.Diagnostic.Output)))+"</dd>")
+	if strings.Contains(page, "<dt>Espacio disponible en el volumen</dt><dd>No disponible</dd>") {
+		t.Fatal("no se pudo consultar el volumen del historial de prueba")
+	}
 	assertResponse(t, call(http.MethodPost, route, nil).Result(), http.StatusForbidden)
 
 	response := call(http.MethodPost, route, url.Values{"csrf": {a.csrfKey}})

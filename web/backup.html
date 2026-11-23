@@ -19,6 +19,7 @@
       <h2 id="storage-title">Uso del historial actual</h2>
       <dl class="metadata">
         <div><dt>Archivo SQLite</dt><dd>{{.DatabaseSize}}</dd></div>
+        <div><dt>Espacio disponible en el volumen</dt><dd>{{if .VolumeFree}}{{.VolumeFree}}{{else}}No disponible{{end}}</dd></div>
         <div><dt>Espacio reutilizable en SQLite</dt><dd>{{.ReusableSize}}</dd></div>
         <div><dt>HTML y XML de informes</dt><dd>{{.ReportSize}}</dd></div>
         <div><dt>XML parciales</dt><dd>{{.PartialSize}}</dd></div>

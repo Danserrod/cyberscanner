@@ -2,12 +2,14 @@ package main
 
 import (
 	"context"
+	"math"
 	"os"
+	"path/filepath"
 )
 
 type historyStorage struct {
 	Path                                    string
-	DatabaseSize, ReusableSize              string
+	DatabaseSize, ReusableSize, VolumeFree  string
 	ReportSize, PartialSize, DiagnosticSize string
 }
 
@@ -24,8 +26,15 @@ func (store *historyStore) storage(ctx context.Context) (historyStorage, error) 
 	if err != nil {
 		return historyStorage{}, err
 	}
-	return historyStorage{
+	storage := historyStorage{
 		Path: store.path, DatabaseSize: formatByteSize(info.Size()), ReusableSize: formatByteSize(reusable),
 		ReportSize: formatByteSize(reports), PartialSize: formatByteSize(partial), DiagnosticSize: formatByteSize(diagnostics),
-	}, nil
+	}
+	resolvedPath, err := filepath.EvalSymlinks(store.path)
+	if err == nil {
+		if available, err := volumeAvailableBytes(filepath.Dir(resolvedPath)); err == nil {
+			storage.VolumeFree = formatByteSize(int64(min(available, math.MaxInt64)))
+		}
+	}
+	return storage, nil
 }

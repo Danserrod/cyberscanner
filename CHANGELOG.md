@@ -6,7 +6,7 @@
 
 - El historial puede ordenar los informes por el tamaño combinado de su HTML y XML y conserva ese orden al filtrar y cambiar de página.
 
-- Copia del historial muestra la ruta y el tamaño del archivo SQLite activo, el espacio interno reutilizable y los tamaños de los informes, los XML parciales y los diagnósticos guardados.
+- Copia del historial muestra la ruta y el tamaño del archivo SQLite activo, el espacio disponible en el volumen, el espacio interno reutilizable y los tamaños de los informes, los XML parciales y los diagnósticos guardados.
 
 ## v0.1.0-rc.25 · 2026-11-23
 
