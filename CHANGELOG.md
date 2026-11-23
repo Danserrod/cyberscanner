@@ -1,6 +1,6 @@
 # Cambios de CyberScanner
 
-## En desarrollo
+## v0.1.0-rc.26 · 2026-11-23
 
 - Las ejecuciones muestran el tamaño de sus evidencias guardadas en el historial, el detalle y la confirmación de eliminación.
 

@@ -28,7 +28,7 @@ chmod +x cyberscanner-linux-amd64
 3. Cierra y vuelve a abrir CyberScanner. El informe de ejemplo debe seguir en el historial.
 4. Para ejecutar escaneos, instala Nmap por separado y comprueba su ruta y versión en **Diagnóstico de Nmap**. Usa **Nuevo escaneo** con una IP propia o autorizada. Para una prueba local puedes usar `127.0.0.1` y el perfil **Web**. Los puertos abiertos dependen de los servicios que tengas en ejecución. [Descargas oficiales de Nmap](https://nmap.org/download.html)
 
-El historial se guarda en los datos locales del usuario. Puedes seleccionar otra carpeta con `-data-dir`. La importación de XML y la comparación de informes también funcionan con una instalación de CyberScanner sola.
+El historial se guarda en los datos locales del usuario. Puedes seleccionar otra carpeta con `-data-dir`. La importación de XML y la comparación de informes también funcionan con una instalación de CyberScanner sola. En **Historial → Copia del historial** puedes consultar el tamaño del SQLite activo, el espacio disponible y el tamaño de los informes, XML parciales y diagnósticos guardados.
 
 ## Actualizar desde una versión anterior
 
