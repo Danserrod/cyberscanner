@@ -1,6 +1,6 @@
 # Cambios de CyberScanner
 
-## En desarrollo
+## v0.1.0-rc.22 · 2026-11-23
 
 - SQLite aplica los filtros y la paginación del historial de informes. La aplicación carga solo las filas de la página visible.
 

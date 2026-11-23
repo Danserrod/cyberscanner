@@ -8,7 +8,7 @@ Desde la carpeta del proyecto, con PowerShell 7 y Go instalados, ejecuta:
 go mod verify
 go test ./...
 go vet ./...
-pwsh -File ./scripts/package.ps1 -Version v0.1.0-rc.21
+pwsh -File ./scripts/package.ps1 -Version v0.1.0-rc.22
 ```
 
 El script genera dos ZIP x86-64 y `SHA256SUMS` en `dist/paquetes`. Puedes pasar `-GoCommand` con la ruta de un compilador concreto y `-OutputDirectory` con otra carpeta. Se registra la versión de Go y la lista de módulos por plataforma dentro de cada paquete.
