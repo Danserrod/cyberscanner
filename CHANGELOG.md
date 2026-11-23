@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## En desarrollo
+
+- El historial y la comparación también buscan por el nombre DNS revisado y el perfil registrado en el escaneo.
+
 ## v0.1.0-rc.23 · 2026-11-23
 
 - Las rutas con sesión comprueban el origen también al leer informes y evidencias. Los POST desde otro puerto local se rechazan si el navegador los marca como procedentes de otro origen del mismo sitio.

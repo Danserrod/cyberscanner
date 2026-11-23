@@ -93,7 +93,7 @@ Si el puerto está ocupado, usa `go run . -port 0` para elegir uno libre. El his
 
 El historial muestra hasta 25 informes por página y conserva los filtros al navegar entre páginas.
 
-En **Historial**, busca por nombre del informe, ID, dirección IPv4 o IPv6 o nombre del equipo registrado. Una IP completa se compara con las direcciones del inventario. Puedes combinar la búsqueda con un intervalo de fechas de registro (UTC) y con el filtro de puertos abiertos. Las fechas inicial y final se incluyen en el intervalo.
+En **Historial**, busca por nombre del informe, ID, dirección IPv4 o IPv6, nombre del equipo o perfil. Los informes de escaneos también aparecen al buscar el nombre DNS que se revisó al iniciar. Una IP completa se compara con las direcciones del inventario. Puedes combinar la búsqueda con un intervalo de fechas de registro (UTC) y con el filtro de puertos abiertos. Las fechas inicial y final se incluyen en el intervalo.
 
 El resumen muestra el número de informes guardados, cuánto ocupan sus HTML y XML y el tamaño del archivo SQLite. Cada fila indica el tamaño de sus archivos. Para borrar un informe, pulsa **Eliminar**, comprueba el nombre y la fecha y confirma **Eliminar informe**. Se borran el registro y sus archivos almacenados en CyberScanner. Gestiona las copias que hayas descargado desde la carpeta donde las guardaste. SQLite puede reutilizar espacio interno de la base, por lo que el tamaño del archivo SQLite puede conservarse tras borrar un informe.
 
@@ -115,7 +115,7 @@ Un puerto que no aparece individualmente puede estar agrupado por Nmap o fuera d
 
 ## Comparar dos informes
 
-En **Historial**, abre **Comparar informes**, elige un informe base y otro para comparar y pulsa **Comparar**. Puedes buscar por nombre, IP o identificador y recorrer las páginas sin perder la selección. La vista muestra diferencias en puertos abiertos, cambios en los datos de servicio, certificados TLS distintos y direcciones presentes en un solo informe. Se puede usar con informes de escaneos e importaciones anteriores. La comparación y el seguimiento por IP muestran un cambio de certificado cuando dos huellas SHA-256 son distintas en el mismo puerto TCP abierto en ambos informes. Si falta una huella, esa pareja queda fuera de la comparación de certificados.
+En **Historial**, abre **Comparar informes**, elige un informe base y otro para comparar y pulsa **Comparar**. Puedes usar los mismos términos de búsqueda del historial y recorrer las páginas sin perder la selección. La vista muestra diferencias en puertos abiertos, cambios en los datos de servicio, certificados TLS distintos y direcciones presentes en un solo informe. Se puede usar con informes de escaneos e importaciones anteriores. La comparación y el seguimiento por IP muestran un cambio de certificado cuando dos huellas SHA-256 son distintas en el mismo puerto TCP abierto en ambos informes. Si falta una huella, esa pareja queda fuera de la comparación de certificados.
 
 Para probarlo con datos ficticios, pulsa **Cargar ejemplo** e importa `examples/nmap-ejemplo-comparacion.xml`. Compara `nmap-ejemplo.xml` como base con el segundo archivo. En el segundo informe figura abierto el puerto 8080/TCP, el 445/TCP figura cerrado y OpenSSH cambia de 9.6 a 9.7. El 443/TCP coincide.
 

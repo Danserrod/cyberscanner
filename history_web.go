@@ -85,8 +85,13 @@ func (filter historyFilter) sqlConditions() (string, []any) {
 			hostQuery = "\n" + ip.Unmap().String() + "\n"
 		}
 		clauses = append(clauses, `(instr(cyberscanner_lower(source), ?) > 0 OR
-			instr(cyberscanner_lower(id), ?) > 0 OR instr(host_search, ?) > 0)`)
-		args = append(args, query, query, hostQuery)
+			instr(cyberscanner_lower(id), ?) > 0 OR instr(host_search, ?) > 0 OR id IN (
+				SELECT report_id FROM scan_runs WHERE report_id IS NOT NULL AND (
+					instr(cyberscanner_lower(profile_name), ?) > 0 OR
+					CASE WHEN json_valid(invocation) THEN instr(json_extract(invocation, '$.target_name'), ?) > 0 END
+				)
+			))`)
+		args = append(args, query, query, hostQuery, query, query)
 	}
 	if len(clauses) == 0 {
 		return "", nil

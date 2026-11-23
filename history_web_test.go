@@ -160,6 +160,56 @@ func TestDeleteReportRequiresPostAndRemovesEvidence(t *testing.T) {
 	}
 }
 
+func TestReportHistorySearchUsesRecordedDNSAndProfile(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, err := openHistory(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+	a := newApp(store, "127.0.0.1:8080")
+	spec, err := parseScan("127.0.0.1", "443")
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec.ProfileName = "Inventario de ÁMBAR"
+	start := time.Now().UTC()
+	record := scanJob{ID: "prueba-meta", Spec: spec, State: "en curso", StartedAt: start,
+		Invocation: &scanInvocation{TargetName: "inventario.example.test", TimeoutSeconds: 60}}
+	if err := store.beginScan(ctx, record, ""); err != nil {
+		t.Fatal(err)
+	}
+	record.State, record.FinishedAt = "completado", start
+	id, err := a.persistReport(ctx, "Informe generado", exampleXML, &record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := a.persistReport(ctx, "Importación de prueba", exampleXML, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := localTestHandler(a)
+	for _, term := range []string{"INVENTARIO.EXAMPLE.TEST", "ámbar"} {
+		search := "?" + url.Values{"q": {term}}.Encode()
+		markup := assertResponse(t, call(http.MethodGet, "/"+search, nil).Result(), http.StatusOK,
+			"1 de 2 informes", "/informes/"+id)
+		if strings.Contains(markup, "/informes/"+other) {
+			t.Fatalf("una importación sin esos metadatos coincidió con %q", term)
+		}
+		picker := assertResponse(t, call(http.MethodGet, "/comparar"+search, nil).Result(), http.StatusOK,
+			`value="`+id+`"`)
+		if strings.Contains(picker, `value="`+other+`"`) {
+			t.Fatalf("el selector de comparación incluyó una importación sin esos metadatos para %q", term)
+		}
+	}
+	if _, err := store.db.ExecContext(ctx, "UPDATE scan_runs SET invocation = 'no-json' WHERE id = ?", record.ID); err != nil {
+		t.Fatal(err)
+	}
+	assertResponse(t, call(http.MethodGet, "/?q=inventario.example.test", nil).Result(), http.StatusOK,
+		"No hay informes que coincidan")
+}
+
 func TestReportHistoryPaginatesAndKeepsFilters(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
