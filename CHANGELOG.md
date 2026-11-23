@@ -1,6 +1,6 @@
 # Cambios de CyberScanner
 
-## En desarrollo
+## v0.1.0-rc.21 · 2026-11-23
 
 - Diagnóstico de Nmap muestra las opciones de inventario, los avisos de la comprobación de versión y la guía oficial de instalación para la plataforma.
 
