@@ -32,7 +32,7 @@ type profilesPage struct {
 	CSRF             string
 	Error            string
 	CertificateIssue string
-	Stale            bool
+	Stale, Imported  bool
 }
 
 type profilePreview struct {
@@ -84,6 +84,9 @@ func (a *app) profileAction(w http.ResponseWriter, r *http.Request) {
 		page.Form = profile
 	case "eliminar":
 		page.Delete = &profile
+	case "exportar":
+		downloadProfile(w, profile)
+		return
 	default:
 		http.NotFound(w, r)
 		return

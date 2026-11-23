@@ -106,6 +106,7 @@ func (a *app) handler() http.Handler {
 	routes.HandleFunc("GET /perfiles", a.withSession(a.viewProfiles))
 	routes.HandleFunc("GET /perfiles/{id}/{action}", a.withSession(a.profileAction))
 	routes.HandleFunc("POST /perfiles/crear", a.withSession(a.saveProfile))
+	routes.HandleFunc("POST /perfiles/importar", a.withSession(a.importProfile))
 	routes.HandleFunc("POST /perfiles/vista-previa", a.withSession(a.previewProfile))
 	routes.HandleFunc("POST /perfiles/{id}/vista-previa", a.withSession(a.previewProfile))
 	routes.HandleFunc("POST /perfiles/{id}/editar", a.withSession(a.saveProfile))

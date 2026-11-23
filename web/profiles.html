@@ -36,6 +36,7 @@
       <section class="panel" aria-labelledby="profile-form-title">
         <h2 id="profile-form-title">{{if .Form.ID}}Editar perfil{{else}}Crear perfil{{end}}</h2>
         {{if .Stale}}<p><a href="/perfiles/{{.Form.ID}}/editar">Abrir perfil actual</a></p>{{end}}
+        {{if .Imported}}<p class="notice-ok" role="status">Borrador importado. Puedes revisar sus opciones antes de guardarlo.</p>{{end}}
         {{with .Templates}}
         <details class="scan-parameters">
           <summary>Plantillas de perfiles</summary>
@@ -44,6 +45,20 @@
             <li><a href="/perfiles?plantilla={{.Key}}#profile-form-title">{{.Form.Name}}</a> <span class="hint">{{.Description}}</span></li>
             {{end}}
           </ul>
+        </details>
+        {{end}}
+        {{if .Templates}}
+        <details class="scan-parameters">
+          <summary>Importar perfil</summary>
+          <form action="/perfiles/importar" method="post" enctype="multipart/form-data">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <div class="field">
+              <label for="archivo-perfil">Archivo JSON de CyberScanner</label>
+              <input id="archivo-perfil" name="archivo" type="file" accept=".json,application/json" aria-describedby="import-profile-hint" required>
+              <p class="hint" id="import-profile-hint">Hasta 8 KiB.</p>
+            </div>
+            <button class="secondary" type="submit">Cargar borrador</button>
+          </form>
         </details>
         {{end}}
         <form action="{{if .Form.ID}}/perfiles/{{.Form.ID}}/editar{{else}}/perfiles/crear{{end}}" method="post">
@@ -107,6 +122,7 @@
               <td><div class="actions">
                 <a href="/perfiles/{{.ID}}/editar" aria-label="Editar {{.Name}}">Editar</a>
                 <a href="/perfiles/{{.ID}}/duplicar" aria-label="Duplicar {{.Name}}">Duplicar</a>
+                <a href="/perfiles/{{.ID}}/exportar" aria-label="Exportar {{.Name}}">Exportar</a>
                 <a href="/perfiles/{{.ID}}/eliminar" aria-label="Eliminar {{.Name}}">Eliminar</a>
               </div></td>
             </tr>{{end}}</tbody>

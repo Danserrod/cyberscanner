@@ -2,6 +2,8 @@
 
 ## En desarrollo
 
+- Los perfiles se pueden exportar en JSON e importar como borradores editables entre instalaciones.
+
 - Cambiar configuración conserva el destino y las opciones de la revisión como borrador editable. Los cambios requieren una nueva revisión y confirmación. Cuando una comprobación previa impide iniciar, se recuperan los valores para revisarlos de nuevo.
 
 - El estado del escaneo se anuncia sin recargar la página ni interrumpir el uso del teclado. Al finalizar, el enlace permite abrir el resultado.
