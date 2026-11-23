@@ -41,6 +41,30 @@ func TestParseScan(t *testing.T) {
 	}
 }
 
+func TestShortPortRangesNormalizeWithinTheExistingLimit(t *testing.T) {
+	t.Parallel()
+	ports, err := normalizeScanPorts("443, 8000 - 8003,8002,65534-65535")
+	if err != nil || ports != "443,8000,8001,8002,8003,65534,65535" {
+		t.Fatalf("normalización inesperada: %q (%v)", ports, err)
+	}
+	if ports, err := normalizeScanPorts("1-32,15-30"); err != nil || len(strings.Split(ports, ",")) != maxScanPorts {
+		t.Fatalf("no se respetó el límite de puertos distintos: %q (%v)", ports, err)
+	}
+	for _, value := range []string{"1-33", "1-20,100-112", "5-3", "5-", "-5", "0-4", "65535-65536", "2-3-4"} {
+		if _, err := normalizeScanPorts(value); err == nil {
+			t.Errorf("se aceptó un rango inválido: %q", value)
+		}
+	}
+	profile := scanProfile{Name: "Rango de prueba", Ports: "8000-8002"}
+	if err := profile.validate(); err != nil || profile.Ports != "8000,8001,8002" {
+		t.Fatalf("puertos del perfil: %q (%v)", profile.Ports, err)
+	}
+	spec, err := parseScan("127.0.0.1", "443,8000-8002")
+	if err != nil || !strings.Contains(formatNmapArgs(spec.nmapArgs()), "-p 443,8000,8001,8002 ") {
+		t.Fatalf("los parámetros no enumeraron los puertos efectivos: %+v (%v)", spec, err)
+	}
+}
+
 func TestScanUsesReviewedScopeAndSavesReport(t *testing.T) {
 	t.Parallel()
 	history, err := openHistory(t.Context(), t.TempDir())

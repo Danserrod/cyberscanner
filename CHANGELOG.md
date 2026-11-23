@@ -2,6 +2,8 @@
 
 ## En desarrollo
 
+- Los perfiles y el formulario personalizado admiten rangos cortos de puertos. La revisión los convierte en una lista explícita de hasta 32 puertos distintos.
+
 - La comparación de puertos conserva la IP elegida si cambia el orden de las direcciones del XML y muestra los cambios en direcciones secundarias.
 
 - Las ejecuciones se pueden filtrar por el perfil registrado. El JSON conserva el identificador del perfil usado al confirmar.

@@ -112,16 +112,44 @@ func normalizeScanPorts(ports string) (string, error) {
 	seen := make(map[uint64]bool, len(fields))
 	normalized := make([]string, 0, len(fields))
 	for _, field := range fields {
-		port, err := strconv.ParseUint(strings.TrimSpace(field), 10, 16)
-		if err != nil || port == 0 {
-			return "", errors.New("Escribe números de puerto entre 1 y 65535, separados por comas.")
+		first, last, err := parsePortRange(field)
+		if err != nil {
+			return "", err
 		}
-		if !seen[port] {
+		if last-first >= maxScanPorts {
+			return "", fmt.Errorf("Indica como máximo %d puertos TCP.", maxScanPorts)
+		}
+		for port := first; port <= last; port++ {
+			if seen[port] {
+				continue
+			}
+			if len(normalized) == maxScanPorts {
+				return "", fmt.Errorf("Indica como máximo %d puertos TCP.", maxScanPorts)
+			}
 			seen[port] = true
 			normalized = append(normalized, strconv.FormatUint(port, 10))
 		}
 	}
 	return strings.Join(normalized, ","), nil
+}
+
+func parsePortRange(field string) (first, last uint64, err error) {
+	start, end, ranged := strings.Cut(field, "-")
+	first, err = strconv.ParseUint(strings.TrimSpace(start), 10, 16)
+	if err != nil || first == 0 {
+		return 0, 0, errors.New("Escribe puertos o rangos con números entre 1 y 65535.")
+	}
+	if !ranged {
+		return first, first, nil
+	}
+	last, err = strconv.ParseUint(strings.TrimSpace(end), 10, 16)
+	if err != nil || last == 0 {
+		return 0, 0, errors.New("Escribe puertos o rangos con números entre 1 y 65535.")
+	}
+	if last < first {
+		return 0, 0, errors.New("Escribe los rangos de puertos de menor a mayor.")
+	}
+	return first, last, nil
 }
 
 func findNmap() (string, error) {

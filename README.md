@@ -47,7 +47,7 @@ Puedes introducir una dirección IP o un nombre DNS completo. Si el DNS devuelve
 
 1. Abre **Diagnóstico de Nmap** para comprobar el ejecutable, la versión y la plataforma detectados. Allí aparecen las opciones de inventario, los avisos de la comprobación y la guía oficial de instalación para el sistema. CyberScanner busca primero en `PATH`. En Windows, también comprueba la carpeta de instalación habitual en Archivos de programa.
 2. Abre el enlace de sesión que imprime CyberScanner y selecciona **Nuevo escaneo**.
-3. Introduce una IP propia o autorizada. Elige un perfil guardado o selecciona **Personalizado** para introducir los números de puerto separados por comas. Para una primera prueba en tu propio equipo puedes usar `127.0.0.1`. Los puertos abiertos dependen de los servicios que tengas en ejecución.
+3. Introduce una IP propia o autorizada. Elige un perfil guardado o selecciona **Personalizado** para indicar puertos o rangos cortos separados por comas. Por ejemplo, `443,8000-8003`. La revisión enumera los puertos efectivos y aplica el mismo límite de 32 puertos distintos. Para una primera prueba en tu propio equipo puedes usar `127.0.0.1`. Los puertos abiertos dependen de los servicios que tengas en ejecución.
 4. Pulsa **Revisar escaneo** y abre **Parámetros efectivos de Nmap** para consultar los argumentos generados. Confirma el permiso para la IP mostrada y pulsa **Iniciar escaneo**.
 5. Desde la pantalla de estado puedes cancelar la ejecución o abrir el informe cuando termine. Los informes completados quedan en el mismo historial que las importaciones.
 
