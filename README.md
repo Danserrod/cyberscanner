@@ -172,6 +172,8 @@ El 23 de noviembre, `v0.1.0-rc.17` pasó las 39 pruebas en Windows 11 Pro 26H2 x
 
 El 23 de noviembre, `v0.1.0-rc.20` pasó las 48 pruebas en Windows 11 Pro 26H2 x64 y Kali Rolling x86-64. Los ZIP extraídos permitieron verificar la configuración del alcance, las evidencias y la paginación del historial. En cada plataforma se hicieron cinco cierres forzados, tres cancelaciones y dos pruebas con un límite de 5 segundos usando Nmap 7.991 en el bucle local.
 
+Ese mismo día, `v0.1.0-rc.21` pasó 49 pruebas por plataforma en Windows 11 Pro 26H2 x64 y Kali Rolling x86-64. Se recuperó una copia de `rc.19` desde navegador y terminal, y se repitieron las pruebas de cancelación, cierre forzado y límite con Nmap 7.991 en el bucle local.
+
 ## Paquetes de publicación
 
 Los candidatos se empaquetan con instrucciones, ejemplos, licencia y avisos de terceros. El procedimiento de compilación y verificación está en la [guía de publicación](docs/PUBLICACION.md).

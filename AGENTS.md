@@ -4,7 +4,7 @@
 
 Actualizado el 23 de noviembre de 2026.
 
-- **Candidato local validado** `v0.1.0-rc.20`. Los ZIP x86-64 de Windows y Linux y su manifiesto `SHA256SUMS` se generaron a partir de `25e8955` en `codex/consolidar-rc16`. Dos compilaciones independientes dieron los mismos hashes.
+- **Candidato local validado** `v0.1.0-rc.21`. Los ZIP x86-64 de Windows y Linux y su manifiesto `SHA256SUMS` se generaron a partir de `5e063cb` en `codex/consolidar-rc16`. Dos compilaciones independientes dieron los mismos hashes.
 - **Versión pública** [`v0.1.0-rc.2`](https://github.com/Danserrod/cyberscanner/releases/tag/v0.1.0-rc.2), marcada como versión previa en GitHub. `main`, `origin/main` y la etiqueta pública apuntan a `4b84ebf`.
 - La aplicación importa XML de Nmap e incluye dos inventarios ficticios. Admite escaneo TCP manual de una IP revisada, perfiles reutilizables, cancelación, diagnóstico y recuperación de ejecuciones interrumpidas.
 - El historial permite buscar y filtrar informes y ejecuciones, eliminar registros y sus evidencias locales, comparar inventarios y seguir un equipo por IP o nombre exacto. El seguimiento muestra las direcciones observadas para un nombre y pagina por fecha de observación. La comparación detecta certificados TLS distintos cuando hay dos huellas SHA-256 para el mismo puerto abierto.
@@ -42,6 +42,7 @@ Actualizado el 23 de noviembre de 2026.
 - La paginación del historial de informes pasó 48 pruebas por plataforma. Se importaron 27 informes de prueba en Windows 11 26H2 y Kali Rolling y se verificaron ambas páginas.
 - Los ZIP extraídos de `rc.20` pasaron 48 pruebas en Windows 11 26H2 y Kali Rolling. En ambas plataformas, Nmap 7.991 pasó el recorrido de bucle local, cinco cierres forzados, tres cancelaciones y dos límites reales de 5 segundos. Se comprobaron la lista de IP permitidas, la paginación y las huellas del ZIP de evidencias.
 - Las pruebas de escritura fallida elevaron la batería a 49 casos por plataforma. Con SQLite se simuló un rechazo del XML que admite guardar los metadatos y otro que impide registrar el resultado. Se verificaron las evidencias disponibles y la recuperación tras reiniciar.
+- Los ZIP extraídos de `rc.21` pasaron 49 pruebas por plataforma y repitieron las pruebas de bucle local con Nmap 7.991, cinco cierres forzados, tres cancelaciones y dos límites de 5 segundos. En Windows 11 26H2 y Kali Rolling se recuperó una copia de `rc.19` desde el navegador y la terminal. También se verificaron el tamaño de las copias recuperadas y el enlace al manual de instalación de Nmap de cada sistema.
 - Para generar los paquetes, sigue [la guía de publicación](docs/PUBLICACION.md). Registra la versión probada, el sistema, la versión de Nmap y el resultado. Usa [el README](README.md) para el uso de la aplicación y [el changelog](CHANGELOG.md) para los cambios por candidato.
 
 ## Tareas pendientes
