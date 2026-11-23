@@ -23,31 +23,43 @@ type incompleteScanSummary struct {
 	DiagnosticTruncated bool   `json:"diagnostic_truncated"`
 	DiagnosticFile      string `json:"diagnostic_file,omitempty"`
 	PartialXMLFile      string `json:"partial_xml_file,omitempty"`
+	PartialXMLSHA256    string `json:"partial_xml_sha256,omitempty"`
+	PartialXMLIssue     string `json:"partial_xml_issue,omitempty"`
 }
 
-func (store *historyStore) incompleteScanEvidence(ctx context.Context, id string) (scanJob, []byte, error) {
+type incompleteScanEvidence struct {
+	Job          scanJob
+	PartialXML   []byte
+	PartialIssue string
+}
+
+func (store *historyStore) incompleteScanEvidence(ctx context.Context, id string) (incompleteScanEvidence, error) {
 	tx, err := store.db.BeginTx(ctx, nil)
 	if err != nil {
-		return scanJob{}, nil, err
+		return incompleteScanEvidence{}, err
 	}
 	defer tx.Rollback()
 	job, err := readScanRun(tx.QueryRowContext(ctx, selectScanRun+` WHERE id = ?`, id))
 	if err != nil {
-		return scanJob{}, nil, err
+		return incompleteScanEvidence{}, err
 	}
 	if !job.CanExportIncomplete() {
-		return scanJob{}, nil, errNoIncompleteEvidence
+		return incompleteScanEvidence{}, errNoIncompleteEvidence
 	}
-	var partial []byte
+	evidence := incompleteScanEvidence{Job: job}
 	if job.HasPartialXML {
-		if err := tx.QueryRowContext(ctx, `SELECT partial_xml FROM scan_runs WHERE id = ?`, id).Scan(&partial); err != nil {
-			return scanJob{}, nil, err
+		evidence.PartialXML, err = readStoredArtifact(tx.QueryRowContext(ctx, selectPartialXML, id), false)
+		if isArtifactError(err) {
+			evidence.PartialIssue = err.Error()
+		} else if err != nil {
+			return incompleteScanEvidence{}, err
 		}
 	}
-	return job, partial, tx.Commit()
+	return evidence, tx.Commit()
 }
 
-func createIncompleteScanZip(job scanJob, partial []byte) ([]byte, error) {
+func createIncompleteScanZip(evidence incompleteScanEvidence) ([]byte, error) {
+	job := evidence.Job
 	ports, err := evidencePorts(job.Spec.Ports)
 	if err != nil {
 		return nil, err
@@ -63,15 +75,17 @@ func createIncompleteScanZip(job scanJob, partial []byte) ([]byte, error) {
 			Invocation:      job.Invocation,
 		},
 		Message: job.Message, ExitCode: job.Diagnostic.ExitCode, DiagnosticTruncated: job.Diagnostic.Truncated,
+		PartialXMLIssue: evidence.PartialIssue,
 	}
 	files := []evidenceFile{{name: incompleteSummaryName}}
 	if job.Diagnostic.Output != "" {
 		summary.DiagnosticFile = diagnosticName
 		files = append(files, evidenceFile{diagnosticName, []byte(job.Diagnostic.Output + "\n")})
 	}
-	if len(partial) != 0 {
+	if len(evidence.PartialXML) != 0 {
 		summary.PartialXMLFile = partialXMLName
-		files = append(files, evidenceFile{partialXMLName, partial})
+		summary.PartialXMLSHA256 = job.PartialXMLSHA256
+		files = append(files, evidenceFile{partialXMLName, evidence.PartialXML})
 	}
 	data, err := json.MarshalIndent(summary, "", "  ")
 	if err != nil {
@@ -82,7 +96,7 @@ func createIncompleteScanZip(job scanJob, partial []byte) ([]byte, error) {
 }
 
 func (a *app) downloadIncompleteScanEvidence(w http.ResponseWriter, r *http.Request) {
-	job, partial, err := a.history.incompleteScanEvidence(r.Context(), r.PathValue("id"))
+	evidence, err := a.history.incompleteScanEvidence(r.Context(), r.PathValue("id"))
 	if errors.Is(err, errNoIncompleteEvidence) {
 		http.Error(w, err.Error(), http.StatusConflict)
 		return
@@ -90,10 +104,10 @@ func (a *app) downloadIncompleteScanEvidence(w http.ResponseWriter, r *http.Requ
 	if respondLookupError(w, r, err) {
 		return
 	}
-	archive, err := createIncompleteScanZip(job, partial)
+	archive, err := createIncompleteScanZip(evidence)
 	if err != nil {
 		serverError(w, err)
 		return
 	}
-	downloadZip(w, "ejecucion-"+job.ID+".zip", archive)
+	downloadZip(w, "ejecucion-"+evidence.Job.ID+".zip", archive)
 }

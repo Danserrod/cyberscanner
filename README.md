@@ -69,7 +69,7 @@ En **Ejecuciones**, puedes combinar los filtros de dirección IP y estado. La li
 
 Abre **Ver estado** para consultar el código de salida registrado y los primeros 2 KiB de mensajes de diagnóstico de Nmap. Se guardan con la ejecución y la interfaz indica si la salida se recortó. Esta información se registra a partir de `v0.1.0-rc.9`.
 
-Para una ejecución fallida, cancelada, interrumpida o con tiempo agotado, pulsa **Descargar evidencias ZIP** en su página de estado. El ZIP incluye `ejecucion.json` con el resultado y los datos de la ejecución, más `hashes.sha256`. Si hay salida guardada, añade `nmap/diagnostico.txt` o `nmap/resultado-parcial.xml`. El XML parcial puede estar incompleto y se exporta tal como se guardó.
+Para una ejecución fallida, cancelada, interrumpida o con tiempo agotado, pulsa **Descargar evidencias ZIP** en su página de estado. El ZIP incluye `ejecucion.json` con el resultado y los datos de la ejecución, más `hashes.sha256`. Si hay salida guardada, añade `nmap/diagnostico.txt` o `nmap/resultado-parcial.xml`. Las ejecuciones nuevas guardan el SHA-256 del XML parcial. La página de estado y la descarga comprueban esa huella. Si el archivo falta o difiere, el ZIP conserva el diagnóstico disponible y `ejecucion.json` describe el problema. Las ejecuciones anteriores permiten descargar el XML parcial y muestran que se guardó sin huella original.
 
 Al iniciar, CyberScanner marca como **interrumpidas** las ejecuciones que quedaron activas de una instancia que ya no está en ejecución. Los escaneos siempre empiezan con una revisión y confirmación manual. La migración añade el registro de ejecuciones al historial existente. Los informes anteriores siguen disponibles desde **Historial**.
 

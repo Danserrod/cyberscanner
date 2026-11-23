@@ -162,11 +162,21 @@ func (a *app) viewScan(w http.ResponseWriter, r *http.Request) {
 	if respondLookupError(w, r, err) {
 		return
 	}
+	var partialIssue string
+	if job.HasPartialXML {
+		_, err := a.history.partialScanXML(r.Context(), job.ID)
+		if isArtifactError(err) {
+			partialIssue = err.Error()
+		} else if respondLookupError(w, r, err) {
+			return
+		}
+	}
 	view := struct {
-		CSRF      string
-		Job       scanJob
-		CanCancel bool
-	}{CSRF: a.csrfKey, Job: job, CanCancel: owned && job.State == "en curso"}
+		CSRF         string
+		Job          scanJob
+		CanCancel    bool
+		PartialIssue string
+	}{CSRF: a.csrfKey, Job: job, CanCancel: owned && job.State == "en curso", PartialIssue: partialIssue}
 	renderPage(w, http.StatusOK, "scan-job.html", view)
 }
 
@@ -223,6 +233,10 @@ func (a *app) deleteScan(w http.ResponseWriter, r *http.Request) {
 
 func (a *app) downloadPartialScan(w http.ResponseWriter, r *http.Request) {
 	data, err := a.history.partialScanXML(r.Context(), r.PathValue("id"))
+	if isArtifactError(err) {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	}
 	if !respondLookupError(w, r, err) {
 		download(w, "nmap-xml-parcial.xml", data)
 	}

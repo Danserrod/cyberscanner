@@ -27,6 +27,13 @@
         {{if .Job.Diagnostic.ExitCode}}<div><dt>Código de salida de Nmap</dt><dd>{{.Job.Diagnostic.ExitCode}}</dd></div>{{end}}
       </dl>
       {{with .Job.Invocation}}{{template "scan-invocation-args" .}}{{end}}
+      {{if .PartialIssue}}
+      <p class="error" role="alert">XML parcial. {{.PartialIssue}}</p>
+      {{else if .Job.HasPartialXML}}
+      {{if .Job.PartialXMLSHA256}}
+      <p class="hint fingerprint">SHA-256 del XML parcial <code>{{.Job.PartialXMLSHA256}}</code></p>
+      {{else}}<p class="hint">XML parcial sin huella original. La ejecución se guardó con una versión anterior.</p>{{end}}
+      {{end}}
       <div class="actions">
         {{if .CanCancel}}
         <form action="/escaneos/{{.Job.ID}}/cancelar" method="post">
@@ -36,7 +43,7 @@
         {{end}}
         {{if .Job.Active}}<a href="/escaneos/{{.Job.ID}}">Actualizar estado</a>{{end}}
         {{if .Job.ReportID}}<a class="button" href="/informes/{{.Job.ReportID}}">Abrir informe</a>{{end}}
-        {{if .Job.HasPartialXML}}<a href="/escaneos/{{.Job.ID}}/xml-parcial">Descargar XML parcial</a>{{end}}
+        {{if and .Job.HasPartialXML (not .PartialIssue)}}<a href="/escaneos/{{.Job.ID}}/xml-parcial">Descargar XML parcial</a>{{end}}
         {{if .Job.CanExportIncomplete}}<a class="button" href="/escaneos/{{.Job.ID}}/evidencias.zip">Descargar evidencias ZIP</a>{{end}}
         {{if .Job.CanDelete}}<a class="danger-link" href="/escaneos/{{.Job.ID}}/eliminar">Eliminar ejecución</a>{{end}}
         <a href="/escaneos">Ver ejecuciones</a>

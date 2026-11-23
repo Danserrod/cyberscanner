@@ -116,6 +116,9 @@ func validateHistoryBackup(ctx context.Context, file string) error {
 		scanRunQuery = scanRunOptions + " FROM scan_runs"
 	}
 	if schema >= 10 {
+		scanRunQuery = scanRunInvocation + " FROM scan_runs"
+	}
+	if schema >= 13 {
 		scanRunQuery = selectScanRun
 	}
 	if schema >= 11 {

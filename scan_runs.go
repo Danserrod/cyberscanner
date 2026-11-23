@@ -13,7 +13,10 @@ const scanRunFields = `SELECT id, target, ports, profile_name, state, message, s
 	coalesce(report_id, ''), partial_xml IS NOT NULL, exit_code, diagnostic, diagnostic_truncated`
 
 const scanRunOptions = scanRunFields + `, read_greeting, read_certificate`
-const selectScanRun = scanRunOptions + `, invocation FROM scan_runs`
+const scanRunInvocation = scanRunOptions + `, invocation`
+const selectScanRun = scanRunInvocation + `, partial_xml_sha256 FROM scan_runs`
+const selectPartialXML = `SELECT partial_xml, partial_xml_sha256 FROM scan_runs WHERE id = ?
+	AND (partial_xml IS NOT NULL OR partial_xml_sha256 != '')`
 
 var errScanStillActive = errors.New("La ejecución debe terminar antes de poder eliminarla.")
 
@@ -59,12 +62,14 @@ func (store *historyStore) markInterruptedScans(ctx context.Context) error {
 func (store *historyStore) finishScan(ctx context.Context, job scanJob, data []byte) error {
 	var changed string
 	var partial any
+	var hash string
 	if len(data) != 0 {
 		partial = data
+		hash = sha256Hex(data)
 	}
-	return store.db.QueryRowContext(ctx, `UPDATE scan_runs SET state = ?, message = ?, finished_at = ?, partial_xml = ?,
+	return store.db.QueryRowContext(ctx, `UPDATE scan_runs SET state = ?, message = ?, finished_at = ?, partial_xml = ?, partial_xml_sha256 = ?,
 		exit_code = ?, diagnostic = ?, diagnostic_truncated = ? WHERE id = ? AND state = 'en curso' RETURNING id`,
-		job.State, job.Message, job.FinishedAt.UnixMilli(), partial,
+		job.State, job.Message, job.FinishedAt.UnixMilli(), partial, hash,
 		job.Diagnostic.ExitCode, job.Diagnostic.Output, job.Diagnostic.Truncated, job.ID).Scan(&changed)
 }
 
@@ -95,13 +100,14 @@ func readScanRun(row interface{ Scan(...any) error }) (scanJob, error) {
 	var finished sql.NullInt64
 	err := row.Scan(&job.ID, &target, &job.Spec.Ports, &job.Spec.ProfileName, &job.State, &job.Message,
 		&started, &finished, &job.ReportID, &job.HasPartialXML,
-		&job.Diagnostic.ExitCode, &job.Diagnostic.Output, &job.Diagnostic.Truncated, &job.Spec.ReadGreeting, &job.Spec.ReadCertificate, &invocation)
+		&job.Diagnostic.ExitCode, &job.Diagnostic.Output, &job.Diagnostic.Truncated, &job.Spec.ReadGreeting, &job.Spec.ReadCertificate, &invocation, &job.PartialXMLSHA256)
 	if err != nil {
 		return scanJob{}, err
 	}
 	if err := json.Unmarshal(invocation, &job.Invocation); err != nil {
 		return scanJob{}, err
 	}
+	job.HasPartialXML = job.HasPartialXML || job.PartialXMLSHA256 != ""
 	job.Spec.Target, err = netip.ParseAddr(target)
 	job.StartedAt = time.UnixMilli(started)
 	if finished.Valid {
@@ -115,9 +121,7 @@ func (store *historyStore) scanRun(ctx context.Context, id string) (scanJob, err
 }
 
 func (store *historyStore) partialScanXML(ctx context.Context, id string) ([]byte, error) {
-	var data []byte
-	err := store.db.QueryRowContext(ctx, `SELECT partial_xml FROM scan_runs WHERE id = ? AND partial_xml IS NOT NULL`, id).Scan(&data)
-	return data, err
+	return readStoredArtifact(store.db.QueryRowContext(ctx, selectPartialXML, id), false)
 }
 
 func (store *historyStore) deleteScanRun(ctx context.Context, id string) error {

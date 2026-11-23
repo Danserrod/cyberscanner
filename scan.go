@@ -258,6 +258,7 @@ func (invocation scanInvocation) NmapParameters() string {
 
 type scanJob struct {
 	Invocation                    *scanInvocation
+	PartialXMLSHA256              string
 	ID, State, Message, ReportID  string
 	Spec                          scanSpec
 	StartedAt, FinishedAt         time.Time

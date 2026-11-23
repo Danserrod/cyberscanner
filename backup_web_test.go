@@ -96,7 +96,7 @@ func TestHistoryBackupOpensInSeparateDirectory(t *testing.T) {
 	if got, err := copied.profile(ctx, profile.ID); err != nil || got != profile {
 		t.Fatalf("perfil recuperado: %+v (%v)", got, err)
 	}
-	if got, err := copied.scanRun(ctx, job.ID); err != nil || got.State != job.State || !got.Spec.ReadGreeting || !got.Spec.ReadCertificate || got.Diagnostic.Output != job.Diagnostic.Output {
+	if got, err := copied.scanRun(ctx, job.ID); err != nil || got.State != job.State || !got.Spec.ReadGreeting || !got.Spec.ReadCertificate || got.Diagnostic.Output != job.Diagnostic.Output || got.PartialXMLSHA256 != sha256Hex(partial) {
 		t.Fatalf("ejecución recuperada: %+v (%v)", got, err)
 	} else if got.Invocation == nil || !slices.Equal(job.Invocation.Args, got.Invocation.Args) ||
 		!got.Invocation.ConfirmedAt.Equal(job.Invocation.ConfirmedAt) || got.Invocation.Platform != job.Invocation.Platform || got.Invocation.TimeoutSeconds != profile.TimeoutSeconds {
@@ -154,7 +154,7 @@ func TestHistoryRestoreRejectsInvalidBackups(t *testing.T) {
 }
 
 func TestRestoreBackupsFromEarlierSchemas(t *testing.T) {
-	for _, schema := range []int{6, 7, 8, 9, 10, 11} {
+	for _, schema := range []int{6, 7, 8, 9, 10, 11, 12} {
 		t.Run(fmt.Sprint(schema), func(t *testing.T) {
 			ctx, root := t.Context(), t.TempDir()
 			source, err := openHistory(ctx, filepath.Join(root, "original"))
@@ -175,7 +175,10 @@ func TestRestoreBackupsFromEarlierSchemas(t *testing.T) {
 			if err := source.beginScan(ctx, job, ""); err != nil {
 				t.Fatal(err)
 			}
-			changes := `DROP TABLE scan_settings;`
+			changes := `ALTER TABLE scan_runs DROP COLUMN partial_xml_sha256;`
+			if schema < 12 {
+				changes += `DROP TABLE scan_settings;`
+			}
 			if schema < 11 {
 				changes += `ALTER TABLE scan_profiles DROP COLUMN timeout_seconds;`
 			}
