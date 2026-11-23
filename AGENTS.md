@@ -56,6 +56,7 @@ Actualizado el 23 de noviembre de 2026.
 - La comparación con varias IP por equipo pasó 56 pruebas en Windows 11 26H2 y Kali Rolling. Cambiar el orden de las direcciones conservó el resultado de puertos y las diferencias incluyeron las direcciones secundarias.
 - Los rangos de puertos pasaron 57 pruebas en Windows 11 26H2 y Kali Rolling. Se verificaron duplicados, extremos válidos, rangos invertidos y el límite efectivo de 32 puertos.
 - Los ZIP de `rc.24` pasaron 57 pruebas por plataforma, la comprobación de rangos de puertos, el borrador desde una ejecución y la recuperación de una copia de `rc.23` desde navegador y terminal. Nmap 7.991 pasó el recorrido IPv4 e IPv6, cinco cierres forzados, tres cancelaciones y dos límites de 5 segundos en cada plataforma.
+- La retirada de copias temporales pasó 58 pruebas en Windows y 57 en Kali. En Windows se mantuvo abierto un archivo sintético sin permiso de eliminación compartida y se verificó que CyberScanner pudo retirarlo al liberarse.
 - Para generar los paquetes, sigue [la guía de publicación](docs/PUBLICACION.md). Registra la versión probada, el sistema, la versión de Nmap y el resultado. Usa [el README](README.md) para el uso de la aplicación y [el changelog](CHANGELOG.md) para los cambios por candidato.
 
 ## Tareas pendientes

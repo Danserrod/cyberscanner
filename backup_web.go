@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"io"
 	"log"
 	"net/http"
@@ -23,7 +24,11 @@ func (a *app) downloadHistoryBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := temp.Name()
-	defer os.Remove(path)
+	defer func() {
+		if err := removeBackupFile(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			log.Printf("CyberScanner: retirar la copia temporal del historial: %v", err)
+		}
+	}()
 	if err := temp.Close(); err != nil {
 		serverError(w, err)
 		return
