@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log"
@@ -256,13 +257,13 @@ func (invocation scanInvocation) NmapParameters() string {
 }
 
 type scanJob struct {
-	Invocation                   *scanInvocation
-	ID, State, Message, ReportID string
-	Spec                         scanSpec
-	StartedAt, FinishedAt        time.Time
-	HasPartialXML                bool
-	Diagnostic                   scanDiagnostic
-	Greetings                    serviceGreetings
+	Invocation                    *scanInvocation
+	ID, State, Message, ReportID  string
+	Spec                          scanSpec
+	StartedAt, FinishedAt         time.Time
+	HasPartialXML, ResultNotSaved bool
+	Diagnostic                    scanDiagnostic
+	Greetings                     serviceGreetings
 }
 
 func (job scanJob) Active() bool {
@@ -423,9 +424,17 @@ func (s *scanner) execute(ctx context.Context, executable string, job scanJob, l
 	if job.State != "completado" {
 		saveCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		err := s.store.finishScan(saveCtx, job, data)
+		if err != nil && len(data) != 0 && !errors.Is(err, sql.ErrNoRows) && saveCtx.Err() == nil {
+			// Si SQLite no pudo guardar el XML, intenta conservar el estado y el diagnóstico.
+			log.Printf("CyberScanner: guardar el XML de %s: %v", job.ID, err)
+			job.Message += "\nNo se pudo guardar el XML disponible."
+			data = nil
+			err = s.store.finishScan(saveCtx, job, nil)
+		}
 		cancel()
 		if err != nil {
 			log.Printf("CyberScanner: registrar el estado de %s: %v", job.ID, err)
+			job.ResultNotSaved = true
 			job.Message += "\nNo se pudo guardar el estado en el historial."
 		} else {
 			job.HasPartialXML = len(data) != 0

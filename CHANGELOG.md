@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## En desarrollo
+
+- Si falla la escritura del XML de un escaneo, CyberScanner intenta guardar su estado y diagnóstico. La ejecución indica qué información faltó.
+
 ## v0.1.0-rc.20 · 2026-11-23
 
 - El historial divide los informes en páginas de 25 y conserva la búsqueda y los filtros al navegar.

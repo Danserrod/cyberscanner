@@ -41,6 +41,7 @@ Actualizado el 23 de noviembre de 2026.
 - Los ZIP extraídos de `rc.19` pasaron 46 pruebas por plataforma, cinco cierres forzados, tres cancelaciones y dos límites reales de cinco segundos. Configuración añadió después la lista de IP permitidas y pasó 47 pruebas por plataforma, incluida la recuperación de esa política desde una copia SQLite.
 - La paginación del historial de informes pasó 48 pruebas por plataforma. Se importaron 27 informes de prueba en Windows 11 26H2 y Kali Rolling y se verificaron ambas páginas.
 - Los ZIP extraídos de `rc.20` pasaron 48 pruebas en Windows 11 26H2 y Kali Rolling. En ambas plataformas, Nmap 7.991 pasó el recorrido de bucle local, cinco cierres forzados, tres cancelaciones y dos límites reales de 5 segundos. Se comprobaron la lista de IP permitidas, la paginación y las huellas del ZIP de evidencias.
+- Las pruebas de escritura fallida elevaron la batería a 49 casos por plataforma. Con SQLite se simuló un rechazo del XML que admite guardar los metadatos y otro que impide registrar el resultado. Se verificaron las evidencias disponibles y la recuperación tras reiniciar.
 - Para generar los paquetes, sigue [la guía de publicación](docs/PUBLICACION.md). Registra la versión probada, el sistema, la versión de Nmap y el resultado. Usa [el README](README.md) para el uso de la aplicación y [el changelog](CHANGELOG.md) para los cambios por candidato.
 
 ## Tareas pendientes

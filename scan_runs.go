@@ -22,7 +22,7 @@ func (job scanJob) CanExportIncomplete() bool {
 }
 
 func (job scanJob) CanDelete() bool {
-	return !job.Active() && !job.FinishedAt.IsZero()
+	return !job.Active() && !job.FinishedAt.IsZero() && !job.ResultNotSaved
 }
 
 func (job scanJob) Duration() string {

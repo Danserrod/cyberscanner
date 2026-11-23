@@ -260,6 +260,91 @@ func awaitScan(t *testing.T, s *scanner) {
 	}
 }
 
+// Simula dos fallos de escritura sin ocupar espacio en el disco del usuario.
+func TestScanFinishesWhenEvidenceCannotBeWritten(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		name, blocked string
+		stateSaved    bool
+	}{
+		{"permite guardar los metadatos", "NEW.partial_xml IS NOT NULL", true},
+		{"rechaza toda escritura del resultado", "NEW.finished_at IS NOT NULL", false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ctx := t.Context()
+			store, err := openHistory(ctx, t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer store.db.Close()
+			_, err = store.db.ExecContext(ctx, `CREATE TRIGGER reject_result BEFORE UPDATE ON scan_runs
+				WHEN `+test.blocked+` BEGIN SELECT RAISE(ABORT, 'fallo de escritura simulado'); END`)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			a := newApp(store, "127.0.0.1:8080")
+			defer a.scanner.shutdown()
+			a.scanner.resolve = func() (string, error) { return "nmap de prueba", nil }
+			a.scanner.probeVersion = writeFixtureVersion
+			a.scanner.run = func(context.Context, string, []string) ([]byte, scanDiagnostic, error) {
+				return []byte("<nmaprun>"), scanDiagnostic{Output: "diagnóstico de prueba"}, errors.New("salida incompleta")
+			}
+			call := localTestHandler(a)
+			form := url.Values{"csrf": {a.csrfKey}, "target": {"127.0.0.1"}, "ports": {"443"}}
+			assertResponse(t, call(http.MethodPost, "/escaneos/revisar", form).Result(), http.StatusOK)
+			form.Set("review", a.scanner.review.ID)
+			form.Set("authorized", "yes")
+			response := call(http.MethodPost, "/escaneos/iniciar", form)
+			assertResponse(t, response.Result(), http.StatusSeeOther)
+			route := response.Header().Get("Location")
+			awaitScan(t, a.scanner)
+
+			job := a.scanner.current()
+			saved, err := store.scanRun(ctx, job.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			body := assertResponse(t, call(http.MethodGet, route, nil).Result(), http.StatusOK,
+				"Escaneo fallido", "No se pudo guardar el XML disponible")
+			if job.HasPartialXML || saved.HasPartialXML || strings.Contains(body, route+"/xml-parcial") {
+				t.Fatal("se anunció un XML parcial que no se guardó")
+			}
+			if test.stateSaved {
+				if saved.State != "fallido" || saved.Diagnostic.Output != "diagnóstico de prueba" || saved.FinishedAt.IsZero() {
+					t.Fatalf("resultado guardado: %+v", saved)
+				}
+				restarted := localTestHandler(newApp(store, a.host))
+				assertResponse(t, restarted(http.MethodGet, route, nil).Result(), http.StatusOK,
+					"Escaneo fallido", "No se pudo guardar el XML disponible", "Descargar evidencias ZIP")
+				archive := restarted(http.MethodGet, route+"/evidencias.zip", nil)
+				if archive.Code != http.StatusOK {
+					t.Fatalf("exportación de evidencias: %d", archive.Code)
+				}
+				files := readTestZip(t, archive.Body.Bytes())
+				if len(files[partialXMLName]) != 0 || string(files[diagnosticName]) != "diagnóstico de prueba\n" {
+					t.Fatalf("evidencias inesperadas: %v", files)
+				}
+				return
+			}
+
+			if saved.State != "en curso" || !strings.Contains(body, "No se pudo guardar el estado en el historial") ||
+				strings.Contains(body, route+"/evidencias.zip") || strings.Contains(body, route+"/eliminar") {
+				t.Fatal("la vista debe indicar la escritura fallida sin ofrecer acciones sobre el resultado")
+			}
+			if _, err := store.db.ExecContext(ctx, `DROP TRIGGER reject_result`); err != nil {
+				t.Fatal(err)
+			}
+			if err := store.recoverScansOnStartup(ctx); err != nil {
+				t.Fatal(err)
+			}
+			restarted := localTestHandler(newApp(store, a.host))
+			assertResponse(t, restarted(http.MethodGet, route, nil).Result(), http.StatusOK,
+				"Escaneo interrumpido", "antes de registrar el resultado")
+		})
+	}
+}
+
 func TestProfileDurationIsValidatedAndPinnedAtReview(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
