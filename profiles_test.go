@@ -70,6 +70,7 @@ func TestProfilesCRUDAndReviewedSnapshot(t *testing.T) {
 	a := newApp(history, "127.0.0.1:8080")
 	defer a.scanner.shutdown()
 	a.scanner.resolve = func() (string, error) { return "nmap de prueba", nil }
+	a.scanner.probeVersion = writeFixtureVersion
 	a.scanner.run = func(_ context.Context, _ string, args []string) ([]byte, scanDiagnostic, error) {
 		if !strings.Contains(formatNmapArgs(args), " -p 8080,443 ") || args[len(args)-1] != "127.0.0.1" {
 			t.Errorf("la ejecución perdió los argumentos del perfil revisado: %v", args)
@@ -146,6 +147,7 @@ func TestProfilePreviewPreservesSavedProfileAndScanReview(t *testing.T) {
 	defer history.db.Close()
 	a := newApp(history, "127.0.0.1:8080")
 	a.scanner.resolve = func() (string, error) { return "nmap de prueba", nil }
+	a.scanner.probeVersion = writeFixtureVersion
 	a.scanner.certificateDirectory = func(string) (string, error) { return t.TempDir(), nil }
 	a.scanner.run = func(context.Context, string, []string) ([]byte, scanDiagnostic, error) {
 		t.Error("se intentó ejecutar un escaneo al ver el perfil")
@@ -156,7 +158,7 @@ func TestProfilePreviewPreservesSavedProfileAndScanReview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	review := a.scanner.prepare(spec)
+	review := a.scanner.prepare(spec, a.scanner.diagnose(t.Context()))
 	original, err := history.profile(ctx, "web")
 	if err != nil {
 		t.Fatal(err)

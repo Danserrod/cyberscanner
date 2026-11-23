@@ -5,9 +5,12 @@ import (
 	"errors"
 	"net/http"
 	"os/exec"
+	"regexp"
 	"strings"
 	"time"
 )
+
+var nmapReleasePattern = regexp.MustCompile(`^[0-9]+\.[0-9]+(\.[0-9]+)?([[:alpha:]+_-][[:alnum:].+_-]{0,24})?$`)
 
 type nmapDiagnostic struct {
 	Path, Version, Platform string
@@ -55,7 +58,7 @@ func parseNmapVersion(output string) (version, platform string) {
 	for line := range strings.Lines(output) {
 		line = strings.TrimSpace(line)
 		if value, ok := strings.CutPrefix(line, "Nmap version "); ok {
-			if fields := strings.Fields(value); len(fields) != 0 && fields[0][0] >= '0' && fields[0][0] <= '9' {
+			if fields := strings.Fields(value); len(fields) != 0 && nmapReleasePattern.MatchString(fields[0]) {
 				version = fields[0]
 			}
 		}
@@ -66,8 +69,19 @@ func parseNmapVersion(output string) (version, platform string) {
 	return version, platform
 }
 
+func (diagnostic nmapDiagnostic) Message() string {
+	if diagnostic.Detail == "" {
+		return diagnostic.Status + "."
+	}
+	return diagnostic.Status + ". " + diagnostic.Detail
+}
+
+func (s *scanner) diagnose(ctx context.Context) nmapDiagnostic {
+	return checkNmap(ctx, s.resolve, s.probeVersion)
+}
+
 func (a *app) diagnoseNmap(w http.ResponseWriter, r *http.Request) {
-	result := checkNmap(r.Context(), a.scanner.resolve, runNmapProcess)
+	result := a.scanner.diagnose(r.Context())
 	var executable string
 	if result.Available {
 		executable = result.Path

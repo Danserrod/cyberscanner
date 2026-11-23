@@ -19,6 +19,7 @@
     <section class="panel scan-panel" aria-label="Configuración que se aplicará">
       <dl class="metadata review-details">
         <div><dt>IP objetivo</dt><dd><code>{{.Review.Spec.Target}}</code></dd></div>
+        <div><dt>Versión de Nmap</dt><dd>{{.Review.Nmap.Version}}</dd></div>
         {{if .Review.Spec.ProfileName}}<div><dt>Perfil</dt><dd>{{.Review.Spec.ProfileName}}</dd></div>{{end}}
         <div><dt>Puertos TCP</dt><dd><code>{{.Review.Spec.Ports}}</code></dd></div>
         <div><dt>Método</dt><dd>Conexión TCP</dd></div>

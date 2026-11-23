@@ -4,11 +4,18 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/http"
+	"net/url"
 	"os/exec"
 	"slices"
 	"testing"
 	"time"
 )
+
+func writeFixtureVersion(cmd *exec.Cmd) error {
+	_, err := io.WriteString(cmd.Stdout, "Nmap version 7.991\nPlatform: fixture\n")
+	return err
+}
 
 func TestNmapDiagnosticChecksVersionWithoutTargets(t *testing.T) {
 	t.Parallel()
@@ -50,5 +57,45 @@ func TestNmapDiagnosticDistinguishesFailureModes(t *testing.T) {
 	timedOut := checkNmap(ctx, resolve, func(*exec.Cmd) error { return context.DeadlineExceeded })
 	if timedOut.Available || timedOut.Status != "Nmap tardó demasiado en responder" {
 		t.Fatalf("diagnóstico inesperado: %+v", timedOut)
+	}
+}
+
+func TestNmapVersionRequiredAndRecheckedBeforeScan(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	history, err := openHistory(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer history.db.Close()
+	a := newApp(history, "127.0.0.1:8080")
+	a.scanner.resolve = func() (string, error) { return "nmap-fixture", nil }
+	a.scanner.run = func(context.Context, string, []string) ([]byte, scanDiagnostic, error) {
+		t.Error("se ejecutó un escaneo con una instalación sin aprobar")
+		return nil, scanDiagnostic{}, nil
+	}
+	call := localTestHandler(a)
+	input := url.Values{"csrf": {a.csrfKey}, "target": {"127.0.0.1"}, "ports": {"443"}}
+	versionOutput := func(version string) func(*exec.Cmd) error {
+		return func(cmd *exec.Cmd) error {
+			_, err := io.WriteString(cmd.Stdout, "Nmap version "+version+"\nPlatform: fixture\n")
+			return err
+		}
+	}
+	a.scanner.probeVersion = versionOutput("7incorrecta")
+	assertResponse(t, call(http.MethodPost, "/escaneos/revisar", input).Result(), http.StatusServiceUnavailable, "Respuesta de Nmap no reconocida")
+	if a.scanner.review.ID != "" {
+		t.Fatal("se emitió una revisión para una salida no reconocida")
+	}
+	a.scanner.probeVersion = versionOutput("7.991")
+	assertResponse(t, call(http.MethodPost, "/escaneos/revisar", input).Result(), http.StatusOK, "<dt>Versión de Nmap</dt><dd>7.991</dd>")
+	ticket := url.Values{"csrf": {a.csrfKey}, "review": {a.scanner.review.ID}, "authorized": {"yes"}}
+
+	a.scanner.probeVersion = versionOutput("7.992")
+	assertResponse(t, call(http.MethodPost, "/escaneos/iniciar", ticket).Result(), http.StatusConflict, errNmapReview.Error())
+	a.scanner.probeVersion = versionOutput("7.991")
+	assertResponse(t, call(http.MethodPost, "/escaneos/iniciar", ticket).Result(), http.StatusConflict, errReviewExpired.Error())
+	if jobs, err := history.scanRuns(ctx); err != nil || len(jobs) != 0 {
+		t.Fatalf("la revisión rechazada dejó ejecuciones: %v (%v)", jobs, err)
 	}
 }

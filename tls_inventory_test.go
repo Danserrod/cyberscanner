@@ -70,6 +70,7 @@ func TestCertificateProfileRequiresReviewAfterCapabilityChanges(t *testing.T) {
 	defer a.scanner.shutdown()
 	available, approvedDir := true, t.TempDir()
 	a.scanner.resolve = func() (string, error) { return "nmap-fixture", nil }
+	a.scanner.probeVersion = writeFixtureVersion
 	a.scanner.certificateDirectory = func(string) (string, error) {
 		if !available {
 			return "", errCertificateScript

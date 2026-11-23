@@ -33,6 +33,7 @@ Actualizado el 23 de noviembre de 2026.
 - El 23 de noviembre, 39 pruebas por plataforma cubrieron la vista previa de perfiles. En Windows 11 26H2 y Kali Rolling, los argumentos calculados con Nmap y `ssl-cert` disponibles coincidieron con la revisión del perfil guardado.
 - El candidato `rc.17` pasó el recorrido con ambos ZIP extraídos en Windows 11 26H2 y Kali Rolling. Pasaron 39 pruebas por plataforma y ocho rondas por plataforma en orden aleatorio. Con Nmap 7.991 se probaron el cambio de certificado y la cancelación en bucle local. Se comprobaron las huellas de las evidencias, la restauración de una copia generada por `rc.16` y la recuperación sin Nmap.
 - La verificación de un ZIP desde la interfaz pasó 41 pruebas por plataforma en Windows 11 26H2 y Kali Rolling. Se comprobó un paquete exportado y otro con archivos de prueba cambiados o ausentes.
+- La validación de Nmap al revisar y confirmar pasó 42 pruebas en Windows 11 26H2 y Kali Rolling. En ambos, el informe de un escaneo de bucle local conservó la versión comprobada de Nmap 7.991 en sus evidencias.
 - Para generar los paquetes, sigue [la guía de publicación](docs/PUBLICACION.md). Registra la versión probada, el sistema, la versión de Nmap y el resultado. Usa [el README](README.md) para el uso de la aplicación y [el changelog](CHANGELOG.md) para los cambios por candidato.
 
 ## Tareas pendientes

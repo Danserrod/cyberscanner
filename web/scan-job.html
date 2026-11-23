@@ -16,7 +16,10 @@
       <h2 id="estado">Escaneo {{.Job.State}}</h2>
       {{if .Job.Message}}<p class="job-message">{{.Job.Message}}</p>{{end}}
       <dl class="metadata">
-        {{with .Job.Invocation}}{{template "scan-invocation-metadata" .}}{{end}}
+        {{with .Job.Invocation}}
+        {{template "scan-invocation-metadata" .}}
+        {{if .NmapVersion}}<div><dt>Versión de Nmap comprobada</dt><dd>{{.NmapVersion}}</dd></div>{{end}}
+        {{end}}
         <div><dt>Inicio</dt><dd>{{.Job.StartedDate}}</dd></div>
         {{if .Job.Spec.ReadGreeting}}<div><dt>Lectura de saludos</dt><dd>Activada</dd></div>{{end}}
         {{if .Job.Spec.ReadCertificate}}<div><dt>Certificado TLS</dt><dd>Activado</dd></div>{{end}}

@@ -72,6 +72,7 @@ func newApp(history *historyStore, host string) *app {
 	a.scanner = &scanner{
 		store: history, timeout: time.Minute, resolve: findNmap, run: runNmap,
 		certificateDirectory: certificateDataDirectory,
+		probeVersion:         runNmapProcess,
 		save: func(ctx context.Context, job scanJob, data []byte) (string, error) {
 			return a.persistReport(ctx, "Nmap · "+job.Spec.Target.String(), data, &job)
 		},

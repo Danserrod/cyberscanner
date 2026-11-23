@@ -30,7 +30,7 @@ func (a *app) renderScanForm(w http.ResponseWriter, r *http.Request, status int,
 	form.Current = a.scanner.current()
 	form.Timeout = int(a.scanner.timeout.Seconds())
 	executable, err := a.scanner.resolve()
-	if err != nil {
+	if err != nil && form.Dependency == "" {
 		form.Dependency = err.Error()
 	}
 	if form.Review == nil {
@@ -85,9 +85,15 @@ func (a *app) reviewScan(w http.ResponseWriter, r *http.Request) {
 		a.renderScanForm(w, r, http.StatusUnprocessableEntity, form)
 		return
 	}
+	diagnostic := a.scanner.diagnose(r.Context())
+	if !diagnostic.Available {
+		form.Dependency = diagnostic.Message()
+		a.renderScanForm(w, r, http.StatusServiceUnavailable, form)
+		return
+	}
 	spec.ProfileName, spec.ReadGreeting, spec.ReadCertificate = name, form.ReadGreeting, form.ReadCertificate
 	if spec.ReadCertificate {
-		if spec.certificateDataDir, err = a.scanner.resolveCertificateDirectory(); err != nil {
+		if spec.certificateDataDir, err = a.scanner.certificateDirectory(diagnostic.Path); err != nil {
 			form.Error = "La lectura de certificados TLS requiere revisar la instalación de Nmap o desactivar la opción."
 			if form.ProfileID != "" {
 				form.Error = "Este perfil requiere revisión. Edita su opción de certificado TLS o revisa la instalación de Nmap."
@@ -96,7 +102,7 @@ func (a *app) reviewScan(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	review := a.scanner.prepare(spec)
+	review := a.scanner.prepare(spec, diagnostic)
 	form.Review = &review
 	a.renderScanForm(w, r, http.StatusOK, form)
 }
@@ -112,7 +118,7 @@ func (a *app) startScan(w http.ResponseWriter, r *http.Request) {
 	id, err := a.scanner.start(r.Context(), r.PostForm.Get("review"))
 	if err != nil {
 		status := http.StatusServiceUnavailable
-		if errors.Is(err, errReviewExpired) || errors.Is(err, errScanBusy) || errors.Is(err, errCertificateReview) {
+		if errors.Is(err, errReviewExpired) || errors.Is(err, errScanBusy) || errors.Is(err, errCertificateReview) || errors.Is(err, errNmapReview) {
 			status = http.StatusConflict
 		}
 		a.renderScanForm(w, r, status, scanForm{Error: err.Error()})

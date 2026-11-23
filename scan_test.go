@@ -51,6 +51,7 @@ func TestScanUsesReviewedScopeAndSavesReport(t *testing.T) {
 	a := newApp(history, "127.0.0.1:8080")
 	defer a.scanner.shutdown()
 	a.scanner.resolve = func() (string, error) { return "nmap de prueba", nil }
+	a.scanner.probeVersion = writeFixtureVersion
 	started := make(chan []string, 1)
 	a.scanner.run = func(_ context.Context, _ string, args []string) ([]byte, scanDiagnostic, error) {
 		started <- slices.Clone(args)
@@ -145,9 +146,10 @@ func TestScanStopsAndReleasesSlot(t *testing.T) {
 			defer store.db.Close()
 			partial := []byte(`<nmaprun scanner="nmap">`)
 			s := scanner{
-				store:   store,
-				timeout: test.timeout,
-				resolve: func() (string, error) { return "nmap de prueba", nil },
+				store:        store,
+				timeout:      test.timeout,
+				resolve:      func() (string, error) { return "nmap de prueba", nil },
+				probeVersion: writeFixtureVersion,
 				run: func(ctx context.Context, _ string, _ []string) ([]byte, scanDiagnostic, error) {
 					if test.fail {
 						code := 1
@@ -163,12 +165,12 @@ func TestScanStopsAndReleasesSlot(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			id, err := s.start(t.Context(), s.prepare(spec).ID)
+			id, err := s.start(t.Context(), s.prepare(spec, s.diagnose(t.Context())).ID)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if test.cancel {
-				if _, err := s.start(t.Context(), s.prepare(spec).ID); err != errScanBusy {
+				if _, err := s.start(t.Context(), s.prepare(spec, s.diagnose(t.Context())).ID); err != errScanBusy {
 					t.Fatalf("se esperaba un escaneo activo: %v", err)
 				}
 				if s.stop("otro escaneo") || !s.stop(id) {
@@ -236,7 +238,7 @@ func TestScanStopsAndReleasesSlot(t *testing.T) {
 					t.Fatal("se mostró un código de salida que no estaba disponible")
 				}
 			}
-			if _, err := s.start(t.Context(), s.prepare(spec).ID); err != nil {
+			if _, err := s.start(t.Context(), s.prepare(spec, s.diagnose(t.Context())).ID); err != nil {
 				t.Fatalf("el escaneo anterior no liberó el turno: %v", err)
 			}
 		})
