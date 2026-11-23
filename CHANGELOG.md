@@ -1,6 +1,6 @@
 # Cambios de CyberScanner
 
-## En desarrollo
+## v0.1.0-rc.18 · 2026-11-23
 
 - El historial de ejecuciones filtra por nombre DNS, IP, estado y fechas de inicio UTC, y muestra hasta 25 filas por página.
 
