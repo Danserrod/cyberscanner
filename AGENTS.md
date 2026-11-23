@@ -4,7 +4,7 @@
 
 Actualizado el 23 de noviembre de 2026.
 
-- **Candidato local validado** `v0.1.0-rc.19`. Los ZIP x86-64 de Windows y Linux y su manifiesto `SHA256SUMS` se generaron a partir de `7c061b0` en `codex/consolidar-rc16`. Dos compilaciones independientes dieron los mismos hashes.
+- **Candidato local validado** `v0.1.0-rc.20`. Los ZIP x86-64 de Windows y Linux y su manifiesto `SHA256SUMS` se generaron a partir de `25e8955` en `codex/consolidar-rc16`. Dos compilaciones independientes dieron los mismos hashes.
 - **Versión pública** [`v0.1.0-rc.2`](https://github.com/Danserrod/cyberscanner/releases/tag/v0.1.0-rc.2), marcada como versión previa en GitHub. `main`, `origin/main` y la etiqueta pública apuntan a `4b84ebf`.
 - La aplicación importa XML de Nmap e incluye dos inventarios ficticios. Admite escaneo TCP manual de una IP revisada, perfiles reutilizables, cancelación, diagnóstico y recuperación de ejecuciones interrumpidas.
 - El historial permite buscar y filtrar informes y ejecuciones, eliminar registros y sus evidencias locales, comparar inventarios y seguir un equipo por IP o nombre exacto. El seguimiento muestra las direcciones observadas para un nombre y pagina por fecha de observación. La comparación detecta certificados TLS distintos cuando hay dos huellas SHA-256 para el mismo puerto abierto.
@@ -40,6 +40,7 @@ Actualizado el 23 de noviembre de 2026.
 - El límite configurable de los escaneos pasó 46 pruebas en Windows 11 26H2 y Kali Rolling. En ambos se verificaron dos ejecuciones de bucle local que agotaron un límite de 5 segundos y conservaron el estado y el límite tras reiniciar.
 - Los ZIP extraídos de `rc.19` pasaron 46 pruebas por plataforma, cinco cierres forzados, tres cancelaciones y dos límites reales de cinco segundos. Configuración añadió después la lista de IP permitidas y pasó 47 pruebas por plataforma, incluida la recuperación de esa política desde una copia SQLite.
 - La paginación del historial de informes pasó 48 pruebas por plataforma. Se importaron 27 informes de prueba en Windows 11 26H2 y Kali Rolling y se verificaron ambas páginas.
+- Los ZIP extraídos de `rc.20` pasaron 48 pruebas en Windows 11 26H2 y Kali Rolling. En ambas plataformas, Nmap 7.991 pasó el recorrido de bucle local, cinco cierres forzados, tres cancelaciones y dos límites reales de 5 segundos. Se comprobaron la lista de IP permitidas, la paginación y las huellas del ZIP de evidencias.
 - Para generar los paquetes, sigue [la guía de publicación](docs/PUBLICACION.md). Registra la versión probada, el sistema, la versión de Nmap y el resultado. Usa [el README](README.md) para el uso de la aplicación y [el changelog](CHANGELOG.md) para los cambios por candidato.
 
 ## Tareas pendientes

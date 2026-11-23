@@ -170,6 +170,8 @@ Para cada validación, registra la versión y edición del sistema, la arquitect
 
 El 23 de noviembre, `v0.1.0-rc.17` pasó las 39 pruebas en Windows 11 Pro 26H2 x64 y Kali Rolling x86-64. Con los ZIP extraídos se probaron Nmap 7.991 en bucle local, la cancelación, el cambio de certificado TLS, los PDF, la verificación de evidencias y la recuperación de una copia de `rc.16` desde el navegador y la terminal. La recuperación también pasó con Nmap ausente en el entorno de prueba.
 
+El 23 de noviembre, `v0.1.0-rc.20` pasó las 48 pruebas en Windows 11 Pro 26H2 x64 y Kali Rolling x86-64. Los ZIP extraídos permitieron verificar la configuración del alcance, las evidencias y la paginación del historial. En cada plataforma se hicieron cinco cierres forzados, tres cancelaciones y dos pruebas con un límite de 5 segundos usando Nmap 7.991 en el bucle local.
+
 ## Paquetes de publicación
 
 Los candidatos se empaquetan con instrucciones, ejemplos, licencia y avisos de terceros. El procedimiento de compilación y verificación está en la [guía de publicación](docs/PUBLICACION.md).
