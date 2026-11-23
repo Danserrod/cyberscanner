@@ -4,7 +4,7 @@
 
 Actualizado el 23 de noviembre de 2026.
 
-- **Candidato local validado.** `v0.1.0-rc.27`, compilado desde `17258aa` en `codex/consolidar-rc16`. Los ZIP x86-64 de Windows y Linux y el manifiesto `SHA256SUMS` están en `dist/paquetes/v0.1.0-rc.27` del espacio local de entregas. Dos compilaciones independientes dieron las mismas huellas y los ZIP conservados coinciden con el manifiesto.
+- **Candidato local validado.** `v0.1.0-rc.28`, compilado desde `cce3594` en `codex/consolidar-rc16`. Los ZIP x86-64 de Windows y Linux y el manifiesto `SHA256SUMS` están en `dist/paquetes/v0.1.0-rc.28` del espacio local de entregas. Dos compilaciones independientes dieron las mismas huellas y los ZIP conservados coinciden con el manifiesto.
 - **Última publicación registrada.** La versión previa `v0.1.0-rc.2`. En las referencias locales, `main`, `origin/main` y el commit de la etiqueta apuntan a `4b84ebf`. [Versión previa en GitHub](https://github.com/Danserrod/cyberscanner/releases/tag/v0.1.0-rc.2)
 
 ### Funcionalidades disponibles
@@ -13,6 +13,11 @@ Actualizado el 23 de noviembre de 2026.
 - **Historial y comparación.** Los informes y las ejecuciones tienen búsqueda, filtros y paginación. Se pueden eliminar registros con sus evidencias locales, comparar inventarios y seguir un equipo por IP o nombre exacto. La comparación conserva la selección al cambiar de página, muestra cambios en las IP secundarias y detecta certificados TLS distintos cuando hay dos huellas SHA-256 para el mismo puerto abierto.
 - **Informes y evidencias.** Los informes se descargan en HTML, XML original, PDF y ZIP con JSON y manifiesto SHA-256. La comparación se exporta a PDF y la interfaz permite verificar un ZIP. El PDF del inventario incluye los datos de la ejecución disponibles, como el DNS revisado, las direcciones resueltas, la versión de Nmap y la revisión del perfil. En ejecuciones incompletas, el ZIP incluye el estado y el diagnóstico disponible, y comprueba la integridad del XML parcial si se guardó. En ejecuciones completadas, el usuario puede elegir incluir el diagnóstico en el ZIP.
 - **Copias y recuperación.** El historial se descarga como una instantánea de SQLite. La recuperación desde el navegador abre una sesión local con un historial separado en `recuperaciones`. Por terminal, `-restore` abre la copia en un directorio nuevo indicado mediante `-data-dir`.
+
+### Validación de rc.28
+
+- Pasaron 65 pruebas en Windows 11 Pro 26H2 x64 y 64 en Kali Rolling x86-64. Seis tandas aleatorias por plataforma sumaron 390 pruebas aprobadas en Windows con Kali apagado y 384 en Kali. Los registros completos están en `qa/rc28` del espacio local de entregas.
+- Los ZIP extraídos recuperaron copias de `rc.27` desde navegador y terminal. En ambos sistemas se verificaron Nmap 7.991 en bucle local, los PDF, el intercambio de perfiles y las huellas de evidencias. Se simuló un fallo al guardar un resultado para comprobar el ZIP de sesión y se comprobó la exportación de una ejecución tras eliminar su informe.
 
 ### Validación de rc.27
 
@@ -68,13 +73,13 @@ Actualizado el 23 de noviembre de 2026.
 
 - **Intercambio de perfiles.** Perfiles exporta un JSON versionado con opciones de inventario estructuradas. La importación valida el documento y abre un borrador editable. Guardar aplica las comprobaciones habituales de nombre, puertos y capacidad TLS. Pasaron 63 pruebas en Windows y 62 en Kali.
 
-### Rama de desarrollo después de rc.27
+### Recuperación y evidencias incluidas en rc.28
 
 - **Edición de un perfil eliminado.** Si un perfil desaparece mientras está abierto, el formulario conserva los valores para que el usuario decida si quiere guardar un perfil nuevo. Pasaron 63 pruebas en Windows y 62 en Kali.
 
 - **Ejecuciones sin informe asociado.** Al retirar un informe generado, la ejecución conserva su estado, datos y diagnóstico. La interfaz indica que falta el informe y el ZIP de ejecución lo registra en el resumen. Pasaron 64 pruebas en Windows y 63 en Kali, incluida la verificación de las huellas del ZIP.
 
-- **Evidencias de sesión ante un fallo de escritura.** La ejecución activa en memoria ofrece un ZIP con el XML y el diagnóstico disponibles. Se libera al iniciar otro escaneo o cerrar la aplicación. Pasaron 64 pruebas en Windows y 63 en Kali, incluidos fallos simulados al persistir solo el XML o todo el resultado.
+- **Evidencias de sesión ante un fallo de escritura.** La última ejecución conservada en memoria ofrece un ZIP con el XML y el diagnóstico disponibles. Se libera al iniciar otro escaneo o cerrar la aplicación. Pasaron 64 pruebas en Windows y 63 en Kali, incluidos fallos simulados al persistir solo el XML o todo el resultado.
 
 - **Registro de tandas en Windows.** `scripts/test-windows.ps1` conserva la salida completa, la semilla y el resultado de cada tanda. Una prueba del script conservó el nombre y la salida del fallo simulado. Pasaron seis tandas en el Windows principal con Kali apagado, con 384 pruebas aprobadas en total.
 
@@ -121,7 +126,7 @@ Actualizado el 23 de noviembre de 2026.
 
 ## Tareas pendientes
 
-1. **Publicar el candidato cuando el usuario lo solicite expresamente.** Publicar `v0.1.0-rc.27` como versión previa en GitHub con los dos ZIP verificados, `SHA256SUMS`, el resumen de cambios y las plataformas probadas. [Guía de publicación](docs/PUBLICACION.md)
+1. **Publicar el candidato cuando el usuario lo solicite expresamente.** Publicar `v0.1.0-rc.28` como versión previa en GitHub con los dos ZIP verificados, `SHA256SUMS`, el resumen de cambios y las plataformas probadas. [Guía de publicación](docs/PUBLICACION.md)
 2. **Habilitar los reportes privados antes de la primera versión estable.** Hace falta acceso de administración al repositorio para habilitarlos. Después, comprueba que el formulario esté disponible. Hasta entonces, sigue el canal de contacto indicado en la [política de seguridad](SECURITY.md).
 
 El `PRD-revisado.md` deja por definir la política de caducidad automática de evidencias. La ampliación del inventario NSE a más scripts revisados depende de que los usuarios confirmen la necesidad.
