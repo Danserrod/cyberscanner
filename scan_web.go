@@ -146,7 +146,8 @@ func (a *app) reviewScan(w http.ResponseWriter, r *http.Request) {
 		a.renderScanForm(w, r, http.StatusServiceUnavailable, form)
 		return
 	}
-	spec.ProfileName, spec.ReadGreeting, spec.ReadCertificate = name, form.ReadGreeting, form.ReadCertificate
+	spec.ProfileName, spec.ProfileID = name, form.ProfileID
+	spec.ReadGreeting, spec.ReadCertificate = form.ReadGreeting, form.ReadCertificate
 	if spec.ReadCertificate {
 		if spec.certificateDataDir, err = a.scanner.certificateDirectory(diagnostic.Path); err != nil {
 			form.Error = "La lectura de certificados TLS requiere revisar la instalación de Nmap o desactivar la opción."

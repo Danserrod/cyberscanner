@@ -69,7 +69,7 @@ En una ejecución finalizada, **Cargar configuración** abre un borrador con la 
 
 Para eliminar una ejecución finalizada, pulsa **Eliminar** en **Ejecuciones** y revisa la IP, la fecha y los archivos asociados antes de confirmar. Se borran juntos el registro y su informe o XML parcial guardado. Las copias descargadas se gestionan desde la carpeta de destino. Para los escaneos en curso está disponible **Cancelar escaneo**.
 
-En **Ejecuciones**, puedes combinar los filtros de dirección IP y estado. La lista muestra la duración registrada al cerrar cada ejecución y ofrece acceso directo a sus evidencias o al XML parcial si está disponible.
+En **Ejecuciones**, puedes combinar los filtros de IP o DNS, estado, fechas UTC y nombre completo del perfil registrado. La lista muestra la duración registrada al cerrar cada ejecución y ofrece acceso directo a sus evidencias o al XML parcial si está disponible.
 
 Abre **Ver estado** para consultar el código de salida registrado y los primeros 2 KiB de mensajes de diagnóstico de Nmap. Se guardan con la ejecución y la interfaz indica si la salida se recortó. Esta información se registra a partir de `v0.1.0-rc.9`.
 
@@ -137,7 +137,7 @@ Si el escaneo completado tiene diagnóstico guardado, puedes marcar **Incluir di
 
 Extrae el ZIP completo y abre `informe.html` para acceder sin conexión al XML, al JSON y al manifiesto desde **Archivos de evidencias**. Esa sección se añade a la copia del ZIP, por lo que su huella HTML corresponde al archivo exportado.
 
-Para escaneos iniciados en CyberScanner, el JSON añade el campo opcional `execution` con la IP revisada, los puertos TCP solicitados, el perfil si se usó uno y los tiempos registrados por la aplicación. Las ejecuciones nuevas guardan también `invocation`, que reúne el instante UTC en que el usuario declaró tener permiso, la plataforma de ejecución y los argumentos que CyberScanner entrega al lanzador instalado de Nmap. Estos datos aparecen en el detalle de la ejecución, el informe HTML y el PDF. En las ejecuciones incompletas, `ejecucion.json` conserva la información registrada antes de arrancar Nmap. El XML original refleja lo que registró Nmap, incluidas las opciones que pueda añadir el lanzador de la distribución. El historial conserva las copias HTML anteriores y sus huellas originales.
+Para escaneos iniciados en CyberScanner, el JSON añade el campo opcional `execution` con la IP revisada, los puertos TCP solicitados, el perfil si se usó uno y los tiempos registrados por la aplicación. Las ejecuciones nuevas guardan también `invocation`, que reúne el instante UTC en que el usuario declaró tener permiso, la plataforma de ejecución, el identificador del perfil cuando se usó uno y los argumentos que CyberScanner entrega al lanzador instalado de Nmap. Estos datos aparecen en el detalle de la ejecución, el informe HTML y el PDF. En las ejecuciones incompletas, `ejecucion.json` conserva la información registrada antes de arrancar Nmap. El XML original refleja lo que registró Nmap, incluidas las opciones que pueda añadir el lanzador de la distribución. El historial conserva las copias HTML anteriores y sus huellas originales.
 
 Para comprobar la copia extraída en Linux, abre una terminal en la carpeta extraída y ejecuta:
 

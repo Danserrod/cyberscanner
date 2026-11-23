@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const scanRunsPerPage = 25
@@ -18,14 +19,14 @@ const scanRunsPerPage = 25
 var scanRunStates = []string{"en curso", "completado", "cancelado", "fallido", "tiempo agotado", "interrumpido"}
 
 type scanRunFilter struct {
-	Target, State, From, To string
-	ip                      netip.Addr
-	name                    string
-	start, endExclusive     time.Time
+	Target, State, From, To, Profile string
+	ip                               netip.Addr
+	name                             string
+	start, endExclusive              time.Time
 }
 
 func (filter scanRunFilter) Active() bool {
-	return filter.Target != "" || filter.State != "" || filter.From != "" || filter.To != ""
+	return filter.Target != "" || filter.State != "" || filter.From != "" || filter.To != "" || filter.Profile != ""
 }
 
 type scanRunList struct {
@@ -44,7 +45,7 @@ type scanRunPage struct {
 func readScanRunFilter(query url.Values) (scanRunFilter, error) {
 	filter := scanRunFilter{
 		Target: strings.TrimSpace(query.Get("objetivo")), State: query.Get("estado"),
-		From: query.Get("desde"), To: query.Get("hasta"),
+		From: query.Get("desde"), To: query.Get("hasta"), Profile: strings.TrimSpace(query.Get("perfil")),
 	}
 	if filter.Target != "" {
 		if ip, err := netip.ParseAddr(filter.Target); err == nil && ip.Zone() == "" {
@@ -57,6 +58,9 @@ func readScanRunFilter(query url.Values) (scanRunFilter, error) {
 	}
 	if filter.State != "" && !slices.Contains(scanRunStates, filter.State) {
 		return filter, errors.New("Elige un estado de la lista.")
+	}
+	if !utf8.ValidString(filter.Profile) || utf8.RuneCountInString(filter.Profile) > maxProfileName {
+		return filter, errors.New("El nombre de perfil admite hasta 64 caracteres.")
 	}
 	var err error
 	filter.start, filter.endExclusive, err = parseHistoryDates(filter.From, filter.To)
@@ -77,6 +81,10 @@ func (filter scanRunFilter) sqlConditions() (string, []any) {
 	if filter.State != "" {
 		clauses = append(clauses, "state = ?")
 		parameters = append(parameters, filter.State)
+	}
+	if filter.Profile != "" {
+		clauses = append(clauses, "cyberscanner_lower(profile_name) = ?")
+		parameters = append(parameters, strings.ToLower(filter.Profile))
 	}
 	if !filter.start.IsZero() {
 		clauses = append(clauses, "started_at >= ?")
@@ -135,7 +143,7 @@ func (store *historyStore) scanRuns(ctx context.Context, filter scanRunFilter, p
 func (filter scanRunFilter) pageLink(page int) string {
 	query := url.Values{"pagina": {strconv.Itoa(page)}}
 	for name, value := range map[string]string{
-		"objetivo": filter.Target, "estado": filter.State, "desde": filter.From, "hasta": filter.To,
+		"objetivo": filter.Target, "estado": filter.State, "desde": filter.From, "hasta": filter.To, "perfil": filter.Profile,
 	} {
 		if value != "" {
 			query.Set(name, value)

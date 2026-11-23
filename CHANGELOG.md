@@ -2,6 +2,8 @@
 
 ## En desarrollo
 
+- Las ejecuciones se pueden filtrar por el perfil registrado. El JSON conserva el identificador del perfil usado al confirmar.
+
 - Desde una ejecución finalizada puedes cargar su IP y sus opciones en un borrador editable para una nueva revisión.
 
 - El historial y la comparación también buscan por el nombre DNS revisado y el perfil registrado en el escaneo.

@@ -439,6 +439,7 @@ func TestProfileDurationIsValidatedAndPinnedAtReview(t *testing.T) {
 		"<dt>Límite</dt><dd>25 segundos</dd>", "--host-timeout 40s")
 	review := a.scanner.review.ID
 	profile.Set("timeout_seconds", "10")
+	profile.Set("name", "Web actual")
 	assertResponse(t, call(http.MethodPost, "/perfiles/web/editar", profile).Result(), http.StatusSeeOther)
 	assertResponse(t, call(http.MethodPost, "/escaneos/iniciar", url.Values{
 		"csrf": {a.csrfKey}, "review": {review}, "authorized": {"yes"}, "timeout_seconds": {"5"},
@@ -454,7 +455,13 @@ func TestProfileDurationIsValidatedAndPinnedAtReview(t *testing.T) {
 	}
 	job := a.scanner.current()
 	saved, err := history.scanRun(ctx, job.ID)
-	if err != nil || saved.Invocation == nil || saved.Invocation.TimeoutSeconds != 25 {
-		t.Fatalf("límite persistido: %+v (%v)", saved.Invocation, err)
+	if err != nil || saved.Invocation == nil || saved.Invocation.TimeoutSeconds != 25 ||
+		saved.Invocation.ProfileID != "web" || saved.Spec.ProfileName != "Web" {
+		t.Fatalf("límite persistido: %+v (%v)", saved, err)
 	}
+	assertResponse(t, call(http.MethodPost, "/perfiles/web/eliminar", url.Values{"csrf": {a.csrfKey}}).Result(), http.StatusSeeOther)
+	assertResponse(t, call(http.MethodGet, "/escaneos?perfil=web", nil).Result(), http.StatusOK,
+		"1 de 1 ejecuciones", saved.ID)
+	assertResponse(t, call(http.MethodGet, "/escaneos?perfil=web+actual", nil).Result(), http.StatusOK,
+		"0 de 1 ejecuciones")
 }

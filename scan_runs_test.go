@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"net/http"
 	"net/url"
 	"strings"
@@ -259,6 +260,7 @@ func TestScanHistoryPaginatesExactDNSAndUTCDates(t *testing.T) {
 	}
 	day := time.Date(2026, 11, 23, 0, 0, 0, 0, time.UTC)
 	const hostname = "equipo.example"
+	spec.ProfileName = "Red Ámbar"
 	for index := -1; index < scanRunsPerPage+2; index++ {
 		job := scanJob{
 			ID: fmt.Sprintf("prueba-%02d", index), Spec: spec, State: "en curso",
@@ -270,9 +272,12 @@ func TestScanHistoryPaginatesExactDNSAndUTCDates(t *testing.T) {
 		}
 	}
 	call := localTestHandler(newApp(store, "127.0.0.1:8080"))
-	query := url.Values{"objetivo": {"Equipo.Example."}, "desde": {"2026-11-23"}, "hasta": {"2026-11-23"}}
+	query := url.Values{"objetivo": {"Equipo.Example."}, "desde": {"2026-11-23"}, "hasta": {"2026-11-23"}, "perfil": {"red ámbar"}}
 	page := assertResponse(t, call(http.MethodGet, "/escaneos?"+query.Encode(), nil).Result(), http.StatusOK,
 		"27 de 28 ejecuciones", "Página 1 de 2", "prueba-26", "Ejecuciones anteriores", "equipo.example")
+	if !strings.Contains(html.UnescapeString(page), "perfil=red+%C3%A1mbar") {
+		t.Fatal("el enlace de página omitió el perfil")
+	}
 	if strings.Contains(page, "/escaneos/prueba-00") || strings.Contains(page, "/escaneos/prueba--1") {
 		t.Fatal("la primera página incluyó ejecuciones antiguas o fuera de la fecha")
 	}

@@ -52,6 +52,7 @@ Actualizado el 23 de noviembre de 2026.
 - Los ZIP de `rc.23` pasaron 53 pruebas por plataforma. En Windows 11 26H2 y Kali Rolling, Nmap 7.991 detectó servicios temporales en `127.0.0.1` y `::1` y conservó los resultados con el alcance revisado. Se recuperaron copias del esquema 12 generadas por `rc.22` desde navegador y terminal. Se repitieron cinco cierres forzados, tres cancelaciones y dos límites de 5 segundos por plataforma.
 - La búsqueda por DNS y perfil registrados pasó 54 pruebas en Windows 11 26H2 y Kali Rolling. El historial y el selector de comparación encontraron el informe usando los datos guardados de la ejecución.
 - Cargar la configuración de una ejecución anterior pasó 55 pruebas en Windows 11 26H2 y Kali Rolling. El borrador recuperó la IP efectiva y las opciones registradas, y el envío volvió a comprobar la lista de IP permitidas y la disponibilidad del certificado antes de mostrar la revisión.
+- El filtro de ejecuciones por perfil y la instantánea del identificador pasaron 55 pruebas en Windows 11 26H2 y Kali Rolling. Editar o eliminar el perfil mantuvo el nombre, su identificador y la duración de la ejecución revisada.
 - Para generar los paquetes, sigue [la guía de publicación](docs/PUBLICACION.md). Registra la versión probada, el sistema, la versión de Nmap y el resultado. Usa [el README](README.md) para el uso de la aplicación y [el changelog](CHANGELOG.md) para los cambios por candidato.
 
 ## Tareas pendientes

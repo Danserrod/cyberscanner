@@ -43,6 +43,10 @@
           <label for="hasta">Inicio hasta (UTC)</label>
           <input id="hasta" name="hasta" type="date" value="{{.Filter.To}}">
         </div>
+        <div class="field">
+          <label for="perfil">Nombre del perfil registrado</label>
+          <input id="perfil" name="perfil" type="search" value="{{.Filter.Profile}}" maxlength="64">
+        </div>
       </div>
       <div class="actions">
         <button type="submit">Filtrar ejecuciones</button>
