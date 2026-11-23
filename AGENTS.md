@@ -4,7 +4,7 @@
 
 Actualizado el 23 de noviembre de 2026.
 
-- **Candidato local validado** `v0.1.0-rc.24`. Los ZIP x86-64 de Windows y Linux y su manifiesto `SHA256SUMS` se generaron a partir de `7bf611d` en `codex/consolidar-rc16`. Dos compilaciones independientes dieron los mismos hashes.
+- **Candidato local validado** `v0.1.0-rc.25`. Los ZIP x86-64 de Windows y Linux y su manifiesto `SHA256SUMS` se generaron a partir de `0d4070c` en `codex/consolidar-rc16`. Dos compilaciones independientes dieron los mismos hashes.
 - **Versión pública** [`v0.1.0-rc.2`](https://github.com/Danserrod/cyberscanner/releases/tag/v0.1.0-rc.2), marcada como versión previa en GitHub. `main`, `origin/main` y la etiqueta pública apuntan a `4b84ebf`.
 - La aplicación importa XML de Nmap e incluye dos inventarios ficticios. Admite escaneo TCP manual de una IP revisada, perfiles reutilizables, cancelación, diagnóstico y recuperación de ejecuciones interrumpidas.
 - El historial permite buscar y filtrar informes y ejecuciones, eliminar registros y sus evidencias locales, comparar inventarios y seguir un equipo por IP o nombre exacto. El seguimiento muestra las direcciones observadas para un nombre y pagina por fecha de observación. La comparación detecta certificados TLS distintos cuando hay dos huellas SHA-256 para el mismo puerto abierto.
@@ -60,6 +60,8 @@ Actualizado el 23 de noviembre de 2026.
 - La revisión de perfiles pasó 59 pruebas en Windows y 58 en Kali. Una edición o eliminación iniciada sobre un perfil anterior conservó los cambios guardados, y la ejecución original mantuvo la revisión que se confirmó. Se comprobaron copias de los esquemas 6 a 13.
 - La indexación del historial pasó 60 pruebas en Windows y 59 en Kali. Se comprobó el plan de consulta para la paginación por fecha y el filtro por IP. La recuperación aceptó índices del esquema y rechazó una definición cambiada.
 - El PDF con datos de ejecución pasó 60 pruebas en Windows y 59 en Kali. Se revisaron visualmente en Windows dos PDF de pruebas, incluido uno con un DNS de 253 caracteres, 16 direcciones y la revisión del perfil publicada en el informe.
+- Los ZIP de `rc.25` pasaron 60 pruebas en Windows 11 26H2 y 59 en Kali Rolling. Se verificaron la recuperación desde navegador y terminal de copias de `rc.24`, los borradores de perfil obsoletos y el recorrido local IPv4 e IPv6 con Nmap 7.991. Se repitieron cinco cierres forzados, tres cancelaciones y dos límites de 5 segundos por plataforma. En Windows se comprobó el PDF con 16 direcciones y se compararon las filas y páginas de un historial sintético de 3001 informes y 3000 ejecuciones con `rc.24`.
+- Kali completó seis repeticiones de la batería en orden aleatorio. En Windows falló una primera tanda ejecutada en paralelo con Kali. La causa quedó sin aislar y las seis repeticiones posteriores en el Windows principal pasaron.
 - Para generar los paquetes, sigue [la guía de publicación](docs/PUBLICACION.md). Registra la versión probada, el sistema, la versión de Nmap y el resultado. Usa [el README](README.md) para el uso de la aplicación y [el changelog](CHANGELOG.md) para los cambios por candidato.
 
 ## Tareas pendientes

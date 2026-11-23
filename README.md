@@ -186,6 +186,8 @@ Ese mismo día, `v0.1.0-rc.21` pasó 49 pruebas por plataforma en Windows 11 Pro
 
 `v0.1.0-rc.24` pasó 57 pruebas en Windows 11 Pro 26H2 x64 y Kali Rolling x86-64. Se comprobaron la revisión de rangos, el borrador desde una ejecución, la recuperación de `rc.23` y el escaneo de bucle local con Nmap 7.991.
 
+`v0.1.0-rc.25` pasó 60 pruebas en Windows 11 Pro 26H2 x64 y 59 en Kali Rolling x86-64. Los ZIP extraídos completaron el recorrido de bucle local con Nmap 7.991 y recuperaron una copia de `rc.24` desde navegador y terminal. En Windows se verificó el PDF con los datos de ejecución y el historial sintético de 3001 informes.
+
 ## Paquetes de publicación
 
 Los candidatos se empaquetan con instrucciones, ejemplos, licencia y avisos de terceros. El procedimiento de compilación y verificación está en la [guía de publicación](docs/PUBLICACION.md).
