@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## En desarrollo
+
+- El navegador verifica un ZIP de evidencias contra su manifiesto SHA-256 y muestra qué archivos coinciden, difieren o faltan.
+
 ## v0.1.0-rc.17 · 2026-11-23
 
 - La apertura y la descarga directa detectan informes o XML ausentes y comprueban sus huellas guardadas. La comparación y el seguimiento comprueban la huella del XML antes de usarlo.

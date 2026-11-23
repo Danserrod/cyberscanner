@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Verificar ZIP de evidencias · CyberScanner</title>
+  <link rel="stylesheet" href="/estilos.css">
+</head>
+<body>
+  <header class="bar"><div class="wrap brand"><a href="/">CyberScanner</a></div></header>
+  <main class="wrap content">
+    <div class="page-heading">
+      <div>
+        <h1>Verificar ZIP de evidencias</h1>
+        <p class="intro">Compara las huellas de los archivos con el manifiesto incluido en el ZIP.</p>
+      </div>
+      <a href="/#historial">Volver al historial</a>
+    </div>
+    {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+    <form class="panel scan-panel" action="/evidencias/verificar" method="post" enctype="multipart/form-data">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <label for="archivo">Archivo ZIP</label>
+      <input id="archivo" name="archivo" type="file" accept=".zip,application/zip" aria-describedby="zip-hint" required>
+      <p class="hint" id="zip-hint">Hasta 20 MiB. Se comprueba una copia temporal del ZIP.</p>
+      <button type="submit">Verificar ZIP</button>
+    </form>
+    {{with .Result}}
+    <section class="history" aria-labelledby="resultado">
+      <h2 id="resultado">Resultado de la verificación</h2>
+      <p class="hint filename">{{$.Filename}}</p>
+      {{if .Valid}}<p class="notice-ok" role="status">Todos los archivos coinciden con el manifiesto.</p>
+      {{else}}<p class="error" role="alert">El ZIP tiene diferencias respecto al manifiesto.</p>{{end}}
+      <div class="table-frame" tabindex="0" role="region" aria-labelledby="resultado">
+        <table>
+          <thead><tr><th scope="col">Archivo</th><th scope="col">Resultado</th><th scope="col">SHA-256 esperado</th><th scope="col">SHA-256 calculado</th></tr></thead>
+          <tbody>
+          {{range .Files}}
+            <tr><th scope="row"><code>{{.Name}}</code></th><td>{{.Status}}</td>
+            <td>{{with .Expected}}<code>{{.}}</code>{{else}}—{{end}}</td>
+            <td>{{with .Actual}}<code>{{.}}</code>{{else}}—{{end}}</td></tr>
+          {{end}}
+          </tbody>
+        </table>
+      </div>
+    </section>
+    {{end}}
+  </main>
+</body>
+</html>
