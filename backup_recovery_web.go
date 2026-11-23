@@ -127,8 +127,11 @@ func (a *app) recoveryResult(w http.ResponseWriter, r *http.Request, err error) 
 	case errors.Is(err, errRecoverySaved):
 		log.Printf("CyberScanner: abrir una copia guardada: %v", err)
 		a.renderBackup(w, r, http.StatusInternalServerError, errRecoverySaved.Error())
+	case historyStorageFull(err):
+		log.Printf("CyberScanner: guardar la recuperación: %v", err)
+		a.renderBackup(w, r, http.StatusInsufficientStorage, recoveryStorageFullMessage)
 	default:
 		log.Printf("CyberScanner: recuperar el historial: %v", err)
-		a.renderBackup(w, r, http.StatusInternalServerError, "No se pudo recuperar la copia. Comprueba el espacio libre y consulta la terminal.")
+		a.renderBackup(w, r, http.StatusInternalServerError, "No se pudo recuperar la copia. Consulta la terminal.")
 	}
 }

@@ -1,10 +1,15 @@
 package main
 
 import (
+	"errors"
 	"strings"
 
 	"golang.org/x/sys/windows"
 )
+
+func volumeFull(err error) bool {
+	return errors.Is(err, windows.ERROR_DISK_FULL) || errors.Is(err, windows.ERROR_HANDLE_DISK_FULL)
+}
 
 func volumeAvailableBytes(dir string) (uint64, error) {
 	// GetDiskFreeSpaceEx exige la barra final para una carpeta de red.

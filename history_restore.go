@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 )
 
+const recoveryStorageFullMessage = "No hay espacio suficiente en el volumen de recuperación para guardar la copia."
+
 var errInvalidHistoryBackup = errors.New("La copia del historial no es válida.")
 
 type historyBackupReader struct {

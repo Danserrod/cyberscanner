@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## En desarrollo
+
+- Las copias del historial distinguen un fallo por falta de espacio en la carpeta temporal o en el destino de recuperación.
+
 ## v0.1.0-rc.29 · 2026-11-23
 
 - El estado de un escaneo muestra el tiempo transcurrido estimado. El detalle de las ejecuciones cerradas muestra la duración registrada.

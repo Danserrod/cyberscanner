@@ -2,10 +2,19 @@ package main
 
 import (
 	"context"
+	"errors"
 	"math"
 	"os"
 	"path/filepath"
+
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
+
+func historyStorageFull(err error) bool {
+	var sqliteError *sqlite.Error
+	return volumeFull(err) || (errors.As(err, &sqliteError) && sqliteError.Code() == sqlite3.SQLITE_FULL)
+}
 
 type historyStorage struct {
 	Path                                    string

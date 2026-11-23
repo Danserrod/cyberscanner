@@ -17,7 +17,7 @@ Actualizado el 23 de noviembre de 2026.
 ### Validación de rc.29
 
 - Pasaron 65 pruebas en Windows 11 Pro 26H2 x64 y 64 en Kali Rolling x86-64. En los ZIP extraídos se verificaron el seguimiento, la comparación limitada a una IPv6 secundaria en HTML, PDF y JSON, la duración registrada y la recuperación de `rc.28`.
-- En Chrome se comprobó que el tiempo estimado avanza sin perder el foco y deja de mostrarse cuando termina el escaneo. Los registros de los ZIP y el navegador están en `qa/rc29` del espacio local de entregas.
+- En Chrome se comprobó que el tiempo estimado avanza sin perder el foco y deja de mostrarse cuando termina el escaneo. Con 3001 informes y 3000 ejecuciones sintéticos, las consultas de informes recientes y ejecuciones canceladas devolvieron las mismas filas y orden que `rc.25` en ambos sistemas. También se comprobaron la paginación por tamaño y los bytes del resumen de almacenamiento. Los registros están en `qa/rc29` del espacio local de entregas.
 
 ### Validación de rc.28
 
@@ -97,6 +97,10 @@ Actualizado el 23 de noviembre de 2026.
 - **Comparación en JSON.** El documento conserva los informes de referencia, la IP comparada cuando se acota la vista, los recuentos y las observaciones de cada diferencia. Pasaron 65 pruebas en Windows y 64 en Kali.
 
 - **Duración en el detalle.** Durante un escaneo se muestra el tiempo transcurrido estimado. Al consultar el resultado se muestra la duración registrada. Pasaron 65 pruebas en Windows y 64 en Kali, y Chrome confirmó que el contador avanza conservando el foco.
+
+### Rama de desarrollo después de rc.29
+
+- **Falta de espacio al crear o recuperar copias.** CyberScanner distingue el volumen temporal del destino de recuperación cuando el sistema o SQLite notifica que se agotó el espacio. Pasaron 66 pruebas en Windows y 65 en Kali, con un límite de páginas en una base de prueba para simular el error.
 
 ### Historial de validaciones anteriores
 

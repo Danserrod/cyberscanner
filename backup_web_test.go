@@ -53,6 +53,35 @@ func TestHistoryRestoreCancellationRemovesOnlyThePendingDestination(t *testing.T
 	}
 }
 
+func TestBackupDistinguishesAFullStorageVolume(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, err := openHistory(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+	// Un límite de páginas en esta base de prueba produce SQLITE_FULL sin llenar el disco.
+	if _, err := store.db.ExecContext(ctx, "CREATE TABLE espacio_prueba (contenido BLOB); PRAGMA max_page_count = 1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = store.db.ExecContext(ctx, "INSERT INTO espacio_prueba VALUES (zeroblob(1048576))"); !historyStorageFull(err) {
+		t.Fatalf("se esperaba el error de almacenamiento lleno de SQLite: %v", err)
+	}
+	wrapped := fmt.Errorf("guardar copia: %w", err)
+	a := newApp(store, "127.0.0.1:8080")
+	r := httptest.NewRequest(http.MethodPost, "http://"+a.host+"/historial/copia", nil)
+	download := httptest.NewRecorder()
+	a.backupWriteError(download, r, wrapped)
+	assertResponse(t, download.Result(), http.StatusInsufficientStorage, "volumen de la carpeta temporal")
+	recovery := httptest.NewRecorder()
+	a.recoveryResult(recovery, r, wrapped)
+	assertResponse(t, recovery.Result(), http.StatusInsufficientStorage, recoveryStorageFullMessage)
+	if historyStorageFull(errors.New("fallo de escritura")) {
+		t.Fatal("un error de escritura genérico se confundió con almacenamiento lleno")
+	}
+}
+
 func TestHistoryBackupOpensInSeparateDirectory(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()

@@ -39,6 +39,9 @@ func main() {
 			if errors.Is(err, context.Canceled) {
 				log.Fatal("Recuperación cancelada.")
 			}
+			if historyStorageFull(err) {
+				log.Fatal(recoveryStorageFullMessage)
+			}
 			log.Fatal(err)
 		}
 	}

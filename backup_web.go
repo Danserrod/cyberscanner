@@ -14,13 +14,22 @@ func (a *app) viewBackup(w http.ResponseWriter, r *http.Request) {
 	a.renderBackup(w, r, http.StatusOK, "")
 }
 
+func (a *app) backupWriteError(w http.ResponseWriter, r *http.Request, err error) {
+	if !historyStorageFull(err) {
+		serverError(w, err)
+		return
+	}
+	log.Printf("CyberScanner: guardar la copia temporal del historial: %v", err)
+	a.renderBackup(w, r, http.StatusInsufficientStorage, "No hay espacio suficiente en el volumen de la carpeta temporal para crear la copia.")
+}
+
 func (a *app) downloadHistoryBackup(w http.ResponseWriter, r *http.Request) {
 	if !a.checkForm(w, r) {
 		return
 	}
 	temp, err := os.CreateTemp("", "cyberscanner-historial-*.db")
 	if err != nil {
-		serverError(w, err)
+		a.backupWriteError(w, r, err)
 		return
 	}
 	path := temp.Name()
@@ -30,13 +39,13 @@ func (a *app) downloadHistoryBackup(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 	if err := temp.Close(); err != nil {
-		serverError(w, err)
+		a.backupWriteError(w, r, err)
 		return
 	}
 
 	// SQLite genera una instantánea consistente aunque otras instancias usen el historial.
 	if _, err := a.history.db.ExecContext(r.Context(), `VACUUM INTO ?`, path); err != nil {
-		serverError(w, err)
+		a.backupWriteError(w, r, err)
 		return
 	}
 	backup, err := os.Open(path)
