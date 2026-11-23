@@ -1,6 +1,6 @@
 # Cambios de CyberScanner
 
-## En desarrollo
+## v0.1.0-rc.30 · 2026-11-23
 
 - Al importar un XML o guardar un escaneo, CyberScanner indica cuándo el volumen del historial carece de espacio.
 
