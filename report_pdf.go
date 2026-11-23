@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	"codeberg.org/go-pdf/fpdf"
@@ -98,7 +99,22 @@ func inventoryPDF(evidence storedEvidence, inv inventory) ([]byte, error) {
 	}
 	if run := evidence.Execution; run != nil {
 		pdfParagraph(doc, "IP revisada: "+run.Target)
+		pdfParagraph(doc, "Estado de la ejecución: "+run.State)
+		pdfParagraph(doc, "Duración registrada: "+(time.Duration(run.DurationMillis)*time.Millisecond).String())
 		if invocation := run.Invocation; invocation != nil {
+			if invocation.TargetName != "" {
+				pdfParagraph(doc, "Nombre DNS revisado: "+invocation.TargetName)
+			}
+			if len(invocation.ResolvedAddresses) != 0 {
+				addresses := make([]string, len(invocation.ResolvedAddresses))
+				for i, address := range invocation.ResolvedAddresses {
+					addresses[i] = address.String()
+				}
+				pdfParagraph(doc, "Direcciones resueltas: "+strings.Join(addresses, ", "))
+			}
+			if invocation.NmapVersion != "" {
+				pdfParagraph(doc, "Versión de Nmap comprobada: "+invocation.NmapVersion)
+			}
 			pdfParagraph(doc, "Plataforma de ejecución: "+invocation.Platform)
 			pdfParagraph(doc, "Permiso declarado el "+invocation.ConfirmedDate())
 			if invocation.TimeoutSeconds > 0 {
@@ -107,7 +123,11 @@ func inventoryPDF(evidence storedEvidence, inv inventory) ([]byte, error) {
 			pdfParagraph(doc, "Parámetros registrados de Nmap: "+invocation.NmapParameters())
 		}
 		if run.Profile != "" {
-			pdfParagraph(doc, "Perfil: "+run.Profile)
+			profile := run.Profile
+			if invocation := run.Invocation; invocation != nil && invocation.ProfileRevision > 0 {
+				profile += fmt.Sprintf(" (revisión %d)", invocation.ProfileRevision)
+			}
+			pdfParagraph(doc, "Perfil: "+profile)
 		}
 		var ports []string
 		for _, port := range run.TCPPorts {

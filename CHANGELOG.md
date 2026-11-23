@@ -2,6 +2,8 @@
 
 ## En desarrollo
 
+- El PDF del inventario incluye el DNS revisado, las direcciones resueltas, la versión comprobada de Nmap y la revisión del perfil cuando están guardados.
+
 - SQLite usa índices para consultar informes y ejecuciones por fecha, localizar ejecuciones por IP y relacionarlas con sus informes.
 
 - Perfiles muestra la fecha de guardado y revisa que la edición o la eliminación correspondan a la versión que se abrió. Cada ejecución conserva la revisión del perfil utilizado.

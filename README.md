@@ -127,7 +127,7 @@ La comparación usa la dirección IPv4 de menor valor de cada equipo o, si solo 
 
 ## Compartir informes en PDF
 
-En **Historial**, pulsa **PDF** en la fila de un informe para descargar el inventario de equipos, puertos y servicios. En **Comparar informes**, elige los dos informes y pulsa **Descargar comparación en PDF** para compartir el resumen de diferencias. CyberScanner genera ambos archivos localmente.
+En **Historial**, pulsa **PDF** en la fila de un informe para descargar el inventario de equipos, puertos y servicios. En **Comparar informes**, elige los dos informes y pulsa **Descargar comparación en PDF** para compartir el resumen de diferencias. CyberScanner genera ambos archivos localmente. En informes de escaneos, el PDF incluye el nombre DNS revisado, las direcciones resueltas, la versión de Nmap comprobada y la revisión del perfil cuando se registraron.
 
 ## Descargar y verificar evidencias
 

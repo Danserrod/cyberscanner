@@ -59,6 +59,7 @@ Actualizado el 23 de noviembre de 2026.
 - La retirada de copias temporales pasó 58 pruebas en Windows y 57 en Kali. En Windows se mantuvo abierto un archivo sintético sin permiso de eliminación compartida y se verificó que CyberScanner pudo retirarlo al liberarse.
 - La revisión de perfiles pasó 59 pruebas en Windows y 58 en Kali. Una edición o eliminación iniciada sobre un perfil anterior conservó los cambios guardados, y la ejecución original mantuvo la revisión que se confirmó. Se comprobaron copias de los esquemas 6 a 13.
 - La indexación del historial pasó 60 pruebas en Windows y 59 en Kali. Se comprobó el plan de consulta para la paginación por fecha y el filtro por IP. La recuperación aceptó índices del esquema y rechazó una definición cambiada.
+- El PDF con datos de ejecución pasó 60 pruebas en Windows y 59 en Kali. Se revisaron visualmente en Windows dos PDF de pruebas, incluido uno con un DNS de 253 caracteres, 16 direcciones y la revisión del perfil publicada en el informe.
 - Para generar los paquetes, sigue [la guía de publicación](docs/PUBLICACION.md). Registra la versión probada, el sistema, la versión de Nmap y el resultado. Usa [el README](README.md) para el uso de la aplicación y [el changelog](CHANGELOG.md) para los cambios por candidato.
 
 ## Tareas pendientes
