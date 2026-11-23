@@ -56,7 +56,7 @@ Puedes introducir una dirección IP o un nombre DNS completo. Si el DNS devuelve
 
    Si pulsas **Cambiar configuración** en la revisión, se recuperan el destino y las opciones revisadas. Después de editar el borrador, vuelve a revisar y confirmar. Si el perfil cambió, sus valores revisados se recuperan como escaneo personalizado. Si cambia Nmap, el DNS o una restricción de alcance antes de iniciar, el formulario conserva el borrador para una nueva revisión.
 
-5. Desde la pantalla de estado puedes cancelar la ejecución. Cuando cambie el estado, la página lo anunciará sin recargarse ni mover el foco. Selecciona **Ver resultado** para consultar el detalle o abrir el informe. Los informes completados quedan en el mismo historial que las importaciones.
+5. Desde la pantalla de estado puedes cancelar la ejecución y consultar el tiempo transcurrido estimado. Al abrir un resultado terminado, el detalle muestra la duración registrada. Cuando cambie el estado, la página lo anunciará sin recargarse ni mover el foco. Selecciona **Ver resultado** para consultar el detalle o abrir el informe. Los informes completados quedan en el mismo historial que las importaciones.
 
    Si CyberScanner encuentra un fallo de escritura al terminar, la página de estado ofrece un ZIP con los datos que todavía conserva en memoria. Descárgalo antes de iniciar otro escaneo o cerrar la aplicación. El ZIP indica si incluye XML de la sesión o un estado que no pudo guardarse.
 

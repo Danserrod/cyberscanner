@@ -54,6 +54,9 @@ func TestScanHistoryFiltersAndEvidence(t *testing.T) {
 	call := localTestHandler(a)
 	assertResponse(t, call(http.MethodGet, "/escaneos", nil).Result(), http.StatusOK,
 		"2.25s", "/escaneos/con-xml/xml-parcial", "/escaneos/con-xml/evidencias.zip", "Ver evidencias", "/escaneos/activo")
+	assertResponse(t, call(http.MethodGet, "/escaneos/con-xml", nil).Result(), http.StatusOK, "<dt>Duración</dt><dd>2.25s</dd>")
+	assertResponse(t, call(http.MethodGet, "/escaneos/activo", nil).Result(), http.StatusOK,
+		`id="scan-elapsed" data-elapsed-ms="`, "Tiempo transcurrido (estimado)")
 	for _, id := range []string{"activo", "con-informe"} {
 		assertResponse(t, call(http.MethodGet, "/escaneos/"+id+"/evidencias.zip", nil).Result(), http.StatusConflict)
 	}

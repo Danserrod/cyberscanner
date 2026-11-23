@@ -2,6 +2,8 @@
 
 ## En desarrollo
 
+- El estado de un escaneo muestra el tiempo transcurrido estimado. El detalle de las ejecuciones cerradas muestra la duración registrada.
+
 - Las comparaciones se pueden descargar en JSON con las referencias de los informes, su alcance y las diferencias observadas.
 
 - Las comparaciones se pueden limitar a una dirección IP, también desde dos observaciones consecutivas del seguimiento de equipos. El PDF incluye la dirección comparada.

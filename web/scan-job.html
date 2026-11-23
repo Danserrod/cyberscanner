@@ -23,6 +23,11 @@
         {{if .NmapVersion}}<div><dt>Versión de Nmap comprobada</dt><dd>{{.NmapVersion}}</dd></div>{{end}}
         {{end}}
         <div><dt>Inicio</dt><dd>{{.Job.StartedDate}}</dd></div>
+        {{if .Job.Active}}
+        <div id="scan-elapsed" data-elapsed-ms="{{.ElapsedMillis}}" hidden><dt>Tiempo transcurrido (estimado)</dt><dd></dd></div>
+        {{else if .Job.FinishedDate}}
+        <div><dt>Duración</dt><dd>{{.Job.Duration}}</dd></div>
+        {{end}}
         {{if .Job.Spec.ReadGreeting}}<div><dt>Lectura de saludos</dt><dd>Activada</dd></div>{{end}}
         {{if .Job.Spec.ReadCertificate}}<div><dt>Certificado TLS</dt><dd>Activado</dd></div>{{end}}
         {{if .Job.FinishedDate}}<div><dt>{{if .Job.ResultNotSaved}}Fin de ejecución{{else}}Cierre registrado{{end}}</dt><dd>{{.Job.FinishedDate}}</dd></div>{{end}}

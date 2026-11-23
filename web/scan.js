@@ -3,6 +3,9 @@ if (job) {
   const title = job.querySelector('#estado');
   const announcement = job.querySelector('#scan-update');
   const updateLink = job.querySelector('#refresh-scan');
+  const elapsed = job.querySelector('#scan-elapsed');
+  const elapsedValue = elapsed.querySelector('dd');
+  const elapsedStart = performance.now() - Number(elapsed.dataset.elapsedMs);
   const cancelForm = job.querySelector('#cancel-scan');
   const cancelButton = cancelForm?.querySelector('button');
   const activeStates = ['en curso', 'cancelando', 'guardando resultado'];
@@ -11,10 +14,18 @@ if (job) {
     if (cancelButton.getAttribute('aria-disabled') === 'true') event.preventDefault();
   });
 
+  function showElapsed() {
+    const seconds = Math.max(0, Math.floor((performance.now() - elapsedStart) / 1000));
+    elapsedValue.textContent = `${seconds} s`;
+    elapsed.hidden = false;
+  }
+
   async function checkStatus() {
+    showElapsed();
     try {
       const response = await fetch(`${location.pathname}/estado`, { cache: 'no-store' });
       if (response.status === 404) {
+        elapsed.hidden = true;
         title.textContent = 'Ejecución no disponible';
         announcement.textContent = 'La ejecución ya no aparece en el historial.';
         cancelButton?.setAttribute('aria-disabled', 'true');
@@ -32,7 +43,10 @@ if (job) {
           if (!active) updateLink.textContent = 'Ver resultado';
           announcement.textContent = active ? `Escaneo ${state}.` : `Escaneo ${state}. Selecciona Ver resultado para consultar el detalle.`;
         }
-        if (!active) return;
+        if (!active) {
+          elapsed.hidden = true;
+          return;
+        }
       }
     } catch {
       // La actualización manual sigue disponible.
@@ -40,6 +54,7 @@ if (job) {
     setTimeout(checkStatus, 1500);
   }
 
+  showElapsed();
   setTimeout(checkStatus, 1500);
 }
 

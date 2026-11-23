@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"slices"
 	"strconv"
+	"time"
 )
 
 type scanForm struct {
@@ -243,11 +244,15 @@ func (a *app) viewScan(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	view := struct {
-		CSRF         string
-		Job          scanJob
-		CanCancel    bool
-		PartialIssue string
+		CSRF          string
+		Job           scanJob
+		CanCancel     bool
+		PartialIssue  string
+		ElapsedMillis int64
 	}{CSRF: a.csrfKey, Job: job, CanCancel: owned && job.State == "en curso", PartialIssue: partialIssue}
+	if job.Active() {
+		view.ElapsedMillis = max(0, time.Since(job.StartedAt).Milliseconds())
+	}
 	renderPage(w, http.StatusOK, "scan-job.html", view)
 }
 

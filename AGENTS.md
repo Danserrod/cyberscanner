@@ -91,6 +91,8 @@ Actualizado el 23 de noviembre de 2026.
 
 - **Comparación en JSON.** El documento conserva los informes de referencia, la IP comparada cuando se acota la vista, los recuentos y las observaciones de cada diferencia. Pasaron 65 pruebas en Windows y 64 en Kali.
 
+- **Duración en el detalle.** Durante un escaneo se muestra el tiempo transcurrido estimado. Al consultar el resultado se muestra la duración registrada. Pasaron 65 pruebas en Windows y 64 en Kali, y Chrome confirmó que el contador avanza conservando el foco.
+
 ### Historial de validaciones anteriores
 
 - En `rc.16` pasaron las 30 pruebas automatizadas en Windows y Kali. En ambos se restauró con el ejecutable empaquetado una copia creada con `rc.12`. En Kali Rolling x86-64, Nmap 7.991 detectó un servicio local y el diagnóstico persistió tras reiniciar. El 15 de noviembre pasaron tres pruebas de cierre forzado en Kali Rolling x86-64 con el kernel `7.2.15+kali-amd64`. El proceso hijo simulado terminó, el reinicio recuperó la ejecución como interrumpida y se pudo iniciar y cancelar otra ejecución.
