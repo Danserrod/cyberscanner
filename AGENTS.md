@@ -4,7 +4,7 @@
 
 Actualizado el 23 de noviembre de 2026.
 
-- **Candidato local validado.** `v0.1.0-rc.26`, compilado desde `13b7058` en `codex/consolidar-rc16`. Los ZIP x86-64 de Windows y Linux y el manifiesto `SHA256SUMS` están en `dist/paquetes/v0.1.0-rc.26` del espacio local de entregas. Dos compilaciones independientes dieron las mismas huellas y los ZIP conservados coinciden con el manifiesto.
+- **Candidato local validado.** `v0.1.0-rc.27`, compilado desde `17258aa` en `codex/consolidar-rc16`. Los ZIP x86-64 de Windows y Linux y el manifiesto `SHA256SUMS` están en `dist/paquetes/v0.1.0-rc.27` del espacio local de entregas. Dos compilaciones independientes dieron las mismas huellas y los ZIP conservados coinciden con el manifiesto.
 - **Última publicación registrada.** La versión previa `v0.1.0-rc.2`. En las referencias locales, `main`, `origin/main` y el commit de la etiqueta apuntan a `4b84ebf`. [Versión previa en GitHub](https://github.com/Danserrod/cyberscanner/releases/tag/v0.1.0-rc.2)
 
 ### Funcionalidades disponibles
@@ -13,6 +13,11 @@ Actualizado el 23 de noviembre de 2026.
 - **Historial y comparación.** Los informes y las ejecuciones tienen búsqueda, filtros y paginación. Se pueden eliminar registros con sus evidencias locales, comparar inventarios y seguir un equipo por IP o nombre exacto. La comparación conserva la selección al cambiar de página, muestra cambios en las IP secundarias y detecta certificados TLS distintos cuando hay dos huellas SHA-256 para el mismo puerto abierto.
 - **Informes y evidencias.** Los informes se descargan en HTML, XML original, PDF y ZIP con JSON y manifiesto SHA-256. La comparación se exporta a PDF y la interfaz permite verificar un ZIP. El PDF del inventario incluye los datos de la ejecución disponibles, como el DNS revisado, las direcciones resueltas, la versión de Nmap y la revisión del perfil. En ejecuciones incompletas, el ZIP incluye el estado y el diagnóstico disponible, y comprueba la integridad del XML parcial si se guardó. En ejecuciones completadas, el usuario puede elegir incluir el diagnóstico en el ZIP.
 - **Copias y recuperación.** El historial se descarga como una instantánea de SQLite. La recuperación desde el navegador abre una sesión local con un historial separado en `recuperaciones`. Por terminal, `-restore` abre la copia en un directorio nuevo indicado mediante `-data-dir`.
+
+### Validación de rc.27
+
+- Pasaron 63 pruebas en Windows 11 Pro 26H2 x64 y 62 en Kali Rolling x86-64. El JSON de perfil exportado en Windows conservó la misma huella al importarlo, editarlo y guardarlo como perfil nuevo en Kali.
+- Los ZIP extraídos recuperaron copias de `rc.26` desde navegador y terminal. Se verificaron el borrador de la revisión, el inventario TCP en bucle local con Nmap 7.991, los PDF, el ZIP de evidencias y el resumen de almacenamiento. Registros en `qa/rc27/resultado-windows.json` y `qa/rc27/resultado-kali.json` del espacio local de entregas.
 
 ### Validación de rc.26
 
@@ -53,7 +58,7 @@ Actualizado el 23 de noviembre de 2026.
 
 - **Espacio del volumen.** Copia del historial muestra el espacio disponible en el volumen que contiene el archivo SQLite activo. Se probó la consulta nativa y la vista en Windows y Kali.
 
-### Rama de desarrollo después de rc.26
+### Perfiles y accesibilidad incluidos en rc.27
 
 - **Seguimiento con teclado.** Los cambios de estado del escaneo se anuncian conservando el foco. Una vez finalizado, el enlace permite abrir el resultado. Pasaron 60 pruebas en Windows y 59 en Kali. En Chrome se comprobó con Tab y Enter el foco visible, el anuncio de los estados intermedio y final y la apertura del resultado.
 
@@ -104,7 +109,7 @@ Actualizado el 23 de noviembre de 2026.
 
 ## Tareas pendientes
 
-1. **Publicar el candidato cuando el usuario lo solicite expresamente.** Publicar `v0.1.0-rc.26` como versión previa en GitHub con los dos ZIP verificados, `SHA256SUMS`, el resumen de cambios y las plataformas probadas. [Guía de publicación](docs/PUBLICACION.md)
+1. **Publicar el candidato cuando el usuario lo solicite expresamente.** Publicar `v0.1.0-rc.27` como versión previa en GitHub con los dos ZIP verificados, `SHA256SUMS`, el resumen de cambios y las plataformas probadas. [Guía de publicación](docs/PUBLICACION.md)
 2. **Habilitar los reportes privados antes de la primera versión estable.** Hace falta acceso de administración al repositorio para habilitarlos. Después, comprueba que el formulario esté disponible. Hasta entonces, sigue el canal de contacto indicado en la [política de seguridad](SECURITY.md).
 
 El `PRD-revisado.md` deja por definir la política de caducidad automática de evidencias. La ampliación del inventario NSE a más scripts revisados depende de que los usuarios confirmen la necesidad.
