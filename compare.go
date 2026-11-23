@@ -59,15 +59,18 @@ func comparisonIndex(inv inventory) (map[netip.Addr]bool, map[endpoint]portObser
 				continue
 			}
 			parsed, err := netip.ParseAddr(addr.Value)
-			if err == nil && parsed.Zone() == "" {
-				ip = parsed.Unmap()
-				break
+			if err != nil || parsed.Zone() != "" {
+				continue
+			}
+			parsed = parsed.Unmap()
+			addresses[parsed] = true
+			if !ip.IsValid() || parsed.Compare(ip) < 0 {
+				ip = parsed
 			}
 		}
 		if !ip.IsValid() {
 			continue
 		}
-		addresses[ip] = true
 		for _, port := range host.Ports {
 			switch port.Protocol {
 			case "tcp", "udp", "sctp":

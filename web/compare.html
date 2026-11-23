@@ -80,7 +80,7 @@
         <p><a href="/informes/{{.BaseReport.Entry.ID}}">Abrir informe base</a><br>{{.BaseReport.Date}} · {{.BaseReport.Status}}</p>
         <p><a href="/informes/{{.CurrentReport.Entry.ID}}">Abrir informe comparado</a><br>{{.CurrentReport.Date}} · {{.CurrentReport.Status}}</p>
       </div>
-      <p class="hint">La comparación usa la primera IP de cada equipo y los puertos TCP, UDP o SCTP enumerados individualmente. Si un puerto figura abierto solo en un informe, comprueba su estado en el otro y el alcance de ambos escaneos.</p>
+      <p class="hint">Los puertos se comparan usando una IP estable por equipo, con preferencia por IPv4. Las diferencias de direcciones incluyen todas las IP del inventario. Si un puerto figura abierto solo en un informe, comprueba su estado en el otro y el alcance de ambos escaneos.</p>
       {{if .Result.ComparedCertificates}}<p class="hint">Pares de huellas TLS comparados: {{.Result.ComparedCertificates}}. Un puerto puede incluir cambios de servicio y de certificado.</p>
       {{else}}<p class="hint">Sin pares de huellas TLS para el mismo puerto abierto.</p>{{end}}
       {{if or .BaseReport.HasGroupedOpen .CurrentReport.HasGroupedOpen}}<p class="hint">Nmap agrupó puertos abiertos en al menos uno de los informes. El resumen de la comparación cuenta solo los puertos enumerados individualmente.</p>{{end}}

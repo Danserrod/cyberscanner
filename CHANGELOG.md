@@ -2,6 +2,8 @@
 
 ## En desarrollo
 
+- La comparación de puertos conserva la IP elegida si cambia el orden de las direcciones del XML y muestra los cambios en direcciones secundarias.
+
 - Las ejecuciones se pueden filtrar por el perfil registrado. El JSON conserva el identificador del perfil usado al confirmar.
 
 - Desde una ejecución finalizada puedes cargar su IP y sus opciones en un borrador editable para una nueva revisión.

@@ -53,6 +53,7 @@ Actualizado el 23 de noviembre de 2026.
 - La búsqueda por DNS y perfil registrados pasó 54 pruebas en Windows 11 26H2 y Kali Rolling. El historial y el selector de comparación encontraron el informe usando los datos guardados de la ejecución.
 - Cargar la configuración de una ejecución anterior pasó 55 pruebas en Windows 11 26H2 y Kali Rolling. El borrador recuperó la IP efectiva y las opciones registradas, y el envío volvió a comprobar la lista de IP permitidas y la disponibilidad del certificado antes de mostrar la revisión.
 - El filtro de ejecuciones por perfil y la instantánea del identificador pasaron 55 pruebas en Windows 11 26H2 y Kali Rolling. Editar o eliminar el perfil mantuvo el nombre, su identificador y la duración de la ejecución revisada.
+- La comparación con varias IP por equipo pasó 56 pruebas en Windows 11 26H2 y Kali Rolling. Cambiar el orden de las direcciones conservó el resultado de puertos y las diferencias incluyeron las direcciones secundarias.
 - Para generar los paquetes, sigue [la guía de publicación](docs/PUBLICACION.md). Registra la versión probada, el sistema, la versión de Nmap y el resultado. Usa [el README](README.md) para el uso de la aplicación y [el changelog](CHANGELOG.md) para los cambios por candidato.
 
 ## Tareas pendientes

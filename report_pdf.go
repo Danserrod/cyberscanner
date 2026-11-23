@@ -193,7 +193,7 @@ func comparisonPDF(base, current comparisonReport, result inventoryComparison) (
 	} else {
 		pdfParagraph(doc, "Sin pares de huellas TLS para el mismo puerto abierto.")
 	}
-	pdfParagraph(doc, "La comparación usa la primera IP de cada equipo y los puertos enumerados individualmente. Un puerto ausente puede estar agrupado o fuera del alcance.")
+	pdfParagraph(doc, "Los puertos se comparan usando una IP estable por equipo, con preferencia por IPv4. Un puerto ausente puede estar agrupado o fuera del alcance.")
 	if base.HasGroupedOpen || current.HasGroupedOpen {
 		pdfParagraph(doc, "Nmap agrupó puertos abiertos en al menos uno de los informes.")
 	}

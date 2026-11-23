@@ -69,12 +69,40 @@ func TestCompareInventoriesSeparatesMissingPortsFromClosedPorts(t *testing.T) {
 	if result.Differences[0].Current.State.Value != "" || result.Differences[2].Base.State.Value != "" {
 		t.Error("un puerto ausente recibió un estado que el XML no indicó")
 	}
-	if len(result.AddressesOnlyBase) != 1 || result.AddressesOnlyBase[0].String() != "192.0.2.20" ||
+	if len(result.AddressesOnlyBase) != 2 || result.AddressesOnlyBase[0].String() != "192.0.2.20" ||
+		result.AddressesOnlyBase[1].String() != "2001:db8::20" ||
 		len(result.AddressesOnlyCurrent) != 1 || result.AddressesOnlyCurrent[0].String() != "192.0.2.30" {
 		t.Errorf("diferencias de dirección inesperadas: %+v", result)
 	}
 	if !describeComparisonReport(historyEntry{}, current).HasGroupedOpen {
 		t.Error("faltó el aviso de puertos abiertos agrupados")
+	}
+}
+
+func TestCompareInventoriesKeepsPortsStableWhenAddressesAreReordered(t *testing.T) {
+	t.Parallel()
+	port := `<ports><port protocol="tcp" portid="443"><state state="open"/></port></ports>`
+	before := []byte(`<nmaprun scanner="nmap"><host><address addr="2001:db8::1" addrtype="ipv6"/>
+		<address addr="192.0.2.10" addrtype="ipv4"/><address addr="2001:db8::2" addrtype="ipv6"/>` +
+		port + `</host></nmaprun>`)
+	after := []byte(`<nmaprun scanner="nmap"><host><address addr="192.0.2.10" addrtype="ipv4"/>
+		<address addr="::ffff:192.0.2.10" addrtype="ipv6"/><address addr="2001:db8::1" addrtype="ipv6"/>
+		<address addr="2001:db8::3" addrtype="ipv6"/>` + port + `</host></nmaprun>`)
+	base, err := readInventory(before)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := readInventory(after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := compareInventories(base, current)
+	if result.Same != 1 || len(result.Differences) != 0 {
+		t.Fatalf("el orden o una dirección adicional cambió los puertos: %+v", result)
+	}
+	if len(result.AddressesOnlyBase) != 1 || result.AddressesOnlyBase[0].String() != "2001:db8::2" ||
+		len(result.AddressesOnlyCurrent) != 1 || result.AddressesOnlyCurrent[0].String() != "2001:db8::3" {
+		t.Fatalf("la comparación omitió direcciones secundarias: %+v", result)
 	}
 }
 
