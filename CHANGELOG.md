@@ -2,6 +2,8 @@
 
 ## En desarrollo
 
+- Diagnóstico de Nmap muestra las opciones de inventario, los avisos de la comprobación de versión y la guía oficial de instalación para la plataforma.
+
 - Copia del historial muestra el tamaño de cada base recuperada y el espacio total de esas bases.
 
 - Si falla la escritura del XML de un escaneo, CyberScanner intenta guardar su estado y diagnóstico. La ejecución indica qué información faltó.

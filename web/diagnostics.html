@@ -10,10 +10,13 @@
   <header class="bar"><div class="wrap brand"><a href="/">CyberScanner</a></div></header>
   <main class="wrap content">
     <h1>Diagnóstico de Nmap</h1>
-    <p class="intro">Comprueba qué instalación encuentra CyberScanner y si puede consultar su versión.</p>
     <section class="panel scan-panel" aria-labelledby="nmap-status">
       <h2 id="nmap-status">{{.Status}}</h2>
       {{if .Detail}}<p class="error" role="alert">{{.Detail}}</p>{{end}}
+      {{if .Warning}}
+      <h3>Avisos de Nmap</h3>
+      <pre class="scan-diagnostic">{{.Warning}}</pre>
+      {{end}}
       {{if .Path}}
       <dl class="metadata diagnostics-details">
         <div><dt>Ejecutable</dt><dd><code>{{.Path}}</code></dd></div>
@@ -21,10 +24,16 @@
         {{if .Platform}}<div><dt>Plataforma de Nmap</dt><dd>{{.Platform}}</dd></div>{{end}}
       </dl>
       {{end}}
+      <h3>Opciones de inventario</h3>
+      <dl class="metadata diagnostics-details">
+        <div><dt>TCP Connect</dt><dd>{{if .Available}}Versión de Nmap comprobada. Revisa una IP y sus puertos antes de iniciar.{{else}}Requiere una instalación de Nmap que responda a la comprobación.{{end}}</dd></div>
+        <div><dt>Saludos SSH y SMTP</dt><dd>Opción de lectura del primer mensaje en puertos abiertos durante un escaneo.</dd></div>
+      </dl>
       <h3>Lectura de certificados TLS</h3>
       {{template "certificate-info" .CertificateIssue}}
       <div class="actions">
         {{if .Available}}<a class="button" href="/escaneos/nuevo">Nuevo escaneo</a>{{else}}<a class="button" href="/diagnostico">Volver a comprobar</a>{{end}}
+        <a href="{{.InstallGuide}}" target="_blank" rel="noopener noreferrer">Guía oficial de instalación de Nmap</a>
         <a href="/">Volver al inventario</a>
       </div>
     </section>

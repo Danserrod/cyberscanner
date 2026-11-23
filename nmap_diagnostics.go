@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os/exec"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -14,7 +15,7 @@ var nmapReleasePattern = regexp.MustCompile(`^[0-9]+\.[0-9]+(\.[0-9]+)?([[:alpha
 
 type nmapDiagnostic struct {
 	Path, Version, Platform string
-	Status, Detail          string
+	Status, Detail, Warning string
 	Available               bool
 }
 
@@ -49,6 +50,7 @@ func checkNmap(ctx context.Context, resolve func() (string, error), run func(*ex
 			return result
 		}
 		result.Status = "Nmap responde correctamente"
+		result.Warning = strings.TrimSpace(stderr.data.String())
 		result.Available = true
 	}
 	return result
@@ -86,9 +88,14 @@ func (a *app) diagnoseNmap(w http.ResponseWriter, r *http.Request) {
 	if result.Available {
 		executable = result.Path
 	}
+	installGuide := "https://nmap.org/book/inst-linux.html"
+	if runtime.GOOS == "windows" {
+		installGuide = "https://nmap.org/book/inst-windows.html"
+	}
 	view := struct {
 		nmapDiagnostic
 		CertificateIssue string
-	}{result, a.scanner.certificateIssue(executable)}
+		InstallGuide     string
+	}{result, a.scanner.certificateIssue(executable), installGuide}
 	renderPage(w, http.StatusOK, "diagnostics.html", view)
 }

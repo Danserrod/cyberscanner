@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"net/url"
 	"os/exec"
+	"runtime"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -83,11 +85,22 @@ func TestNmapVersionRequiredAndRecheckedBeforeScan(t *testing.T) {
 		}
 	}
 	a.scanner.probeVersion = versionOutput("7incorrecta")
+	guide := "https://nmap.org/book/inst-" + runtime.GOOS + ".html"
+	markup := assertResponse(t, call(http.MethodGet, "/diagnostico", nil).Result(), http.StatusOK,
+		"Respuesta de Nmap no reconocida", "Opciones de inventario", "Requiere una instalación de Nmap", guide)
+	if strings.Contains(markup, ">Nuevo escaneo</a>") {
+		t.Fatal("el diagnóstico ofreció escanear con una instalación no disponible")
+	}
 	assertResponse(t, call(http.MethodPost, "/escaneos/revisar", input).Result(), http.StatusServiceUnavailable, "Respuesta de Nmap no reconocida")
 	if a.scanner.review.ID != "" {
 		t.Fatal("se emitió una revisión para una salida no reconocida")
 	}
-	a.scanner.probeVersion = versionOutput("7.991")
+	a.scanner.probeVersion = func(cmd *exec.Cmd) error {
+		io.WriteString(cmd.Stderr, "  aviso de prueba <valor>\n")
+		return writeFixtureVersion(cmd)
+	}
+	assertResponse(t, call(http.MethodGet, "/diagnostico", nil).Result(), http.StatusOK,
+		"Avisos de Nmap", "aviso de prueba &lt;valor&gt;", "Versión de Nmap comprobada", ">Nuevo escaneo</a>")
 	assertResponse(t, call(http.MethodPost, "/escaneos/revisar", input).Result(), http.StatusOK, "<dt>Versión de Nmap</dt><dd>7.991</dd>")
 	ticket := url.Values{"csrf": {a.csrfKey}, "review": {a.scanner.review.ID}, "authorized": {"yes"}}
 
