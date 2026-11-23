@@ -1,6 +1,7 @@
 package main
 
 import (
+	"database/sql"
 	"errors"
 	"net/http"
 	"net/netip"
@@ -169,6 +170,12 @@ func (a *app) saveProfile(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	err = a.history.saveProfile(r.Context(), profile)
+	if profile.ID != "" && errors.Is(err, sql.ErrNoRows) {
+		profile.ID, profile.Revision = "", 0
+		a.renderProfiles(w, r, http.StatusConflict, profilesPage{Form: profile,
+			Error: "El perfil se eliminó mientras estaba abierto. Puedes guardar este borrador como perfil nuevo."})
+		return
+	}
 	if errors.Is(err, errProfileNameTaken) || errors.Is(err, errProfileChanged) {
 		a.renderProfiles(w, r, http.StatusConflict, profilesPage{Form: profile, Error: err.Error(), Stale: errors.Is(err, errProfileChanged)})
 		return

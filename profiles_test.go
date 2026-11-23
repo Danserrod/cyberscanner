@@ -172,6 +172,28 @@ func TestProfileRejectsAnOlderDraft(t *testing.T) {
 	}
 	assertResponse(t, call(http.MethodGet, edit, nil).Result(), http.StatusOK,
 		`name="revision" value="2"`, got.ModifiedDate())
+
+	assertResponse(t, call(http.MethodPost, "/perfiles/web/eliminar", url.Values{
+		"csrf": {a.csrfKey}, "revision": {"2"},
+	}).Result(), http.StatusSeeOther)
+	form.Set("revision", "2")
+	assertResponse(t, call(http.MethodPost, edit, form).Result(), http.StatusConflict,
+		"guardar este borrador como perfil nuevo", `action="/perfiles/crear"`, `value="Borrador anterior"`, `value="8080"`)
+	profiles, err := history.profiles(ctx)
+	if err != nil || len(profiles) != 1 {
+		t.Fatalf("una edición obsoleta volvió a guardar el perfil eliminado: %+v (%v)", profiles, err)
+	}
+	assertResponse(t, call(http.MethodPost, "/perfiles/crear", form).Result(), http.StatusSeeOther)
+	profiles, err = history.profiles(ctx)
+	if err != nil || len(profiles) != 2 {
+		t.Fatalf("no se pudo guardar el perfil como nuevo: %+v (%v)", profiles, err)
+	}
+	for _, saved := range profiles {
+		if saved.Name == "Borrador anterior" && saved.Ports == "8080" && saved.ID != "web" {
+			return
+		}
+	}
+	t.Fatal("el perfil nuevo perdió la configuración del borrador")
 }
 
 func TestProfileTemplatesOpenEditableDrafts(t *testing.T) {

@@ -35,7 +35,7 @@ En **Crear perfil → Plantillas de perfiles**, elige **TCP rápido** o **Saludo
 
 Usa **Exportar** para descargar un perfil en JSON y **Importar perfil** para abrirlo como borrador en otra instalación. Puedes editar el nombre, los puertos, la duración y las comprobaciones de inventario antes de seleccionar **Guardar perfil**. Si ya existe un perfil con ese nombre, puedes cambiar el nombre del borrador. CyberScanner comprueba la disponibilidad de la lectura de certificados al guardar.
 
-La tabla indica el último guardado en UTC. Si un perfil cambió después de abrir el editor, el formulario conserva el borrador y ofrece abrir el perfil actual. Si se editó un perfil mientras estaba abierta la confirmación de eliminación, la interfaz vuelve a mostrar los datos actuales. Las ejecuciones nuevas registran la revisión del perfil que se utilizó.
+La tabla indica el último guardado en UTC. Si un perfil cambió después de abrir el editor, el formulario conserva el borrador y ofrece abrir el perfil actual. Si el perfil se eliminó mientras estaba abierto, puedes guardar el borrador como un perfil nuevo. Si se editó un perfil mientras estaba abierta la confirmación de eliminación, la interfaz vuelve a mostrar los datos actuales. Las ejecuciones nuevas registran la revisión del perfil que se utilizó.
 
 Selecciona el perfil en **Nuevo escaneo** e indica la IP para esa ejecución. La revisión muestra el nombre, la versión detectada de Nmap y los puertos que se aplicarán. CyberScanner comprueba la instalación al revisar y de nuevo al confirmar. Si la versión, la ruta o la plataforma de Nmap cambian, debe prepararse una nueva revisión. El informe conserva esos datos aunque el perfil se edite o se elimine después.
 
