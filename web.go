@@ -113,6 +113,7 @@ func (a *app) handler() http.Handler {
 	routes.HandleFunc("GET /escaneos/nuevo", a.withSession(a.newScan))
 	routes.HandleFunc("GET /escaneos", a.withSession(a.listScans))
 	routes.HandleFunc("POST /escaneos/revisar", a.withSession(a.reviewScan))
+	routes.HandleFunc("POST /escaneos/editar-revision", a.withSession(a.editScanReview))
 	routes.HandleFunc("POST /escaneos/iniciar", a.withSession(a.startScan))
 	routes.HandleFunc("GET /escaneos/{id}", a.withSession(a.viewScan))
 	routes.HandleFunc("GET /escaneos/{id}/estado", a.withSession(a.scanStatus))

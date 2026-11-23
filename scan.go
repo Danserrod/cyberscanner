@@ -260,6 +260,10 @@ type scanReview struct {
 	expires     time.Time
 }
 
+func (review scanReview) matches(id string) bool {
+	return id != "" && sameToken(id, review.ID) && !time.Now().After(review.expires)
+}
+
 func (review scanReview) TimeoutSeconds() int {
 	return int(review.timeout.Seconds())
 }
@@ -341,13 +345,24 @@ func (s *scanner) prepare(spec scanSpec, diagnostic nmapDiagnostic, destination 
 	return s.review
 }
 
+func (s *scanner) takeReviewForEdit(id string) (scanReview, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.review.matches(id) {
+		return scanReview{}, errReviewExpired
+	}
+	review := s.review
+	s.review = scanReview{}
+	return review, nil
+}
+
 func (s *scanner) start(ctx context.Context, reviewID string) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed || s.done != nil {
 		return "", errScanBusy
 	}
-	if reviewID == "" || !sameToken(reviewID, s.review.ID) || time.Now().After(s.review.expires) {
+	if !s.review.matches(reviewID) {
 		return "", errReviewExpired
 	}
 	policy, err := s.store.scanPolicy(ctx)

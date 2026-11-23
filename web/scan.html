@@ -41,12 +41,13 @@
         <label class="check" for="authorized"><input id="authorized" name="authorized" value="yes" type="checkbox" required> Tengo permiso para escanear esta dirección.</label>
         <div class="actions">
           <button type="submit" {{if or .Dependency .Current.Active}}disabled{{end}}>Iniciar escaneo</button>
-          <a href="/escaneos/nuevo">Cambiar configuración</a>
+          <button class="secondary" type="submit" formaction="/escaneos/editar-revision" formnovalidate>Cambiar configuración</button>
         </div>
       </form>
     </section>
     {{else}}
     <p class="intro">Comprueba puertos TCP en una dirección IP propia o autorizada.</p>
+    {{if .Notice}}<p class="hint" role="status">{{.Notice}}</p>{{end}}
     {{if .FromRun}}<p class="hint">Se cargó la IP efectiva y la configuración de una <a href="/escaneos/{{.FromRun}}">ejecución anterior</a>. Puedes editarla y revisarla de nuevo.</p>{{end}}
     <section class="panel scan-panel" aria-label="Configuración del escaneo">
       <form action="/escaneos/revisar" method="post">

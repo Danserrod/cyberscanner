@@ -2,6 +2,8 @@
 
 ## En desarrollo
 
+- Cambiar configuración conserva el destino y las opciones de la revisión como borrador editable. Los cambios requieren una nueva revisión y confirmación.
+
 - El estado del escaneo se anuncia sin recargar la página ni interrumpir el uso del teclado. Al finalizar, el enlace permite abrir el resultado.
 
 ## v0.1.0-rc.26 · 2026-11-23

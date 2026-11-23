@@ -13,7 +13,8 @@ import (
 
 type scanForm struct {
 	Target, Ports, CSRF, Error, Dependency string
-	ProfileID, FromRun                     string
+	ProfileID, FromRun, Notice             string
+	ReviewedProfileRevision                int64
 	ResolvedAddresses                      []netip.Addr
 	ReadGreeting                           bool
 	ReadCertificate                        bool
@@ -41,12 +42,39 @@ func (a *app) renderScanForm(w http.ResponseWriter, r *http.Request, status int,
 			return
 		}
 		form.Profiles = profiles
+		if form.ReviewedProfileRevision > 0 && !slices.ContainsFunc(profiles, func(profile scanProfile) bool {
+			return profile.ID == form.ProfileID && profile.Revision == form.ReviewedProfileRevision
+		}) {
+			form.ProfileID = ""
+			form.Notice = "Se recuperaron los valores revisados como escaneo personalizado porque el perfil cambió."
+		}
 	}
 	renderPage(w, status, "scan.html", form)
 }
 
 func (a *app) newScan(w http.ResponseWriter, r *http.Request) {
 	a.renderScanForm(w, r, http.StatusOK, scanForm{Ports: "22,80,443"})
+}
+
+func (a *app) editScanReview(w http.ResponseWriter, r *http.Request) {
+	if !a.checkForm(w, r) {
+		return
+	}
+	review, err := a.scanner.takeReviewForEdit(r.PostForm.Get("review"))
+	if err != nil {
+		a.renderScanForm(w, r, http.StatusConflict, scanForm{Error: err.Error(), Ports: "22,80,443"})
+		return
+	}
+	spec := review.Spec
+	form := scanForm{
+		Target: spec.Target.String(), Ports: spec.Ports, TimeoutInput: strconv.Itoa(review.TimeoutSeconds()),
+		ProfileID: spec.ProfileID, ReviewedProfileRevision: spec.ProfileRevision,
+		ReadGreeting: spec.ReadGreeting, ReadCertificate: spec.ReadCertificate,
+	}
+	if review.Destination.Name != "" {
+		form.Target = review.Destination.Name
+	}
+	a.renderScanForm(w, r, http.StatusOK, form)
 }
 
 func (a *app) loadRecordedScan(w http.ResponseWriter, r *http.Request) {

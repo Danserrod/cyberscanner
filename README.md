@@ -51,6 +51,9 @@ Puedes introducir una dirección IP o un nombre DNS completo. Si el DNS devuelve
 2. Abre el enlace de sesión que imprime CyberScanner y selecciona **Nuevo escaneo**.
 3. Introduce una IP propia o autorizada. Elige un perfil guardado o selecciona **Personalizado** para indicar puertos o rangos cortos separados por comas. Por ejemplo, `443,8000-8003`. La revisión enumera los puertos efectivos y aplica el mismo límite de 32 puertos distintos. Para una primera prueba en tu propio equipo puedes usar `127.0.0.1`. Los puertos abiertos dependen de los servicios que tengas en ejecución.
 4. Pulsa **Revisar escaneo** y abre **Parámetros efectivos de Nmap** para consultar los argumentos generados. Confirma el permiso para la IP mostrada y pulsa **Iniciar escaneo**.
+
+   Si pulsas **Cambiar configuración** en la revisión, se recuperan el destino y las opciones revisadas. Después de editar el borrador, vuelve a revisar y confirmar. Si el perfil cambió, sus valores revisados se recuperan como escaneo personalizado.
+
 5. Desde la pantalla de estado puedes cancelar la ejecución. Cuando cambie el estado, la página lo anunciará sin recargarse ni mover el foco. Selecciona **Ver resultado** para consultar el detalle o abrir el informe. Los informes completados quedan en el mismo historial que las importaciones.
 
 El formulario admite una IP IPv4 o IPv6 individual y hasta 32 puertos TCP. Se permite un escaneo activo por carpeta de datos y CyberScanner aplica un límite de 60 segundos. Se usa TCP Connect y los nombres de servicio pueden estar estimados por puerto. [Documentación de TCP Connect](https://nmap.org/book/scan-methods-connect-scan.html)
