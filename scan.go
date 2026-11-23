@@ -20,6 +20,8 @@ import (
 )
 
 const maxScanPorts = 32
+const minScanTimeout = 5
+const maxScanTimeout = 60
 const maxScanDiagnosticSize = 2048
 
 var (
@@ -35,6 +37,7 @@ type scanSpec struct {
 	ProfileName        string
 	ReadGreeting       bool
 	ReadCertificate    bool
+	TimeoutSeconds     int
 	certificateDataDir string
 }
 
@@ -58,8 +61,28 @@ func scanIPAllowed(ip netip.Addr) bool {
 	return ip.Zone() == "" && (ip.Unmap().IsGlobalUnicast() || ip.Unmap().IsLoopback())
 }
 
+func parseScanTimeout(value string) (int, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 0, nil
+	}
+	seconds, err := strconv.Atoi(value)
+	if err != nil || seconds < minScanTimeout || seconds > maxScanTimeout {
+		return 0, errors.New("Introduce una duración entera de entre 5 y 60 segundos.")
+	}
+	return seconds, nil
+}
+
+func scanTimeoutSeconds(configured int) int {
+	if configured == 0 {
+		return maxScanTimeout
+	}
+	return configured
+}
+
 func (spec scanSpec) nmapArgs() []string {
-	args := []string{"-sT", "-n", "-Pn", "--host-timeout", "75s", "--no-stylesheet", "-p", spec.Ports, "-oX", "-"}
+	hostTimeout := strconv.Itoa(scanTimeoutSeconds(spec.TimeoutSeconds)+15) + "s"
+	args := []string{"-sT", "-n", "-Pn", "--host-timeout", hostTimeout, "--no-stylesheet", "-p", spec.Ports, "-oX", "-"}
 	if spec.ReadCertificate {
 		args = append(args, "--datadir", spec.certificateDataDir, "--script", certificateScriptFile, "--script-timeout", "6s")
 	}
@@ -200,8 +223,13 @@ type scanReview struct {
 	Spec        scanSpec
 	Nmap        nmapDiagnostic
 	Destination scanDestination
+	timeout     time.Duration
 	args        []string
 	expires     time.Time
+}
+
+func (review scanReview) TimeoutSeconds() int {
+	return int(review.timeout.Seconds())
 }
 
 func (review scanReview) NmapParameters() string {
@@ -215,6 +243,7 @@ type scanInvocation struct {
 	NmapVersion       string       `json:"nmap_version,omitempty"`
 	TargetName        string       `json:"target_name,omitempty"`
 	ResolvedAddresses []netip.Addr `json:"resolved_addresses,omitempty"`
+	TimeoutSeconds    int          `json:"timeout_seconds,omitempty"`
 }
 
 func (invocation scanInvocation) ConfirmedDate() string {
@@ -270,7 +299,9 @@ var errNmapReview = errors.New("La instalación de Nmap cambió. Vuelve a revisa
 func (s *scanner) prepare(spec scanSpec, diagnostic nmapDiagnostic, destination scanDestination) scanReview {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.review = scanReview{ID: rand.Text(), Spec: spec, Nmap: diagnostic, Destination: destination, args: spec.nmapArgs(), expires: time.Now().Add(5 * time.Minute)}
+	timeout := min(s.timeout, time.Duration(scanTimeoutSeconds(spec.TimeoutSeconds))*time.Second)
+	s.review = scanReview{ID: rand.Text(), Spec: spec, Nmap: diagnostic, Destination: destination,
+		args: spec.nmapArgs(), timeout: timeout, expires: time.Now().Add(5 * time.Minute)}
 	return s.review
 }
 
@@ -318,6 +349,7 @@ func (s *scanner) start(ctx context.Context, reviewID string) (string, error) {
 			Args: s.review.args, ConfirmedAt: confirmedAt,
 			Platform: runtime.GOOS + "/" + runtime.GOARCH, NmapVersion: diagnostic.Version,
 			TargetName: destination.Name, ResolvedAddresses: destination.Addresses,
+			TimeoutSeconds: s.review.TimeoutSeconds(),
 		},
 	}
 	if err := s.store.markInterruptedScans(ctx); err != nil {
@@ -328,9 +360,9 @@ func (s *scanner) start(ctx context.Context, reviewID string) (string, error) {
 		lock.Close()
 		return "", fmt.Errorf("registrar el inicio del escaneo: %w", err)
 	}
+	runCtx, cancel := context.WithTimeout(context.Background(), s.review.timeout)
 	s.job = job
 	s.review = scanReview{}
-	runCtx, cancel := context.WithTimeout(context.Background(), s.timeout)
 	s.cancel = cancel
 	s.done = make(chan struct{})
 	go s.execute(runCtx, diagnostic.Path, job, lock)

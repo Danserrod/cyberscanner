@@ -14,7 +14,7 @@ import (
 )
 
 const dateLayout = "02/01/2006 · 15:04:05 UTC"
-const historySchemaVersion = 10
+const historySchemaVersion = 11
 const historyFilename = "historial.db"
 
 type historyStore struct {
@@ -184,6 +184,12 @@ func migrateHistory(ctx context.Context, db *sql.DB) error {
 		fallthrough
 	case 9:
 		if _, err := tx.ExecContext(ctx, `ALTER TABLE scan_runs ADD COLUMN invocation TEXT NOT NULL DEFAULT 'null'`); err != nil {
+			return err
+		}
+		fallthrough
+	case 10:
+		if _, err := tx.ExecContext(ctx, `ALTER TABLE scan_profiles ADD COLUMN timeout_seconds INTEGER NOT NULL DEFAULT 0
+			CHECK (timeout_seconds = 0 OR timeout_seconds BETWEEN 5 AND 60)`); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", historySchemaVersion)); err != nil {

@@ -2,6 +2,8 @@
 
 ## En desarrollo
 
+- Los perfiles y escaneos personalizados admiten un límite de 5 a 60 segundos. La revisión y las evidencias conservan el límite elegido.
+
 - En Linux, el cierre forzado de CyberScanner termina el grupo de procesos de Nmap, incluido el ejecutable con capacidades de archivo de Kali.
 
 ## v0.1.0-rc.18 · 2026-11-23

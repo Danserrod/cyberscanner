@@ -29,13 +29,15 @@ Con Go 1.26 o posterior también puedes ejecutar `go run .`. Para generar un eje
 
 ## Guardar y reutilizar perfiles
 
-En **Perfiles**, puedes crear, editar, duplicar y eliminar listas de puertos TCP. La primera vez aparecen **Web** (80, 443) y **Acceso remoto** (22, 3389), que también se pueden editar. Cada perfil guarda su nombre, sus puertos y qué comprobaciones opcionales están activadas. Pulsa **Ver parámetros** en el editor para calcular los argumentos de Nmap con ejemplos IPv4 e IPv6 antes de guardar.
+En **Perfiles**, puedes crear, editar, duplicar y eliminar listas de puertos TCP. La primera vez aparecen **Web** (80, 443) y **Acceso remoto** (22, 3389), que también se pueden editar. Cada perfil guarda su nombre, sus puertos, el límite de duración y qué comprobaciones opcionales están activadas. Pulsa **Ver parámetros** en el editor para calcular los argumentos de Nmap con ejemplos IPv4 e IPv6 antes de guardar.
 
 Selecciona el perfil en **Nuevo escaneo** e indica la IP para esa ejecución. La revisión muestra el nombre, la versión detectada de Nmap y los puertos que se aplicarán. CyberScanner comprueba la instalación al revisar y de nuevo al confirmar. Si la versión, la ruta o la plataforma de Nmap cambian, debe prepararse una nueva revisión. El informe conserva esos datos aunque el perfil se edite o se elimine después.
 
 Al abrir una versión nueva, CyberScanner actualiza el esquema SQLite. Los perfiles anteriores conservan sus puertos y tienen desactivadas las comprobaciones que se añadieron después de guardarlos. Usa los ejecutables actualizados para abrir el historial una vez migrado.
 
 ## Iniciar un escaneo TCP
+
+El límite de duración admite valores enteros de 5 a 60 segundos. Con el campo vacío se aplican 60 segundos. La revisión muestra el límite efectivo y las evidencias lo conservan.
 
 Puedes introducir una dirección IP o un nombre DNS completo. Si el DNS devuelve varias direcciones, elige una. La revisión muestra el nombre y la IP seleccionada. Nmap recibe esa IP como objetivo. CyberScanner consulta de nuevo la resolución al confirmar y pide una nueva revisión si cambia el conjunto de direcciones.
 

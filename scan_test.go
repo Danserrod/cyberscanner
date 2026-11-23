@@ -259,3 +259,56 @@ func awaitScan(t *testing.T, s *scanner) {
 		t.Fatal("el escaneo no terminó")
 	}
 }
+
+func TestProfileDurationIsValidatedAndPinnedAtReview(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	history, err := openHistory(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer history.db.Close()
+	a := newApp(history, "127.0.0.1:8080")
+	defer a.scanner.shutdown()
+	a.scanner.resolve = func() (string, error) { return "nmap-fixture", nil }
+	a.scanner.probeVersion = writeFixtureVersion
+	limits := make(chan time.Duration, 1)
+	a.scanner.run = func(run context.Context, _ string, args []string) ([]byte, scanDiagnostic, error) {
+		deadline, exists := run.Deadline()
+		if !exists || !slices.Contains(args, "40s") {
+			t.Errorf("parámetros incorrectos: %v", args)
+		}
+		limits <- time.Until(deadline)
+		return exampleXML, scanDiagnostic{}, nil
+	}
+	call := localTestHandler(a)
+	profile := url.Values{"csrf": {a.csrfKey}, "name": {"Web"}, "ports": {"443"}, "timeout_seconds": {"25"}}
+	assertResponse(t, call(http.MethodPost, "/perfiles/web/editar", profile).Result(), http.StatusSeeOther)
+	assertResponse(t, call(http.MethodGet, "/perfiles/web/duplicar", nil).Result(), http.StatusOK,
+		`value="25" placeholder="60"`)
+	input := url.Values{"csrf": {a.csrfKey}, "target": {"127.0.0.1"}, "ports": {"443"}, "timeout_seconds": {"61"}}
+	assertResponse(t, call(http.MethodPost, "/escaneos/revisar", input).Result(), http.StatusUnprocessableEntity, "entre 5 y 60")
+	input.Set("profile", "web")
+	assertResponse(t, call(http.MethodPost, "/escaneos/revisar", input).Result(), http.StatusOK,
+		"<dt>Límite</dt><dd>25 segundos</dd>", "--host-timeout 40s")
+	review := a.scanner.review.ID
+	profile.Set("timeout_seconds", "10")
+	assertResponse(t, call(http.MethodPost, "/perfiles/web/editar", profile).Result(), http.StatusSeeOther)
+	assertResponse(t, call(http.MethodPost, "/escaneos/iniciar", url.Values{
+		"csrf": {a.csrfKey}, "review": {review}, "authorized": {"yes"}, "timeout_seconds": {"5"},
+	}).Result(), http.StatusSeeOther)
+	awaitScan(t, a.scanner)
+	select {
+	case remaining := <-limits:
+		if remaining <= 23*time.Second || remaining > 25*time.Second {
+			t.Errorf("límite aplicado inesperado: %v", remaining)
+		}
+	default:
+		t.Fatal("no se inició la ejecución")
+	}
+	job := a.scanner.current()
+	saved, err := history.scanRun(ctx, job.ID)
+	if err != nil || saved.Invocation == nil || saved.Invocation.TimeoutSeconds != 25 {
+		t.Fatalf("límite persistido: %+v (%v)", saved.Invocation, err)
+	}
+}

@@ -101,6 +101,9 @@ func inventoryPDF(evidence storedEvidence, inv inventory) ([]byte, error) {
 		if invocation := run.Invocation; invocation != nil {
 			pdfParagraph(doc, "Plataforma de ejecución: "+invocation.Platform)
 			pdfParagraph(doc, "Permiso declarado el "+invocation.ConfirmedDate())
+			if invocation.TimeoutSeconds > 0 {
+				pdfParagraph(doc, fmt.Sprintf("Límite de duración: %d segundos", invocation.TimeoutSeconds))
+			}
 			pdfParagraph(doc, "Parámetros registrados de Nmap: "+invocation.NmapParameters())
 		}
 		if run.Profile != "" {

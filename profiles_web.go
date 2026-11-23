@@ -47,7 +47,8 @@ func (a *app) profileAction(w http.ResponseWriter, r *http.Request) {
 		page.Form = profile
 	case "duplicar":
 		name := []rune("Copia de " + profile.Name)
-		page.Form = scanProfile{Name: string(name[:min(len(name), maxProfileName)]), Ports: profile.Ports, ReadGreeting: profile.ReadGreeting, ReadCertificate: profile.ReadCertificate}
+		profile.ID, profile.Name = "", string(name[:min(len(name), maxProfileName)])
+		page.Form = profile
 	case "eliminar":
 		page.Delete = &profile
 	default:
@@ -57,19 +58,26 @@ func (a *app) profileAction(w http.ResponseWriter, r *http.Request) {
 	a.renderProfiles(w, r, http.StatusOK, page)
 }
 
-func readProfileForm(r *http.Request) scanProfile {
+func readProfileForm(r *http.Request) (scanProfile, error) {
+	seconds, err := parseScanTimeout(r.PostForm.Get("timeout_seconds"))
 	return scanProfile{
 		ID: r.PathValue("id"), Name: r.PostForm.Get("name"), Ports: r.PostForm.Get("ports"),
 		ReadGreeting: r.PostForm.Get("read_greeting") == "yes", ReadCertificate: r.PostForm.Get("read_certificate") == "yes",
-	}
+		TimeoutSeconds: seconds,
+	}, err
 }
 
 func (a *app) previewProfile(w http.ResponseWriter, r *http.Request) {
 	if !a.checkForm(w, r) {
 		return
 	}
-	page := profilesPage{Form: readProfileForm(r)}
-	spec, err := parseScan("127.0.0.1", page.Form.Ports)
+	profile, err := readProfileForm(r)
+	page := profilesPage{Form: profile}
+	var spec scanSpec
+	if err == nil {
+		spec, err = parseScan("127.0.0.1", profile.Ports)
+		spec.TimeoutSeconds = profile.TimeoutSeconds
+	}
 	if err == nil && page.Form.ReadCertificate {
 		spec.ReadCertificate = true
 		spec.certificateDataDir, err = a.scanner.resolveCertificateDirectory()
@@ -89,8 +97,11 @@ func (a *app) saveProfile(w http.ResponseWriter, r *http.Request) {
 	if !a.checkForm(w, r) {
 		return
 	}
-	profile := readProfileForm(r)
-	if err := profile.validate(); err != nil {
+	profile, err := readProfileForm(r)
+	if err == nil {
+		err = profile.validate()
+	}
+	if err != nil {
 		a.renderProfiles(w, r, http.StatusUnprocessableEntity, profilesPage{Form: profile, Error: err.Error()})
 		return
 	}
@@ -101,7 +112,7 @@ func (a *app) saveProfile(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	err := a.history.saveProfile(r.Context(), profile)
+	err = a.history.saveProfile(r.Context(), profile)
 	if errors.Is(err, errProfileNameTaken) {
 		a.renderProfiles(w, r, http.StatusConflict, profilesPage{Form: profile, Error: err.Error()})
 		return

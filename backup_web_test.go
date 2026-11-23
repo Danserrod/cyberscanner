@@ -24,7 +24,7 @@ func TestHistoryBackupOpensInSeparateDirectory(t *testing.T) {
 	}
 	defer store.db.Close()
 	a := newApp(store, "127.0.0.1:8080")
-	profile := scanProfile{ID: "web", Name: "Perfil de copia", Ports: "22,443", ReadGreeting: true, ReadCertificate: true}
+	profile := scanProfile{ID: "web", Name: "Perfil de copia", Ports: "22,443", ReadGreeting: true, ReadCertificate: true, TimeoutSeconds: 25}
 	if err := store.saveProfile(ctx, profile); err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,7 @@ func TestHistoryBackupOpensInSeparateDirectory(t *testing.T) {
 	spec.certificateDataDir = filepath.Join(filepath.Dir(store.path), "Ruta de Nmap")
 	started := time.Now().UTC()
 	job := scanJob{ID: "ejecucion-copia", Spec: spec, State: "en curso", StartedAt: started,
-		Invocation: &scanInvocation{Args: spec.nmapArgs(), ConfirmedAt: started, Platform: "windows/amd64"}}
+		Invocation: &scanInvocation{Args: spec.nmapArgs(), ConfirmedAt: started, Platform: "windows/amd64", TimeoutSeconds: profile.TimeoutSeconds}}
 	if err := store.beginScan(ctx, job); err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestHistoryBackupOpensInSeparateDirectory(t *testing.T) {
 	if got, err := copied.scanRun(ctx, job.ID); err != nil || got.State != job.State || !got.Spec.ReadGreeting || !got.Spec.ReadCertificate || got.Diagnostic.Output != job.Diagnostic.Output {
 		t.Fatalf("ejecución recuperada: %+v (%v)", got, err)
 	} else if got.Invocation == nil || !slices.Equal(job.Invocation.Args, got.Invocation.Args) ||
-		!got.Invocation.ConfirmedAt.Equal(job.Invocation.ConfirmedAt) || got.Invocation.Platform != job.Invocation.Platform {
+		!got.Invocation.ConfirmedAt.Equal(job.Invocation.ConfirmedAt) || got.Invocation.Platform != job.Invocation.Platform || got.Invocation.TimeoutSeconds != profile.TimeoutSeconds {
 		t.Fatalf("invocación recuperada: %+v", got.Invocation)
 	}
 	if got, err := copied.partialScanXML(ctx, job.ID); err != nil || !bytes.Equal(got, partial) {
@@ -147,8 +147,8 @@ func TestHistoryRestoreRejectsInvalidBackups(t *testing.T) {
 	}
 }
 
-func TestRestoreBackupsBeforeRecordedInvocation(t *testing.T) {
-	for _, schema := range []int{6, 7, 8, 9} {
+func TestRestoreBackupsFromEarlierSchemas(t *testing.T) {
+	for _, schema := range []int{6, 7, 8, 9, 10} {
 		t.Run(fmt.Sprint(schema), func(t *testing.T) {
 			ctx, root := t.Context(), t.TempDir()
 			source, err := openHistory(ctx, filepath.Join(root, "original"))
@@ -169,7 +169,10 @@ func TestRestoreBackupsBeforeRecordedInvocation(t *testing.T) {
 			if err := source.beginScan(ctx, job); err != nil {
 				t.Fatal(err)
 			}
-			changes := `ALTER TABLE scan_runs DROP COLUMN invocation;`
+			changes := `ALTER TABLE scan_profiles DROP COLUMN timeout_seconds;`
+			if schema < 10 {
+				changes += `ALTER TABLE scan_runs DROP COLUMN invocation;`
+			}
 			if schema < 9 {
 				changes += `ALTER TABLE scan_profiles DROP COLUMN read_certificate;
 					ALTER TABLE scan_runs DROP COLUMN read_certificate;`

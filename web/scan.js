@@ -20,6 +20,8 @@ if (profile) {
   const summary = document.querySelector('#profile-ports');
   const manual = document.querySelector('#manual-ports');
   const ports = document.querySelector('#ports');
+  const manualTimeout = document.querySelector('#manual-timeout');
+  const timeout = document.querySelector('#timeout-seconds');
   const manualGreeting = document.querySelector('#manual-greeting');
   const readGreeting = document.querySelector('#read-greeting');
 
@@ -36,10 +38,12 @@ if (profile) {
       certificateStatus = certificateAvailable ? 'activado' : 'requiere revisión';
     }
     summary.hidden = !savedPorts;
-    summary.textContent = savedPorts ? `Puertos TCP: ${savedPorts} · Lectura de saludos: ${greetingStatus} · Certificado TLS: ${certificateStatus}` : '';
+    summary.textContent = savedPorts ? `Puertos TCP: ${savedPorts} · Límite: ${selected.timeout} s · Lectura de saludos: ${greetingStatus} · Certificado TLS: ${certificateStatus}` : '';
     manual.hidden = Boolean(savedPorts);
     ports.disabled = Boolean(savedPorts);
     ports.required = !savedPorts;
+    manualTimeout.hidden = Boolean(savedPorts);
+    timeout.disabled = Boolean(savedPorts);
     manualGreeting.hidden = Boolean(savedPorts);
     readGreeting.disabled = Boolean(savedPorts);
     manualCertificate.hidden = Boolean(savedPorts);

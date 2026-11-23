@@ -20,7 +20,10 @@ var errProfileNameTaken = errors.New("Ya existe un perfil con ese nombre.")
 type scanProfile struct {
 	ID, Name, Ports               string
 	ReadGreeting, ReadCertificate bool
+	TimeoutSeconds                int
 }
+
+func (p scanProfile) EffectiveTimeout() int { return scanTimeoutSeconds(p.TimeoutSeconds) }
 
 func (p *scanProfile) validate() error {
 	p.Name = strings.TrimSpace(p.Name)
@@ -39,7 +42,7 @@ func (p *scanProfile) validate() error {
 }
 
 func (store *historyStore) profiles(ctx context.Context) ([]scanProfile, error) {
-	rows, err := store.db.QueryContext(ctx, `SELECT id, name, ports, read_greeting, read_certificate FROM scan_profiles ORDER BY name, id`)
+	rows, err := store.db.QueryContext(ctx, `SELECT id, name, ports, read_greeting, read_certificate, timeout_seconds FROM scan_profiles ORDER BY name, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -47,7 +50,7 @@ func (store *historyStore) profiles(ctx context.Context) ([]scanProfile, error) 
 	var profiles []scanProfile
 	for rows.Next() {
 		var p scanProfile
-		if err := rows.Scan(&p.ID, &p.Name, &p.Ports, &p.ReadGreeting, &p.ReadCertificate); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.Ports, &p.ReadGreeting, &p.ReadCertificate, &p.TimeoutSeconds); err != nil {
 			return nil, err
 		}
 		profiles = append(profiles, p)
@@ -57,7 +60,7 @@ func (store *historyStore) profiles(ctx context.Context) ([]scanProfile, error) 
 
 func (store *historyStore) profile(ctx context.Context, id string) (scanProfile, error) {
 	p := scanProfile{ID: id}
-	err := store.db.QueryRowContext(ctx, `SELECT name, ports, read_greeting, read_certificate FROM scan_profiles WHERE id = ?`, id).Scan(&p.Name, &p.Ports, &p.ReadGreeting, &p.ReadCertificate)
+	err := store.db.QueryRowContext(ctx, `SELECT name, ports, read_greeting, read_certificate, timeout_seconds FROM scan_profiles WHERE id = ?`, id).Scan(&p.Name, &p.Ports, &p.ReadGreeting, &p.ReadCertificate, &p.TimeoutSeconds)
 	return p, err
 }
 
@@ -65,9 +68,9 @@ func (store *historyStore) saveProfile(ctx context.Context, p scanProfile) error
 	var result sql.Result
 	var err error
 	if p.ID == "" {
-		result, err = store.db.ExecContext(ctx, `INSERT INTO scan_profiles (id, name, ports, read_greeting, read_certificate) VALUES (?, ?, ?, ?, ?)`, rand.Text(), p.Name, p.Ports, p.ReadGreeting, p.ReadCertificate)
+		result, err = store.db.ExecContext(ctx, `INSERT INTO scan_profiles (id, name, ports, read_greeting, read_certificate, timeout_seconds) VALUES (?, ?, ?, ?, ?, ?)`, rand.Text(), p.Name, p.Ports, p.ReadGreeting, p.ReadCertificate, p.TimeoutSeconds)
 	} else {
-		result, err = store.db.ExecContext(ctx, `UPDATE scan_profiles SET name = ?, ports = ?, read_greeting = ?, read_certificate = ? WHERE id = ?`, p.Name, p.Ports, p.ReadGreeting, p.ReadCertificate, p.ID)
+		result, err = store.db.ExecContext(ctx, `UPDATE scan_profiles SET name = ?, ports = ?, read_greeting = ?, read_certificate = ?, timeout_seconds = ? WHERE id = ?`, p.Name, p.Ports, p.ReadGreeting, p.ReadCertificate, p.TimeoutSeconds, p.ID)
 	}
 	var dbErr *sqlite.Error
 	if errors.As(err, &dbErr) && dbErr.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE {

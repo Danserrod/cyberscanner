@@ -17,7 +17,7 @@ type scanForm struct {
 	ReadCertificate                        bool
 	CertificateIssue                       string
 	Profiles                               []scanProfile
-	Timeout                                int
+	TimeoutInput                           string
 	Review                                 *scanReview
 	Current                                scanJob
 }
@@ -27,7 +27,6 @@ var scanScript = asset("web/scan.js")
 func (a *app) renderScanForm(w http.ResponseWriter, r *http.Request, status int, form scanForm) {
 	form.CSRF = a.csrfKey
 	form.Current = a.scanner.current()
-	form.Timeout = int(a.scanner.timeout.Seconds())
 	executable, err := a.scanner.resolve()
 	if err != nil && form.Dependency == "" {
 		form.Dependency = err.Error()
@@ -62,7 +61,10 @@ func (a *app) reviewScan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	form := scanForm{Target: r.PostForm.Get("target"), Ports: r.PostForm.Get("ports"), ProfileID: r.PostForm.Get("profile"), ReadGreeting: r.PostForm.Get("read_greeting") == "yes", ReadCertificate: r.PostForm.Get("read_certificate") == "yes"}
+	form.TimeoutInput = r.PostForm.Get("timeout_seconds")
 	ports, name := form.Ports, ""
+	var timeout int
+	var durationErr error
 	if form.ProfileID != "" {
 		profile, err := a.history.profile(r.Context(), form.ProfileID)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -77,6 +79,14 @@ func (a *app) reviewScan(w http.ResponseWriter, r *http.Request) {
 		}
 		ports, name = profile.Ports, profile.Name
 		form.ReadGreeting, form.ReadCertificate = profile.ReadGreeting, profile.ReadCertificate
+		timeout = profile.TimeoutSeconds
+	} else {
+		timeout, durationErr = parseScanTimeout(form.TimeoutInput)
+	}
+	if durationErr != nil {
+		form.Error = durationErr.Error()
+		a.renderScanForm(w, r, http.StatusUnprocessableEntity, form)
+		return
 	}
 	ports, err := normalizeScanPorts(ports)
 	if err != nil {
@@ -95,7 +105,7 @@ func (a *app) reviewScan(w http.ResponseWriter, r *http.Request) {
 		a.renderScanForm(w, r, http.StatusOK, form)
 		return
 	}
-	spec := scanSpec{Target: ip, Ports: ports}
+	spec := scanSpec{Target: ip, Ports: ports, TimeoutSeconds: timeout}
 	diagnostic := a.scanner.diagnose(r.Context())
 	if !diagnostic.Available {
 		form.Dependency = diagnostic.Message()

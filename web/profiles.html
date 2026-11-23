@@ -45,6 +45,11 @@
             <p class="hint" id="ports-hint">Hasta 32 números separados por comas.</p>
           </div>
           <div class="field">
+            <label for="timeout-seconds">Límite de duración (segundos)</label>
+            <input id="timeout-seconds" name="timeout_seconds" type="number" min="5" max="60" step="1" value="{{if .Form.TimeoutSeconds}}{{.Form.TimeoutSeconds}}{{end}}" placeholder="60" aria-describedby="timeout-hint">
+            <p class="hint" id="timeout-hint">De 5 a 60 segundos. Vacío usa 60.</p>
+          </div>
+          <div class="field">
             <label class="check" for="read-greeting"><input id="read-greeting" name="read_greeting" type="checkbox" value="yes" aria-describedby="greeting-hint" {{if .Form.ReadGreeting}}checked{{end}}> Identificar servicios por saludo</label>
             <p class="hint" id="greeting-hint">Lee el mensaje inicial de SSH o SMTP en los puertos abiertos del escaneo.</p>
             <label class="check" for="read-certificate"><input id="read-certificate" name="read_certificate" type="checkbox" value="yes" aria-describedby="certificate-hint" {{if .Form.ReadCertificate}}checked{{else if .CertificateIssue}}disabled{{end}}> Leer certificado TLS</label>
@@ -77,10 +82,11 @@
         {{if .Profiles}}
         <div class="table-frame" tabindex="0" role="region" aria-label="Perfiles guardados">
           <table>
-            <thead><tr><th scope="col">Nombre</th><th scope="col">Puertos TCP</th><th scope="col">Lectura de saludos</th><th scope="col">Certificado TLS</th><th scope="col">Acciones</th></tr></thead>
+            <thead><tr><th scope="col">Nombre</th><th scope="col">Puertos TCP</th><th scope="col">Límite</th><th scope="col">Lectura de saludos</th><th scope="col">Certificado TLS</th><th scope="col">Acciones</th></tr></thead>
             <tbody>{{range .Profiles}}<tr>
               <th scope="row">{{.Name}}</th>
               <td><code>{{.Ports}}</code></td>
+              <td>{{.EffectiveTimeout}} s</td>
               <td>{{if .ReadGreeting}}Activada{{else}}Desactivada{{end}}</td>
               <td>{{if .ReadCertificate}}{{if $.CertificateIssue}}Requiere revisión{{else}}Activado{{end}}{{else}}Desactivado{{end}}</td>
               <td><div class="actions">
