@@ -36,7 +36,7 @@ En **Perfiles**, usa **Exportar** para descargar un perfil en JSON e **Importar 
 
 Cierra CyberScanner y guarda una copia de `historial.db` antes de arrancar la versión nueva con la misma carpeta de datos. La aplicación actualiza la base al iniciar y conserva los informes. Para volver a ejecutar la versión anterior con ese historial, usa la copia de la base guardada antes de actualizar.
 
-En **Historial → Copia del historial** puedes descargar un respaldo o elegir **Recuperar copia** para abrirlo desde el navegador en una sesión separada. Para elegir la carpeta nueva desde la terminal, añade `-port 0 -restore "ruta-del-archivo.db" -data-dir "ruta-de-la-carpeta-nueva"` al comando de arranque. En arranques posteriores, indica la carpeta recuperada únicamente con `-data-dir`.
+En **Historial → Copia del historial** puedes descargar un respaldo o elegir **Recuperar copia** para abrirlo desde el navegador en una sesión separada. Para elegir la carpeta nueva desde la terminal, añade `-port 0 -restore "ruta-del-archivo.db" -data-dir "ruta-de-la-carpeta-nueva"` al comando de arranque. Pulsa Ctrl+C si quieres cancelar la recuperación mientras se copia o valida el archivo. En arranques posteriores, indica la carpeta recuperada únicamente con `-data-dir`.
 
 ## Verificar el ZIP descargado
 
