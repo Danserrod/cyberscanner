@@ -65,6 +65,8 @@ En **Ejecuciones** puedes combinar la IP o el nombre DNS exacto con el estado y 
 
 Desde **Historial → Ejecuciones** puedes volver al estado de un escaneo tras reiniciar CyberScanner. Se guardan la IP, los puertos revisados, el perfil, la fecha y el resultado. Los completados enlazan con su informe. En cancelaciones, errores y tiempos agotados puedes descargar el XML parcial si Nmap llegó a producir salida y CyberScanner pudo guardarla.
 
+En una ejecución finalizada, **Cargar configuración** abre un borrador con la IP efectiva, los puertos y las opciones guardadas. Es una configuración personalizada editable. Para usarla, revisa el alcance y confirma el permiso de nuevo.
+
 Para eliminar una ejecución finalizada, pulsa **Eliminar** en **Ejecuciones** y revisa la IP, la fecha y los archivos asociados antes de confirmar. Se borran juntos el registro y su informe o XML parcial guardado. Las copias descargadas se gestionan desde la carpeta de destino. Para los escaneos en curso está disponible **Cancelar escaneo**.
 
 En **Ejecuciones**, puedes combinar los filtros de dirección IP y estado. La lista muestra la duración registrada al cerrar cada ejecución y ofrece acceso directo a sus evidencias o al XML parcial si está disponible.

@@ -47,6 +47,7 @@
     </section>
     {{else}}
     <p class="intro">Comprueba puertos TCP en una dirección IP propia o autorizada.</p>
+    {{if .FromRun}}<p class="hint">Se cargó la IP efectiva y la configuración de una <a href="/escaneos/{{.FromRun}}">ejecución anterior</a>. Puedes editarla y revisarla de nuevo.</p>{{end}}
     <section class="panel scan-panel" aria-label="Configuración del escaneo">
       <form action="/escaneos/revisar" method="post">
         <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -84,7 +85,7 @@
           <p class="hint" id="greeting-hint">En escaneos personalizados, intenta reconocer SSH y SMTP a partir de su mensaje inicial.</p>
         </div>
         <div class="field" id="manual-certificate">
-          <label class="check" for="read-certificate"><input id="read-certificate" name="read_certificate" type="checkbox" value="yes" aria-describedby="certificate-hint" {{if .CertificateIssue}}disabled{{else if .ReadCertificate}}checked{{end}}> Leer certificado TLS</label>
+          <label class="check" for="read-certificate"><input id="read-certificate" name="read_certificate" type="checkbox" value="yes" aria-describedby="certificate-hint" {{if .ReadCertificate}}checked{{else if .CertificateIssue}}disabled{{end}}> Leer certificado TLS</label>
           <div id="certificate-hint">
             {{template "certificate-info" .CertificateIssue}}
             {{if and .CertificateIssue (not .Dependency)}}<p class="hint"><a href="/diagnostico">Diagnóstico de Nmap</a></p>{{end}}

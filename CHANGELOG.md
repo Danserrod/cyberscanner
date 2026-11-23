@@ -2,6 +2,8 @@
 
 ## En desarrollo
 
+- Desde una ejecución finalizada puedes cargar su IP y sus opciones en un borrador editable para una nueva revisión.
+
 - El historial y la comparación también buscan por el nombre DNS revisado y el perfil registrado en el escaneo.
 
 ## v0.1.0-rc.23 · 2026-11-23

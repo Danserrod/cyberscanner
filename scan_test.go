@@ -345,6 +345,67 @@ func TestScanFinishesWhenEvidenceCannotBeWritten(t *testing.T) {
 	}
 }
 
+func TestLoadRecordedScanRequiresFreshReviewAndPolicy(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, err := openHistory(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+	a := newApp(store, "127.0.0.1:8080")
+	a.scanner.resolve = func() (string, error) { return "nmap-fixture", nil }
+	a.scanner.probeVersion = writeFixtureVersion
+	a.scanner.certificateDirectory = func(string) (string, error) { return "", errCertificateScript }
+	a.scanner.run = func(context.Context, string, []string) ([]byte, scanDiagnostic, error) {
+		t.Error("se inició un escaneo antes de confirmar")
+		return nil, scanDiagnostic{}, nil
+	}
+
+	spec, err := parseScan("127.0.0.1", "8443,443")
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec.ProfileName, spec.ReadGreeting, spec.ReadCertificate = "Perfil anterior", true, true
+	start := time.Now().UTC()
+	job := scanJob{ID: "previo", Spec: spec, State: "en curso", StartedAt: start,
+		Invocation: &scanInvocation{TargetName: "anterior.example.test", TimeoutSeconds: 21}}
+	if err := store.beginScan(ctx, job, ""); err != nil {
+		t.Fatal(err)
+	}
+	call := localTestHandler(a)
+	const route = "/escaneos/previo/configuracion"
+	assertResponse(t, call(http.MethodGet, route, nil).Result(), http.StatusConflict, "cuando termine")
+	job.State, job.FinishedAt = "cancelado", start
+	if err := store.finishScan(ctx, job, nil); err != nil {
+		t.Fatal(err)
+	}
+	assertResponse(t, call(http.MethodGet, "/escaneos/previo", nil).Result(), http.StatusOK, "Cargar configuración", route)
+	assertResponse(t, call(http.MethodGet, route, nil).Result(), http.StatusOK,
+		"/escaneos/previo", `value="127.0.0.1"`, `value="8443,443"`, `value="21"`, `certificate-hint" checked`, errCertificateScript.Error())
+	if a.scanner.review.ID != "" || a.scanner.current().ID != "" {
+		t.Fatal("cargar el borrador emitió una revisión o inició una ejecución")
+	}
+
+	form := url.Values{"csrf": {a.csrfKey}, "target": {"127.0.0.1"}, "ports": {"8443,443"},
+		"timeout_seconds": {"21"}, "read_greeting": {"yes"}, "read_certificate": {"yes"}}
+	if err := store.saveScanPolicy(ctx, "::1"); err != nil {
+		t.Fatal(err)
+	}
+	assertResponse(t, call(http.MethodPost, "/escaneos/revisar", form).Result(), http.StatusUnprocessableEntity, errScanPolicyTarget.Error())
+	if err := store.saveScanPolicy(ctx, "127.0.0.1"); err != nil {
+		t.Fatal(err)
+	}
+	assertResponse(t, call(http.MethodPost, "/escaneos/revisar", form).Result(), http.StatusUnprocessableEntity,
+		"desactivar la opción", `certificate-hint" checked`)
+	form.Del("read_certificate")
+	assertResponse(t, call(http.MethodPost, "/escaneos/revisar", form).Result(), http.StatusOK,
+		"Revisar escaneo", "-p 8443,443", "21 segundos")
+	if a.scanner.review.ID == "" || a.scanner.current().ID != "" {
+		t.Fatal("la revisión no debe iniciar una nueva ejecución")
+	}
+}
+
 func TestProfileDurationIsValidatedAndPinnedAtReview(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()

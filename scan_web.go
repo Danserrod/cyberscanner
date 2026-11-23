@@ -8,11 +8,12 @@ import (
 	"net/http"
 	"net/netip"
 	"slices"
+	"strconv"
 )
 
 type scanForm struct {
 	Target, Ports, CSRF, Error, Dependency string
-	ProfileID                              string
+	ProfileID, FromRun                     string
 	ResolvedAddresses                      []netip.Addr
 	ReadGreeting                           bool
 	ReadCertificate                        bool
@@ -46,6 +47,30 @@ func (a *app) renderScanForm(w http.ResponseWriter, r *http.Request, status int,
 
 func (a *app) newScan(w http.ResponseWriter, r *http.Request) {
 	a.renderScanForm(w, r, http.StatusOK, scanForm{Ports: "22,80,443"})
+}
+
+func (a *app) loadRecordedScan(w http.ResponseWriter, r *http.Request) {
+	job, err := a.history.scanRun(r.Context(), r.PathValue("id"))
+	if respondLookupError(w, r, err) {
+		return
+	}
+	if !job.CanDelete() {
+		http.Error(w, "La configuración estará disponible cuando termine la ejecución.", http.StatusConflict)
+		return
+	}
+	spec, err := parseScan(job.Spec.Target.String(), job.Spec.Ports)
+	if err != nil {
+		a.renderScanForm(w, r, http.StatusUnprocessableEntity, scanForm{Error: "La configuración guardada no puede cargarse."})
+		return
+	}
+	form := scanForm{
+		Target: spec.Target.String(), Ports: spec.Ports, FromRun: job.ID,
+		ReadGreeting: job.Spec.ReadGreeting, ReadCertificate: job.Spec.ReadCertificate,
+	}
+	if inv := job.Invocation; inv != nil && inv.TimeoutSeconds >= minScanTimeout && inv.TimeoutSeconds <= maxScanTimeout {
+		form.TimeoutInput = strconv.Itoa(inv.TimeoutSeconds)
+	}
+	a.renderScanForm(w, r, http.StatusOK, form)
 }
 
 func (a *app) checkForm(w http.ResponseWriter, r *http.Request) bool {

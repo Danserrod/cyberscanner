@@ -45,7 +45,10 @@
         {{if .Job.ReportID}}<a class="button" href="/informes/{{.Job.ReportID}}">Abrir informe</a>{{end}}
         {{if and .Job.HasPartialXML (not .PartialIssue)}}<a href="/escaneos/{{.Job.ID}}/xml-parcial">Descargar XML parcial</a>{{end}}
         {{if .Job.CanExportIncomplete}}<a class="button" href="/escaneos/{{.Job.ID}}/evidencias.zip">Descargar evidencias ZIP</a>{{end}}
-        {{if .Job.CanDelete}}<a class="danger-link" href="/escaneos/{{.Job.ID}}/eliminar">Eliminar ejecución</a>{{end}}
+        {{if .Job.CanDelete}}
+        <a href="/escaneos/{{.Job.ID}}/configuracion">Cargar configuración</a>
+        <a class="danger-link" href="/escaneos/{{.Job.ID}}/eliminar">Eliminar ejecución</a>
+        {{end}}
         <a href="/escaneos">Ver ejecuciones</a>
       </div>
     </section>
