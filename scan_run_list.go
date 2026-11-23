@@ -154,15 +154,11 @@ func (a *app) listScans(w http.ResponseWriter, r *http.Request) {
 		renderPage(w, http.StatusUnprocessableEntity, "scan-runs.html", view)
 		return
 	}
-	page := 1
-	if value := query.Get("pagina"); value != "" {
-		number, err := strconv.ParseInt(value, 10, 32)
-		if err != nil || number < 1 {
-			view.Error = "Elige un número de página válido."
-			renderPage(w, http.StatusUnprocessableEntity, "scan-runs.html", view)
-			return
-		}
-		page = int(number)
+	page, err := readHistoryPage(query.Get("pagina"))
+	if err != nil {
+		view.Error = err.Error()
+		renderPage(w, http.StatusUnprocessableEntity, "scan-runs.html", view)
+		return
 	}
 
 	view.scanRunList, err = a.history.scanRuns(r.Context(), view.Filter, page)

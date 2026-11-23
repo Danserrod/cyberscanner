@@ -2,6 +2,8 @@
 
 ## En desarrollo
 
+- El historial divide los informes en páginas de 25 y conserva la búsqueda y los filtros al navegar.
+
 - Configuración permite restringir los escaneos a una lista de direcciones IP. Si el alcance cambia antes de iniciar, la revisión caduca.
 
 ## v0.1.0-rc.19 · 2026-11-23

@@ -89,6 +89,8 @@ Si el puerto está ocupado, usa `go run . -port 0` para elegir uno libre. El his
 
 ## Buscar y gestionar el historial
 
+El historial muestra hasta 25 informes por página y conserva los filtros al navegar entre páginas.
+
 En **Historial**, busca por nombre del informe, ID, dirección IPv4 o IPv6 o nombre del equipo registrado. Una IP completa se compara con las direcciones del inventario. Puedes combinar la búsqueda con un intervalo de fechas de registro (UTC) y con el filtro de puertos abiertos. Las fechas inicial y final se incluyen en el intervalo.
 
 El resumen muestra el número de informes guardados, cuánto ocupan sus HTML y XML y el tamaño del archivo SQLite. Cada fila indica el tamaño de sus archivos. Para borrar un informe, pulsa **Eliminar**, comprueba el nombre y la fecha y confirma **Eliminar informe**. Se borran el registro y sus archivos almacenados en CyberScanner. Gestiona las copias que hayas descargado desde la carpeta donde las guardaste. SQLite puede reutilizar espacio interno de la base, por lo que el tamaño del archivo SQLite puede conservarse tras borrar un informe.

@@ -89,7 +89,7 @@
         </div>
       </form>
       {{end}}
-      {{if and .Filter.Active (not .FilterError)}}<p class="hint">{{len .Entries}} de {{.Total}} informes coinciden con los filtros.</p>{{end}}
+      {{if and .Filter.Active (not .FilterError)}}<p class="hint">{{.Matched}} de {{.Total}} informes coinciden con los filtros.</p>{{end}}
       {{if .Entries}}
       <div class="table-frame" tabindex="0" role="region" aria-label="Historial de informes">
         <table>
@@ -109,6 +109,13 @@
           </tbody>
         </table>
       </div>
+      {{if gt .Pages 1}}
+      <nav class="actions history" aria-label="Páginas de informes">
+        {{if .Previous}}<a href="{{.Previous}}">Informes más recientes</a>{{end}}
+        <span>Página {{.Page}} de {{.Pages}}</span>
+        {{if .Next}}<a href="{{.Next}}">Informes anteriores</a>{{end}}
+      </nav>
+      {{end}}
       {{else if .Total}}
       <p class="empty">No hay informes que coincidan con los filtros.</p>
       {{else}}

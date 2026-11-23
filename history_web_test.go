@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -157,4 +158,40 @@ func TestDeleteReportRequiresPostAndRemovesEvidence(t *testing.T) {
 	if _, err := reopened.entry(t.Context(), keepID); err != nil {
 		t.Fatalf("faltó el otro informe tras reabrir: %v", err)
 	}
+}
+
+func TestReportHistoryPaginatesAndKeepsFilters(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, err := openHistory(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+	day := time.Date(2026, 11, 23, 0, 0, 0, 0, time.UTC)
+	for index := 0; index < reportsPerPage+2; index++ {
+		id := fmt.Sprintf("informe-%02d", index)
+		entry := historyEntry{ID: id, Source: "Red MÉXICO " + id, ImportedAt: day.Add(time.Duration(index) * time.Second), OpenPorts: 1}
+		if err := store.save(ctx, entry, sha256Hex(exampleXML), exampleXML, []byte("informe de prueba")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a := newApp(store, "127.0.0.1:8080")
+	call := localTestHandler(a)
+	query := url.Values{"q": {"méxico"}, "desde": {"2026-11-23"}, "puertos": {"abiertos"}}
+	older := "/?desde=2026-11-23&amp;pagina=2&amp;puertos=abiertos&amp;q=m%C3%A9xico#historial"
+	first := assertResponse(t, call(http.MethodGet, "/?"+query.Encode(), nil).Result(), http.StatusOK,
+		"27 de 27 informes", "Página 1 de 2", "Informes anteriores", older, "/informes/informe-26")
+	if strings.Contains(first, "/informes/informe-00") {
+		t.Fatal("la primera página mostró un informe de la segunda")
+	}
+	query.Set("pagina", "2")
+	second := assertResponse(t, call(http.MethodGet, "/?"+query.Encode(), nil).Result(), http.StatusOK,
+		"27 de 27 informes", "Página 2 de 2", "Informes más recientes", "/informes/informe-00")
+	if strings.Contains(second, "/informes/informe-26") {
+		t.Fatal("la segunda página mostró un informe de la primera")
+	}
+	query.Set("pagina", "-1")
+	assertResponse(t, call(http.MethodGet, "/?"+query.Encode(), nil).Result(), http.StatusUnprocessableEntity,
+		"Elige un número de página válido")
 }

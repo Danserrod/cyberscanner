@@ -39,6 +39,7 @@ Actualizado el 23 de noviembre de 2026.
 - Los ZIP de `rc.18` pasaron 45 pruebas y se validaron con Nmap 7.991 en Windows 11 26H2 y Kali Rolling. La prueba posterior de cierre forzado detectó que Nmap podía seguir activo en Kali con `rc.18`. La rama de desarrollo incorpora la corrección y pasó cinco cierres forzados y tres cancelaciones reales por plataforma, con identificación del proceso hijo y verificación del estado tras reiniciar.
 - El límite configurable de los escaneos pasó 46 pruebas en Windows 11 26H2 y Kali Rolling. En ambos se verificaron dos ejecuciones de bucle local que agotaron un límite de 5 segundos y conservaron el estado y el límite tras reiniciar.
 - Los ZIP extraídos de `rc.19` pasaron 46 pruebas por plataforma, cinco cierres forzados, tres cancelaciones y dos límites reales de cinco segundos. Configuración añadió después la lista de IP permitidas y pasó 47 pruebas por plataforma, incluida la recuperación de esa política desde una copia SQLite.
+- La paginación del historial de informes pasó 48 pruebas por plataforma. Se importaron 27 informes de prueba en Windows 11 26H2 y Kali Rolling y se verificaron ambas páginas.
 - Para generar los paquetes, sigue [la guía de publicación](docs/PUBLICACION.md). Registra la versión probada, el sistema, la versión de Nmap y el resultado. Usa [el README](README.md) para el uso de la aplicación y [el changelog](CHANGELOG.md) para los cambios por candidato.
 
 ## Tareas pendientes

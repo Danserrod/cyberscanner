@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -86,14 +87,39 @@ func (filter historyFilter) selectEntries(entries []historyEntry) []historyEntry
 	return selected
 }
 
+const reportsPerPage = 25
+
+func readHistoryPage(value string) (int, error) {
+	if value == "" {
+		return 1, nil
+	}
+	number, err := strconv.ParseInt(value, 10, 32)
+	if err != nil || number < 1 {
+		return 1, errors.New("Elige un número de página válido.")
+	}
+	return int(number), nil
+}
+
+func (filter historyFilter) pageLink(page int) string {
+	query := url.Values{"pagina": {strconv.Itoa(page)}}
+	for name, value := range map[string]string{"q": filter.Query, "desde": filter.From, "hasta": filter.To, "puertos": filter.Ports} {
+		if value != "" {
+			query.Set(name, value)
+		}
+	}
+	return "/?" + query.Encode() + "#historial"
+}
+
 type homeHistory struct {
-	Entries     []historyEntry
-	Total       int
-	DataSize    string
-	DBSize      string
-	Filter      historyFilter
-	FilterError string
-	Deleted     bool
+	Entries              []historyEntry
+	Total                int
+	Matched, Page, Pages int
+	Previous, Next       string
+	DataSize             string
+	DBSize               string
+	Filter               historyFilter
+	FilterError          string
+	Deleted              bool
 }
 
 func (a *app) homeHistory(r *http.Request, entries []historyEntry) homeHistory {
@@ -105,6 +131,7 @@ func (a *app) homeHistory(r *http.Request, entries []historyEntry) homeHistory {
 	if info, err := os.Stat(a.history.path); err == nil {
 		view.DBSize = formatByteSize(info.Size())
 	}
+	page := 1
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		query := r.URL.Query()
 		view.Deleted = query.Get("eliminado") == "1"
@@ -112,9 +139,23 @@ func (a *app) homeHistory(r *http.Request, entries []historyEntry) homeHistory {
 		view.Filter = filter
 		if err == nil {
 			view.Entries = filter.selectEntries(entries)
+			if page, err = readHistoryPage(query.Get("pagina")); err != nil {
+				view.FilterError = err.Error()
+			}
 		} else {
 			view.FilterError = err.Error()
 		}
+	}
+	view.Matched = len(view.Entries)
+	view.Pages = max(1, (view.Matched+reportsPerPage-1)/reportsPerPage)
+	view.Page = min(page, view.Pages)
+	start := (view.Page - 1) * reportsPerPage
+	view.Entries = view.Entries[start:min(start+reportsPerPage, view.Matched)]
+	if view.Page > 1 {
+		view.Previous = view.Filter.pageLink(view.Page - 1)
+	}
+	if view.Page < view.Pages {
+		view.Next = view.Filter.pageLink(view.Page + 1)
 	}
 	return view
 }
