@@ -30,6 +30,8 @@ chmod +x cyberscanner-linux-amd64
 
 El historial se guarda en los datos locales del usuario. Puedes seleccionar otra carpeta con `-data-dir`. La importación de XML y la comparación de informes también funcionan con una instalación de CyberScanner sola. En **Historial → Copia del historial** puedes consultar el tamaño del SQLite activo, el espacio disponible y el tamaño de los informes, XML parciales y diagnósticos guardados.
 
+En **Perfiles**, usa **Exportar** para descargar un perfil en JSON e **Importar perfil** para editarlo y guardarlo en otra instalación.
+
 ## Actualizar desde una versión anterior
 
 Cierra CyberScanner y guarda una copia de `historial.db` antes de arrancar la versión nueva con la misma carpeta de datos. La aplicación actualiza la base al iniciar y conserva los informes. Para volver a ejecutar la versión anterior con ese historial, usa la copia de la base guardada antes de actualizar.

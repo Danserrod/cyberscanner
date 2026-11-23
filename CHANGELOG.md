@@ -1,6 +1,6 @@
 # Cambios de CyberScanner
 
-## En desarrollo
+## v0.1.0-rc.27 · 2026-11-23
 
 - Los perfiles se pueden exportar en JSON e importar como borradores editables entre instalaciones.
 
