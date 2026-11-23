@@ -137,6 +137,53 @@ func TestProfilesCRUDAndReviewedSnapshot(t *testing.T) {
 	}
 }
 
+func TestProfileTemplatesOpenEditableDrafts(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, err := openHistory(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+	a := newApp(store, "127.0.0.1:8080")
+	call := localTestHandler(a)
+	initial, err := store.profiles(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertResponse(t, call(http.MethodGet, "/perfiles", nil).Result(), http.StatusOK,
+		"Plantillas de perfiles", "plantilla=tcp-rapido", "plantilla=saludos")
+	assertResponse(t, call(http.MethodGet, "/perfiles?plantilla=desconocida", nil).Result(),
+		http.StatusUnprocessableEntity, "plantillas de perfiles disponibles")
+	quick := assertResponse(t, call(http.MethodGet, "/perfiles?plantilla=tcp-rapido", nil).Result(), http.StatusOK,
+		"Crear perfil", `value="TCP rápido"`, `value="22,80,443"`, `value="15" placeholder="60"`)
+	if strings.Contains(quick, "<th scope=\"row\">TCP rápido</th>") {
+		t.Fatal("la plantilla apareció entre los perfiles guardados")
+	}
+	greeting := assertResponse(t, call(http.MethodGet, "/perfiles?plantilla=saludos", nil).Result(), http.StatusOK,
+		`value="Saludos SSH y SMTP"`, `value="22,25,587"`, `value="30" placeholder="60"`)
+	for _, line := range strings.Split(greeting, "\n") {
+		if strings.Contains(line, `id="read-greeting"`) && !strings.Contains(line, "checked") {
+			t.Fatal("la plantilla no marcó la lectura de saludos")
+		}
+		if strings.Contains(line, `id="read-certificate"`) && strings.Contains(line, "checked") {
+			t.Fatal("la plantilla marcó la lectura de certificados")
+		}
+	}
+	edited := url.Values{"csrf": {a.csrfKey}, "name": {"Copia de TCP rápido"}, "ports": {"8443"}, "timeout_seconds": {"11"}}
+	assertResponse(t, call(http.MethodPost, "/perfiles/vista-previa", edited).Result(), http.StatusOK,
+		"Vista previa de Nmap", "--host-timeout 26s", "-p 8443")
+	profiles, err := store.profiles(ctx)
+	if err != nil || !slices.Equal(profiles, initial) {
+		t.Fatalf("abrir o revisar la plantilla modificó los perfiles: %+v (%v)", profiles, err)
+	}
+	assertResponse(t, call(http.MethodPost, "/perfiles/crear", edited).Result(), http.StatusSeeOther)
+	assertResponse(t, call(http.MethodGet, "/perfiles", nil).Result(), http.StatusOK,
+		"Copia de TCP rápido", "8443", "11 s")
+	assertResponse(t, call(http.MethodGet, "/perfiles?plantilla=tcp-rapido", nil).Result(), http.StatusOK,
+		`value="TCP rápido"`, `value="22,80,443"`)
+}
+
 func TestProfilePreviewPreservesSavedProfileAndScanReview(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()

@@ -6,7 +6,24 @@ import (
 	"net/netip"
 )
 
+type profileTemplate struct {
+	Key, Description string
+	Form             scanProfile
+}
+
+var profileTemplates = []profileTemplate{
+	{
+		Key: "tcp-rapido", Description: "Comprueba tres puertos TCP habituales en una dirección.",
+		Form: scanProfile{Name: "TCP rápido", Ports: "22,80,443", TimeoutSeconds: 15},
+	},
+	{
+		Key: "saludos", Description: "Lee los mensajes iniciales de SSH y SMTP en los puertos TCP abiertos.",
+		Form: scanProfile{Name: "Saludos SSH y SMTP", Ports: "22,25,587", ReadGreeting: true, TimeoutSeconds: 30},
+	},
+}
+
 type profilesPage struct {
+	Templates        []profileTemplate
 	Profiles         []scanProfile
 	Form             scanProfile
 	Delete           *scanProfile
@@ -27,13 +44,27 @@ func (a *app) renderProfiles(w http.ResponseWriter, r *http.Request, status int,
 		return
 	}
 	page.Profiles, page.CSRF = profiles, a.csrfKey
+	if page.Delete == nil && page.Form.ID == "" && page.Form.Name == "" {
+		page.Templates = profileTemplates
+	}
 	executable, _ := a.scanner.resolve()
 	page.CertificateIssue = a.scanner.certificateIssue(executable)
 	renderPage(w, status, "profiles.html", page)
 }
 
 func (a *app) viewProfiles(w http.ResponseWriter, r *http.Request) {
-	a.renderProfiles(w, r, http.StatusOK, profilesPage{})
+	key := r.URL.Query().Get("plantilla")
+	if key == "" {
+		a.renderProfiles(w, r, http.StatusOK, profilesPage{})
+		return
+	}
+	for _, template := range profileTemplates {
+		if template.Key == key {
+			a.renderProfiles(w, r, http.StatusOK, profilesPage{Form: template.Form})
+			return
+		}
+	}
+	a.renderProfiles(w, r, http.StatusUnprocessableEntity, profilesPage{Error: "Elige una de las plantillas de perfiles disponibles."})
 }
 
 func (a *app) profileAction(w http.ResponseWriter, r *http.Request) {

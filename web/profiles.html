@@ -33,6 +33,16 @@
       {{else}}
       <section class="panel" aria-labelledby="profile-form-title">
         <h2 id="profile-form-title">{{if .Form.ID}}Editar perfil{{else}}Crear perfil{{end}}</h2>
+        {{with .Templates}}
+        <details class="scan-parameters">
+          <summary>Plantillas de perfiles</summary>
+          <ul class="address-list">
+            {{range .}}
+            <li><a href="/perfiles?plantilla={{.Key}}#profile-form-title">{{.Form.Name}}</a> <span class="hint">{{.Description}}</span></li>
+            {{end}}
+          </ul>
+        </details>
+        {{end}}
         <form action="{{if .Form.ID}}/perfiles/{{.Form.ID}}/editar{{else}}/perfiles/crear{{end}}" method="post">
           <input type="hidden" name="csrf" value="{{.CSRF}}">
           <div class="field">
