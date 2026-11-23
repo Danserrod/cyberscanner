@@ -27,7 +27,7 @@ func TestProfilesMigrateExistingHistory(t *testing.T) {
 	if _, err := old.db.ExecContext(ctx, `DROP TABLE scan_runs; DROP TABLE scan_profiles;
 		ALTER TABLE imports DROP COLUMN observed_at; ALTER TABLE imports DROP COLUMN host_search; ALTER TABLE imports DROP COLUMN html_sha256;
 		ALTER TABLE imports DROP COLUMN greeting_services;
-		PRAGMA user_version = 1`); err != nil {
+		DROP TABLE scan_settings; PRAGMA user_version = 1`); err != nil {
 		t.Fatal(err)
 	}
 	if err := old.db.Close(); err != nil {
@@ -158,7 +158,7 @@ func TestProfilePreviewPreservesSavedProfileAndScanReview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	review := a.scanner.prepare(spec, a.scanner.diagnose(t.Context()), scanDestination{})
+	review := a.scanner.prepare(spec, a.scanner.diagnose(t.Context()), scanDestination{}, "")
 	original, err := history.profile(ctx, "web")
 	if err != nil {
 		t.Fatal(err)

@@ -34,7 +34,7 @@ func TestScanHistoryFiltersAndEvidence(t *testing.T) {
 			t.Fatal(err)
 		}
 		job := scanJob{ID: sample.id, Spec: spec, State: "en curso", StartedAt: start}
-		if err := store.beginScan(ctx, job); err != nil {
+		if err := store.beginScan(ctx, job, ""); err != nil {
 			t.Fatal(err)
 		}
 		job.State, job.FinishedAt = sample.state, start.Add(2*time.Second+250*time.Millisecond)
@@ -88,7 +88,7 @@ func TestDeleteFinishedScanAndItsEvidence(t *testing.T) {
 	complete := scanJob{ID: "completo", Spec: spec, State: "en curso", StartedAt: started}
 	partial := scanJob{ID: "parcial", Spec: spec, State: "en curso", StartedAt: started}
 	for _, job := range []scanJob{complete, partial} {
-		if err := store.beginScan(ctx, job); err != nil {
+		if err := store.beginScan(ctx, job, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -171,7 +171,7 @@ func TestRecoverScansAfterPreviousInstanceStops(t *testing.T) {
 		t.Fatal(err)
 	}
 	job := scanJob{ID: "scan-pendiente", Spec: spec, State: "en curso", StartedAt: time.Now().UTC()}
-	if err := first.beginScan(ctx, job); err != nil {
+	if err := first.beginScan(ctx, job, ""); err != nil {
 		t.Fatal(err)
 	}
 	second, err := openHistory(ctx, dir)
@@ -265,7 +265,7 @@ func TestScanHistoryPaginatesExactDNSAndUTCDates(t *testing.T) {
 			StartedAt:  day.Add(time.Duration(index) * time.Minute),
 			Invocation: &scanInvocation{TargetName: hostname},
 		}
-		if err := store.beginScan(ctx, job); err != nil {
+		if err := store.beginScan(ctx, job, ""); err != nil {
 			t.Fatal(err)
 		}
 	}

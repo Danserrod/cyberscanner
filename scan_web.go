@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/netip"
+	"slices"
 )
 
 type scanForm struct {
@@ -94,8 +95,16 @@ func (a *app) reviewScan(w http.ResponseWriter, r *http.Request) {
 		a.renderScanForm(w, r, http.StatusUnprocessableEntity, form)
 		return
 	}
+	policy, err := a.history.scanPolicy(r.Context())
+	if err != nil {
+		serverError(w, err)
+		return
+	}
 	ip, destination, err := a.scanner.scanTarget(r.Context(), form.Target, r.PostForm.Get("target_ip"))
-	form.ResolvedAddresses = destination.Addresses
+	form.ResolvedAddresses = slices.DeleteFunc(slices.Clone(destination.Addresses), func(addr netip.Addr) bool { return !policy.Allows(addr) })
+	if err == nil && ((ip.IsValid() && !policy.Allows(ip)) || (!ip.IsValid() && len(form.ResolvedAddresses) == 0)) {
+		err = errScanPolicyTarget
+	}
 	if err != nil {
 		form.Error = err.Error()
 		a.renderScanForm(w, r, http.StatusUnprocessableEntity, form)
@@ -123,7 +132,7 @@ func (a *app) reviewScan(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	review := a.scanner.prepare(spec, diagnostic, destination)
+	review := a.scanner.prepare(spec, diagnostic, destination, policy)
 	form.Review = &review
 	a.renderScanForm(w, r, http.StatusOK, form)
 }
@@ -139,7 +148,7 @@ func (a *app) startScan(w http.ResponseWriter, r *http.Request) {
 	id, err := a.scanner.start(r.Context(), r.PostForm.Get("review"))
 	if err != nil {
 		status := http.StatusServiceUnavailable
-		if errors.Is(err, errReviewExpired) || errors.Is(err, errScanBusy) || errors.Is(err, errCertificateReview) || errors.Is(err, errNmapReview) || errors.Is(err, errTargetReview) {
+		if errors.Is(err, errReviewExpired) || errors.Is(err, errScanBusy) || errors.Is(err, errCertificateReview) || errors.Is(err, errNmapReview) || errors.Is(err, errTargetReview) || errors.Is(err, errScanPolicyReview) {
 			status = http.StatusConflict
 		}
 		a.renderScanForm(w, r, status, scanForm{Error: err.Error()})

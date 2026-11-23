@@ -31,7 +31,7 @@ func TestEvidenceDiagnosticIsOptIn(t *testing.T) {
 	}
 	code := 0
 	job := scanJob{ID: "prueba-diagnostico", Spec: spec, State: "en curso", StartedAt: time.Now().UTC()}
-	if err := history.beginScan(ctx, job); err != nil {
+	if err := history.beginScan(ctx, job, ""); err != nil {
 		t.Fatal(err)
 	}
 	job.State, job.FinishedAt = "completado", job.StartedAt.Add(time.Second)
@@ -231,7 +231,7 @@ func TestEvidenceMigrationFromVersion3(t *testing.T) {
 		ALTER TABLE scan_runs DROP COLUMN diagnostic; ALTER TABLE scan_runs DROP COLUMN diagnostic_truncated;
 		ALTER TABLE imports DROP COLUMN greeting_services; ALTER TABLE scan_profiles DROP COLUMN read_greeting;
 		ALTER TABLE scan_runs DROP COLUMN read_greeting; ALTER TABLE scan_profiles DROP COLUMN read_certificate;
-		ALTER TABLE scan_runs DROP COLUMN read_certificate; ALTER TABLE scan_runs DROP COLUMN invocation; ALTER TABLE scan_profiles DROP COLUMN timeout_seconds; PRAGMA user_version = 3`); err != nil {
+		ALTER TABLE scan_runs DROP COLUMN read_certificate; ALTER TABLE scan_runs DROP COLUMN invocation; ALTER TABLE scan_profiles DROP COLUMN timeout_seconds; DROP TABLE scan_settings; PRAGMA user_version = 3`); err != nil {
 		t.Fatal(err)
 	}
 	if err := history.db.Close(); err != nil {

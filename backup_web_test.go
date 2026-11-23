@@ -37,13 +37,16 @@ func TestHistoryBackupOpensInSeparateDirectory(t *testing.T) {
 	started := time.Now().UTC()
 	job := scanJob{ID: "ejecucion-copia", Spec: spec, State: "en curso", StartedAt: started,
 		Invocation: &scanInvocation{Args: spec.nmapArgs(), ConfirmedAt: started, Platform: "windows/amd64", TimeoutSeconds: profile.TimeoutSeconds}}
-	if err := store.beginScan(ctx, job); err != nil {
+	if err := store.beginScan(ctx, job, ""); err != nil {
 		t.Fatal(err)
 	}
 	job.State, job.Message, job.FinishedAt = "cancelado", "Fin de prueba", job.StartedAt.Add(time.Second)
 	partial := []byte("<nmaprun>")
 	job.Diagnostic.Output = "Diagnóstico ficticio"
 	if err := store.finishScan(ctx, job, partial); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.saveScanPolicy(ctx, "127.0.0.1\n::1"); err != nil {
 		t.Fatal(err)
 	}
 	reportID, err := a.persistReport(ctx, "Inventario de prueba", exampleXML, nil)
@@ -86,6 +89,9 @@ func TestHistoryBackupOpensInSeparateDirectory(t *testing.T) {
 	defer copied.db.Close()
 	if original, err := copied.original(ctx, reportID); err != nil || !bytes.Equal(original, exampleXML) {
 		t.Fatalf("se perdió el informe o el XML al abrir la copia: %v", err)
+	}
+	if got, err := copied.scanPolicy(ctx); err != nil || got != "127.0.0.1\n::1" {
+		t.Fatalf("alcance recuperado: %q (%v)", got, err)
 	}
 	if got, err := copied.profile(ctx, profile.ID); err != nil || got != profile {
 		t.Fatalf("perfil recuperado: %+v (%v)", got, err)
@@ -148,7 +154,7 @@ func TestHistoryRestoreRejectsInvalidBackups(t *testing.T) {
 }
 
 func TestRestoreBackupsFromEarlierSchemas(t *testing.T) {
-	for _, schema := range []int{6, 7, 8, 9, 10} {
+	for _, schema := range []int{6, 7, 8, 9, 10, 11} {
 		t.Run(fmt.Sprint(schema), func(t *testing.T) {
 			ctx, root := t.Context(), t.TempDir()
 			source, err := openHistory(ctx, filepath.Join(root, "original"))
@@ -166,10 +172,13 @@ func TestRestoreBackupsFromEarlierSchemas(t *testing.T) {
 			}
 			spec.ProfileName, spec.ReadGreeting, spec.ReadCertificate = profile.Name, profile.ReadGreeting, profile.ReadCertificate
 			job := scanJob{ID: "ejecucion-anterior", Spec: spec, StartedAt: time.Now().UTC(), State: "en curso"}
-			if err := source.beginScan(ctx, job); err != nil {
+			if err := source.beginScan(ctx, job, ""); err != nil {
 				t.Fatal(err)
 			}
-			changes := `ALTER TABLE scan_profiles DROP COLUMN timeout_seconds;`
+			changes := `DROP TABLE scan_settings;`
+			if schema < 11 {
+				changes += `ALTER TABLE scan_profiles DROP COLUMN timeout_seconds;`
+			}
 			if schema < 10 {
 				changes += `ALTER TABLE scan_runs DROP COLUMN invocation;`
 			}

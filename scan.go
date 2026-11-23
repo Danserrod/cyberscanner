@@ -223,6 +223,7 @@ type scanReview struct {
 	Spec        scanSpec
 	Nmap        nmapDiagnostic
 	Destination scanDestination
+	Policy      scanPolicy
 	timeout     time.Duration
 	args        []string
 	expires     time.Time
@@ -296,11 +297,11 @@ type scanner struct {
 
 var errNmapReview = errors.New("La instalación de Nmap cambió. Vuelve a revisar el escaneo.")
 
-func (s *scanner) prepare(spec scanSpec, diagnostic nmapDiagnostic, destination scanDestination) scanReview {
+func (s *scanner) prepare(spec scanSpec, diagnostic nmapDiagnostic, destination scanDestination, policy scanPolicy) scanReview {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	timeout := min(s.timeout, time.Duration(scanTimeoutSeconds(spec.TimeoutSeconds))*time.Second)
-	s.review = scanReview{ID: rand.Text(), Spec: spec, Nmap: diagnostic, Destination: destination,
+	s.review = scanReview{ID: rand.Text(), Spec: spec, Nmap: diagnostic, Destination: destination, Policy: policy,
 		args: spec.nmapArgs(), timeout: timeout, expires: time.Now().Add(5 * time.Minute)}
 	return s.review
 }
@@ -313,6 +314,14 @@ func (s *scanner) start(ctx context.Context, reviewID string) (string, error) {
 	}
 	if reviewID == "" || !sameToken(reviewID, s.review.ID) || time.Now().After(s.review.expires) {
 		return "", errReviewExpired
+	}
+	policy, err := s.store.scanPolicy(ctx)
+	if err != nil {
+		return "", err
+	}
+	if policy != s.review.Policy || !policy.Allows(s.review.Spec.Target) {
+		s.review = scanReview{}
+		return "", errScanPolicyReview
 	}
 	confirmedAt := time.Now().UTC().Truncate(time.Millisecond)
 	destination := s.review.Destination
@@ -356,8 +365,12 @@ func (s *scanner) start(ctx context.Context, reviewID string) (string, error) {
 		lock.Close()
 		return "", fmt.Errorf("recuperar ejecuciones anteriores: %w", err)
 	}
-	if err := s.store.beginScan(ctx, job); err != nil {
+	if err := s.store.beginScan(ctx, job, policy); err != nil {
 		lock.Close()
+		if errors.Is(err, errScanPolicyReview) {
+			s.review = scanReview{}
+			return "", err
+		}
 		return "", fmt.Errorf("registrar el inicio del escaneo: %w", err)
 	}
 	runCtx, cancel := context.WithTimeout(context.Background(), s.review.timeout)

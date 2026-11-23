@@ -37,6 +37,8 @@ Al abrir una versión nueva, CyberScanner actualiza el esquema SQLite. Los perfi
 
 ## Iniciar un escaneo TCP
 
+En **Configuración** puedes limitar este historial a una lista de direcciones IP. La restricción también se aplica al elegir una dirección resuelta por DNS. Si cambia el alcance configurado antes de iniciar, vuelve a revisar el escaneo. La lista forma parte de la copia SQLite.
+
 El límite de duración admite valores enteros de 5 a 60 segundos. Con el campo vacío se aplican 60 segundos. La revisión muestra el límite efectivo y las evidencias lo conservan.
 
 Puedes introducir una dirección IP o un nombre DNS completo. Si el DNS devuelve varias direcciones, elige una. La revisión muestra el nombre y la IP seleccionada. Nmap recibe esa IP como objetivo. CyberScanner consulta de nuevo la resolución al confirmar y pide una nueva revisión si cambia el conjunto de direcciones.

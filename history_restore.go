@@ -82,16 +82,22 @@ func validateHistoryBackup(ctx context.Context, file string) error {
 		return fmt.Errorf("versión de copia no compatible: %d", schema)
 	}
 	var validTables, unexpectedObjects int
-	err = db.QueryRowContext(ctx, `SELECT count(*) FILTER (
-		WHERE type = 'table' AND name IN ('imports', 'scan_profiles', 'scan_runs')
-			AND upper(ltrim(sql)) LIKE 'CREATE TABLE %'),
-		count(*) FILTER (WHERE name NOT LIKE 'sqlite\_%' ESCAPE '\'
-			AND (type != 'table' OR name NOT IN ('imports', 'scan_profiles', 'scan_runs')))
-		FROM sqlite_schema`).Scan(&validTables, &unexpectedObjects)
+	requiredTables := "'imports', 'scan_profiles', 'scan_runs'"
+	tableCount := 3
+	if schema >= 12 {
+		requiredTables += ", 'scan_settings'"
+		tableCount++
+	}
+	err = db.QueryRowContext(ctx, fmt.Sprintf(`SELECT count(*) FILTER (
+		WHERE type = 'table' AND name IN (%s)
+			AND upper(ltrim(sql)) LIKE 'CREATE TABLE %%'),
+		count(*) FILTER (WHERE name NOT LIKE 'sqlite\_%%' ESCAPE '\'
+			AND (type != 'table' OR name NOT IN (%s)))
+		FROM sqlite_schema`, requiredTables, requiredTables)).Scan(&validTables, &unexpectedObjects)
 	if err != nil {
 		return err
 	}
-	if validTables != 3 || unexpectedObjects != 0 {
+	if validTables != tableCount || unexpectedObjects != 0 {
 		return errors.New("el archivo no contiene las tablas de una copia de CyberScanner")
 	}
 	observedColumn := ""
@@ -125,6 +131,16 @@ func validateHistoryBackup(ctx context.Context, file string) error {
 			return fmt.Errorf("estructura de la copia no compatible: %w", err)
 		}
 		rows.Close()
+	}
+	if schema >= 12 {
+		var allowed string
+		if err := db.QueryRowContext(ctx, "SELECT allowed_ips FROM scan_settings WHERE id = 1").Scan(&allowed); err != nil {
+			return fmt.Errorf("configuración de alcance de la copia no válida: %w", err)
+		}
+		policy, err := parseScanPolicy(allowed)
+		if err != nil || string(policy) != allowed {
+			return errors.New("la copia contiene una configuración de alcance no válida")
+		}
 	}
 	var integrity string
 	if err := db.QueryRowContext(ctx, "PRAGMA integrity_check(1)").Scan(&integrity); err != nil {

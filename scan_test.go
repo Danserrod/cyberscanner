@@ -165,12 +165,12 @@ func TestScanStopsAndReleasesSlot(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			id, err := s.start(t.Context(), s.prepare(spec, s.diagnose(t.Context()), scanDestination{}).ID)
+			id, err := s.start(t.Context(), s.prepare(spec, s.diagnose(t.Context()), scanDestination{}, "").ID)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if test.cancel {
-				if _, err := s.start(t.Context(), s.prepare(spec, s.diagnose(t.Context()), scanDestination{}).ID); err != errScanBusy {
+				if _, err := s.start(t.Context(), s.prepare(spec, s.diagnose(t.Context()), scanDestination{}, "").ID); err != errScanBusy {
 					t.Fatalf("se esperaba un escaneo activo: %v", err)
 				}
 				if s.stop("otro escaneo") || !s.stop(id) {
@@ -238,7 +238,7 @@ func TestScanStopsAndReleasesSlot(t *testing.T) {
 					t.Fatal("se mostró un código de salida que no estaba disponible")
 				}
 			}
-			if _, err := s.start(t.Context(), s.prepare(spec, s.diagnose(t.Context()), scanDestination{}).ID); err != nil {
+			if _, err := s.start(t.Context(), s.prepare(spec, s.diagnose(t.Context()), scanDestination{}, "").ID); err != nil {
 				t.Fatalf("el escaneo anterior no liberó el turno: %v", err)
 			}
 		})

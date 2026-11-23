@@ -20,6 +20,7 @@
       <dl class="metadata review-details">
         {{if .Review.Destination.Name}}<div><dt>Nombre DNS</dt><dd><code>{{.Review.Destination.Name}}</code></dd></div>{{end}}
         <div><dt>IP objetivo</dt><dd><code>{{.Review.Spec.Target}}</code></dd></div>
+        {{if .Review.Policy}}<div><dt>Alcance configurado</dt><dd>Dirección incluida en la lista permitida</dd></div>{{end}}
         <div><dt>Versión de Nmap</dt><dd>{{.Review.Nmap.Version}}</dd></div>
         {{if .Review.Spec.ProfileName}}<div><dt>Perfil</dt><dd>{{.Review.Spec.ProfileName}}</dd></div>{{end}}
         <div><dt>Puertos TCP</dt><dd><code>{{.Review.Spec.Ports}}</code></dd></div>

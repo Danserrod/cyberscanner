@@ -30,15 +30,22 @@ func (job scanJob) Duration() string {
 	return (time.Duration(millis) * time.Millisecond).String()
 }
 
-func (store *historyStore) beginScan(ctx context.Context, job scanJob) error {
+func (store *historyStore) beginScan(ctx context.Context, job scanJob, policy scanPolicy) error {
 	invocation, err := json.Marshal(job.Invocation)
 	if err != nil {
 		return err
 	}
-	_, err = store.db.ExecContext(ctx, `INSERT INTO scan_runs
-		(id, target, ports, profile_name, state, started_at, read_greeting, read_certificate, invocation) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	var id string
+	// La comparación y el registro de inicio forman una operación SQLite.
+	err = store.db.QueryRowContext(ctx, `INSERT INTO scan_runs
+		(id, target, ports, profile_name, state, started_at, read_greeting, read_certificate, invocation)
+		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
+		FROM scan_settings WHERE id = 1 AND allowed_ips = ? RETURNING id`,
 		job.ID, job.Spec.Target.String(), job.Spec.Ports, job.Spec.ProfileName, job.State, job.StartedAt.UnixMilli(),
-		job.Spec.ReadGreeting, job.Spec.ReadCertificate, string(invocation))
+		job.Spec.ReadGreeting, job.Spec.ReadCertificate, string(invocation), string(policy)).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return errScanPolicyReview
+	}
 	return err
 }
 

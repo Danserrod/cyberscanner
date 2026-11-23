@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## En desarrollo
+
+- Configuración permite restringir los escaneos a una lista de direcciones IP. Si el alcance cambia antes de iniciar, la revisión caduca.
+
 ## v0.1.0-rc.19 · 2026-11-23
 
 - Los perfiles y escaneos personalizados admiten un límite de 5 a 60 segundos. La revisión y las evidencias conservan el límite elegido.
