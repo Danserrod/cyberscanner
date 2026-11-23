@@ -1,6 +1,6 @@
 # Cambios de CyberScanner
 
-## En desarrollo
+## v0.1.0-rc.19 · 2026-11-23
 
 - Los perfiles y escaneos personalizados admiten un límite de 5 a 60 segundos. La revisión y las evidencias conservan el límite elegido.
 
