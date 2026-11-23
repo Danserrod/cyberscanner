@@ -82,10 +82,17 @@
               <option value="sin-abiertos" {{if eq .Filter.Ports "sin-abiertos"}}selected{{end}}>Sin puertos abiertos registrados</option>
             </select>
           </div>
+          <div class="field">
+            <label for="orden">Orden</label>
+            <select id="orden" name="orden">
+              <option value="">Más recientes primero</option>
+              <option value="tamano" {{if .Filter.BySize}}selected{{end}}>Más grandes primero</option>
+            </select>
+          </div>
         </div>
         <div class="actions">
-          <button type="submit">Filtrar historial</button>
-          {{if .Filter.Active}}<a href="/#historial">Limpiar filtros</a>{{end}}
+          <button type="submit">Aplicar</button>
+          {{if or .Filter.Active .Filter.BySize}}<a href="/#historial">Restablecer</a>{{end}}
         </div>
       </form>
       {{end}}
@@ -111,9 +118,9 @@
       </div>
       {{if gt .Pages 1}}
       <nav class="actions history" aria-label="Páginas de informes">
-        {{if .Previous}}<a href="{{.Previous}}">Informes más recientes</a>{{end}}
+        {{if .Previous}}<a href="{{.Previous}}">{{if .Filter.BySize}}Página anterior{{else}}Informes más recientes{{end}}</a>{{end}}
         <span>Página {{.Page}} de {{.Pages}}</span>
-        {{if .Next}}<a href="{{.Next}}">Informes anteriores</a>{{end}}
+        {{if .Next}}<a href="{{.Next}}">{{if .Filter.BySize}}Página siguiente{{else}}Informes anteriores{{end}}</a>{{end}}
       </nav>
       {{end}}
       {{else if .Total}}

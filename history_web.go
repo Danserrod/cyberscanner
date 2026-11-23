@@ -14,6 +14,7 @@ import (
 
 type historyFilter struct {
 	Query, From, To, Ports string
+	BySize                 bool
 	start, endExclusive    time.Time
 }
 
@@ -27,6 +28,13 @@ func readHistoryFilter(query url.Values) (historyFilter, error) {
 	}
 	if utf8.RuneCountInString(filter.Query) > 160 {
 		return filter, errors.New("Escribe hasta 160 caracteres en la búsqueda.")
+	}
+	switch query.Get("orden") {
+	case "":
+	case "tamano":
+		filter.BySize = true
+	default:
+		return filter, errors.New("Elige un orden de la lista.")
 	}
 	var err error
 	filter.start, filter.endExclusive, err = parseHistoryDates(filter.From, filter.To)
@@ -118,6 +126,9 @@ func (filter historyFilter) pageLink(page int) string {
 		if value != "" {
 			query.Set(name, value)
 		}
+	}
+	if filter.BySize {
+		query.Set("orden", "tamano")
 	}
 	return "/?" + query.Encode() + "#historial"
 }

@@ -76,7 +76,7 @@ a:hover { text-decoration-thickness: .14em; }
 .history { margin-top: 2rem; }
 .history-summary dd { font-weight: 650; }
 .history-filters { margin-bottom: 1rem; }
-.history-fields { display: grid; grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, .8fr)) minmax(0, 1.2fr); gap: 0 .9rem; }
+.history-fields { display: grid; grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, .95fr)) repeat(2, minmax(0, 1.15fr)); gap: 0 .9rem; }
 .scan-run-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .history-fields input, .history-fields select { min-width: 0; }
 .notice-ok { margin: 0 0 1rem; padding: .7rem .9rem; border-radius: .5rem; color: #12604c; background: #e6f2eb; }

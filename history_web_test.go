@@ -223,7 +223,11 @@ func TestReportHistoryPaginatesAndKeepsFilters(t *testing.T) {
 	for index := 0; index < reportsPerPage+2; index++ {
 		id := fmt.Sprintf("informe-%02d", index)
 		entry := historyEntry{ID: id, Source: "Red MÉXICO " + id, ImportedAt: day.Add(time.Duration(index) * time.Second), OpenPorts: 1}
-		if err := store.save(ctx, entry, sha256Hex(exampleXML), exampleXML, []byte("informe de prueba")); err != nil {
+		report := "informe de prueba"
+		if index == 0 {
+			report = strings.Repeat(report, 10)
+		}
+		if err := store.save(ctx, entry, sha256Hex(exampleXML), exampleXML, []byte(report)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -252,4 +256,21 @@ func TestReportHistoryPaginatesAndKeepsFilters(t *testing.T) {
 	query.Set("pagina", "-1")
 	assertResponse(t, call(http.MethodGet, "/?"+query.Encode(), nil).Result(), http.StatusUnprocessableEntity,
 		"Elige un número de página válido")
+
+	query.Del("pagina")
+	query.Set("orden", "tamano")
+	next := "/?desde=2026-11-23&amp;orden=tamano&amp;pagina=2&amp;puertos=abiertos&amp;q=m%C3%A9xico#historial"
+	first = assertResponse(t, call(http.MethodGet, "/?"+query.Encode(), nil).Result(), http.StatusOK,
+		"27 de 28 informes", "Página 1 de 2", "Página siguiente", next, "/informes/informe-00", "/informes/informe-26")
+	if strings.Index(first, "/informes/informe-00") > strings.Index(first, "/informes/informe-26") || strings.Contains(first, "/informes/otra-red") {
+		t.Fatal("el orden por tamaño debe conservar los filtros y mostrar el informe más pesado primero")
+	}
+	query.Set("pagina", "2")
+	second = assertResponse(t, call(http.MethodGet, "/?"+query.Encode(), nil).Result(), http.StatusOK,
+		"Página 2 de 2", "Página anterior", "/informes/informe-01", "/informes/informe-02")
+	if strings.Contains(second, "/informes/informe-00") || strings.Index(second, "/informes/informe-02") > strings.Index(second, "/informes/informe-01") {
+		t.Fatal("la segunda página debe conservar el orden y desempatar por fecha")
+	}
+	assertResponse(t, call(http.MethodGet, "/?orden=invalido", nil).Result(), http.StatusUnprocessableEntity,
+		"Elige un orden de la lista.")
 }

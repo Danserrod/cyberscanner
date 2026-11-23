@@ -65,7 +65,7 @@ func TestHistoryBackupOpensInSeparateDirectory(t *testing.T) {
 	call := localTestHandler(a)
 	assertResponse(t, call(http.MethodGet, "/", nil).Result(), http.StatusOK, route)
 	assertResponse(t, call(http.MethodGet, route, nil).Result(), http.StatusOK,
-		"Descargar copia del historial", "Abrir una copia", "-data-dir", "Uso del historial actual",
+		"Descargar copia del historial", "Abrir una copia", "-data-dir", "Uso del historial actual", "/?orden=tamano#historial",
 		"<dt>XML parciales</dt><dd>"+formatByteSize(int64(len(partial)))+"</dd>",
 		"<dt>Diagnósticos</dt><dd>"+formatByteSize(int64(len(job.Diagnostic.Output)))+"</dd>")
 	assertResponse(t, call(http.MethodPost, route, nil).Result(), http.StatusForbidden)
