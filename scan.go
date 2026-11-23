@@ -300,6 +300,7 @@ type scanJob struct {
 	StartedAt, FinishedAt         time.Time
 	HasPartialXML, ResultNotSaved bool
 	EvidenceBytes                 int64
+	SessionXML                    []byte
 	Diagnostic                    scanDiagnostic
 	Greetings                     serviceGreetings
 }
@@ -483,6 +484,9 @@ func (s *scanner) execute(ctx context.Context, executable string, job scanJob, l
 	if job.State != "completado" {
 		saveCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		err := s.store.finishScan(saveCtx, job, data)
+		if err != nil {
+			job.SessionXML = data
+		}
 		if err != nil && len(data) != 0 && !errors.Is(err, sql.ErrNoRows) && saveCtx.Err() == nil {
 			// Si SQLite no pudo guardar el XML, intenta conservar el estado y el diagnóstico.
 			log.Printf("CyberScanner: guardar el XML de %s: %v", job.ID, err)

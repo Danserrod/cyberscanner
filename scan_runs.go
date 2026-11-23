@@ -23,6 +23,10 @@ const selectPartialXML = `SELECT partial_xml, partial_xml_sha256 FROM scan_runs 
 
 var errScanStillActive = errors.New("La ejecución debe terminar antes de poder eliminarla.")
 
+func (job scanJob) HasSessionEvidence() bool {
+	return job.ResultNotSaved || len(job.SessionXML) != 0
+}
+
 func (job scanJob) ReportUnavailable() bool {
 	return job.CanDelete() && job.State == "completado" && job.ReportID == ""
 }

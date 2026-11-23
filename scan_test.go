@@ -336,6 +336,21 @@ func TestScanFinishesWhenEvidenceCannotBeWritten(t *testing.T) {
 			if job.HasPartialXML || saved.HasPartialXML || strings.Contains(body, route+"/xml-parcial") {
 				t.Fatal("se anunció un XML parcial que no se guardó")
 			}
+			if !strings.Contains(body, "Descargar evidencias de esta sesión") {
+				t.Fatal("no se ofreció descargar la evidencia temporal")
+			}
+			sessionArchive := call(http.MethodGet, route+"/evidencias.zip", nil)
+			assertResponse(t, sessionArchive.Result(), http.StatusOK)
+			sessionFiles := readTestZip(t, sessionArchive.Body.Bytes())
+			var sessionSummary scanRunSummary
+			if err := json.Unmarshal(sessionFiles[runSummaryName], &sessionSummary); err != nil {
+				t.Fatal(err)
+			}
+			if !sessionSummary.SessionXML || sessionSummary.ResultNotSaved == test.stateSaved ||
+				string(sessionFiles[partialXMLName]) != "<nmaprun>" || sessionSummary.PartialXMLSHA256 != sha256Hex([]byte("<nmaprun>")) ||
+				string(sessionFiles[diagnosticName]) != "diagnóstico de prueba\n" {
+				t.Fatalf("datos del ZIP de sesión inesperados: %+v", sessionSummary)
+			}
 			if test.stateSaved {
 				if saved.State != "fallido" || saved.Diagnostic.Output != "diagnóstico de prueba" || saved.FinishedAt.IsZero() {
 					t.Fatalf("resultado guardado: %+v", saved)
@@ -355,8 +370,8 @@ func TestScanFinishesWhenEvidenceCannotBeWritten(t *testing.T) {
 			}
 
 			if saved.State != "en curso" || !strings.Contains(body, "No se pudo guardar el estado en el historial") ||
-				strings.Contains(body, route+"/evidencias.zip") || strings.Contains(body, route+"/eliminar") {
-				t.Fatal("la vista debe indicar la escritura fallida sin ofrecer acciones sobre el resultado")
+				strings.Contains(body, route+"/eliminar") {
+				t.Fatal("la vista debe indicar la escritura fallida y reservar las acciones al ZIP de sesión")
 			}
 			if _, err := store.db.ExecContext(ctx, `DROP TRIGGER reject_result`); err != nil {
 				t.Fatal(err)

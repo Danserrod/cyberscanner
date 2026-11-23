@@ -262,12 +262,15 @@ func (a *app) scanStatus(w http.ResponseWriter, r *http.Request) {
 
 func (a *app) scanJob(ctx context.Context, id string) (scanJob, bool, error) {
 	live := a.scanner.current()
-	if live.ID == id && live.Active() {
+	if live.ID == id && (live.Active() || live.ResultNotSaved) {
 		return live, true, nil
 	}
 	stored, err := a.history.scanRun(ctx, id)
-	if err == nil && stored.Active() && live.ID == id {
-		return live, false, nil
+	if err == nil && live.ID == id {
+		if stored.Active() {
+			return live, false, nil
+		}
+		stored.SessionXML = live.SessionXML
 	}
 	return stored, false, err
 }

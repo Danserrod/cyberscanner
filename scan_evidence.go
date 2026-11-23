@@ -20,6 +20,8 @@ type scanRunSummary struct {
 	evidenceExecution
 	Message             string `json:"message,omitempty"`
 	ReportUnavailable   bool   `json:"report_unavailable,omitempty"`
+	ResultNotSaved      bool   `json:"result_not_saved,omitempty"`
+	SessionXML          bool   `json:"session_xml,omitempty"`
 	ExitCode            *int   `json:"exit_code,omitempty"`
 	DiagnosticTruncated bool   `json:"diagnostic_truncated"`
 	DiagnosticFile      string `json:"diagnostic_file,omitempty"`
@@ -77,6 +79,7 @@ func createScanRunZip(evidence scanRunEvidence) ([]byte, error) {
 		},
 		Message: job.Message, ExitCode: job.Diagnostic.ExitCode, DiagnosticTruncated: job.Diagnostic.Truncated,
 		PartialXMLIssue: evidence.PartialIssue, ReportUnavailable: job.ReportUnavailable(),
+		ResultNotSaved: job.ResultNotSaved, SessionXML: len(job.SessionXML) != 0,
 	}
 	files := []evidenceFile{{name: runSummaryName}}
 	if job.Diagnostic.Output != "" {
@@ -86,6 +89,9 @@ func createScanRunZip(evidence scanRunEvidence) ([]byte, error) {
 	if len(evidence.PartialXML) != 0 {
 		summary.PartialXMLFile = partialXMLName
 		summary.PartialXMLSHA256 = job.PartialXMLSHA256
+		if summary.SessionXML {
+			summary.PartialXMLSHA256 = sha256Hex(evidence.PartialXML)
+		}
 		files = append(files, evidenceFile{partialXMLName, evidence.PartialXML})
 	}
 	data, err := json.MarshalIndent(summary, "", "  ")
@@ -97,7 +103,15 @@ func createScanRunZip(evidence scanRunEvidence) ([]byte, error) {
 }
 
 func (a *app) downloadScanRunEvidence(w http.ResponseWriter, r *http.Request) {
-	evidence, err := a.history.scanRunEvidence(r.Context(), r.PathValue("id"))
+	id := r.PathValue("id")
+	live := a.scanner.current()
+	var evidence scanRunEvidence
+	var err error
+	if live.ID == id && live.HasSessionEvidence() {
+		evidence = scanRunEvidence{Job: live, PartialXML: live.SessionXML}
+	} else {
+		evidence, err = a.history.scanRunEvidence(r.Context(), id)
+	}
 	if errors.Is(err, errNoRunEvidence) {
 		http.Error(w, err.Error(), http.StatusConflict)
 		return

@@ -29,6 +29,7 @@
         {{if .Job.CanDelete}}<div><dt>Tamaño de evidencias guardadas</dt><dd>{{.Job.EvidenceSize}}</dd></div>{{end}}
         {{if .Job.Diagnostic.ExitCode}}<div><dt>Código de salida de Nmap</dt><dd>{{.Job.Diagnostic.ExitCode}}</dd></div>{{end}}
       </dl>
+      {{if .Job.HasSessionEvidence}}<p class="hint">Descarga los datos de esta sesión antes de iniciar otro escaneo o cerrar CyberScanner.</p>{{end}}
       {{with .Job.Invocation}}{{template "scan-invocation-args" .}}{{end}}
       {{if .PartialIssue}}
       <p class="error" role="alert">XML parcial. {{.PartialIssue}}</p>
@@ -47,7 +48,7 @@
         {{if .Job.Active}}<a id="refresh-scan" href="/escaneos/{{.Job.ID}}">Actualizar estado</a>{{end}}
         {{if .Job.ReportID}}<a class="button" href="/informes/{{.Job.ReportID}}">Abrir informe</a>{{end}}
         {{if and .Job.HasPartialXML (not .PartialIssue)}}<a href="/escaneos/{{.Job.ID}}/xml-parcial">Descargar XML parcial</a>{{end}}
-        {{if .Job.CanExportRunEvidence}}<a class="button" href="/escaneos/{{.Job.ID}}/evidencias.zip">Descargar evidencias ZIP</a>{{end}}
+        {{if or .Job.CanExportRunEvidence .Job.HasSessionEvidence}}<a class="button" href="/escaneos/{{.Job.ID}}/evidencias.zip">{{if .Job.HasSessionEvidence}}Descargar evidencias de esta sesión{{else}}Descargar evidencias ZIP{{end}}</a>{{end}}
         {{if .Job.CanDelete}}
         <a href="/escaneos/{{.Job.ID}}/configuracion">Cargar configuración</a>
         <a class="danger-link" href="/escaneos/{{.Job.ID}}/eliminar">Eliminar ejecución</a>
@@ -59,7 +60,7 @@
     <section class="panel scan-panel" aria-labelledby="diagnostico">
       <h2 id="diagnostico">Mensajes de Nmap</h2>
       {{if .Job.Diagnostic.Output}}<pre class="scan-diagnostic">{{.Job.Diagnostic.Output}}</pre>{{end}}
-      {{if .Job.Diagnostic.Truncated}}<p class="hint">Se conservaron los primeros 2 KiB de la salida de diagnóstico.</p>{{end}}
+      {{if .Job.Diagnostic.Truncated}}<p class="hint">Se muestran los primeros 2 KiB de la salida de diagnóstico.</p>{{end}}
     </section>
     {{end}}
   </main>

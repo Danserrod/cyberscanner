@@ -74,6 +74,8 @@ Actualizado el 23 de noviembre de 2026.
 
 - **Ejecuciones sin informe asociado.** Al retirar un informe generado, la ejecución conserva su estado, datos y diagnóstico. La interfaz indica que falta el informe y el ZIP de ejecución lo registra en el resumen. Pasaron 64 pruebas en Windows y 63 en Kali, incluida la verificación de las huellas del ZIP.
 
+- **Evidencias de sesión ante un fallo de escritura.** La ejecución activa en memoria ofrece un ZIP con el XML y el diagnóstico disponibles. Se libera al iniciar otro escaneo o cerrar la aplicación. Pasaron 64 pruebas en Windows y 63 en Kali, incluidos fallos simulados al persistir solo el XML o todo el resultado.
+
 ### Historial de validaciones anteriores
 
 - En `rc.16` pasaron las 30 pruebas automatizadas en Windows y Kali. En ambos se restauró con el ejecutable empaquetado una copia creada con `rc.12`. En Kali Rolling x86-64, Nmap 7.991 detectó un servicio local y el diagnóstico persistió tras reiniciar. El 15 de noviembre pasaron tres pruebas de cierre forzado en Kali Rolling x86-64 con el kernel `7.2.15+kali-amd64`. El proceso hijo simulado terminó, el reinicio recuperó la ejecución como interrumpida y se pudo iniciar y cancelar otra ejecución.

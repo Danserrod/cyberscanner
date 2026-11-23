@@ -2,6 +2,8 @@
 
 ## En desarrollo
 
+- Si falla la escritura de resultados, la página de ejecución permite descargar un ZIP con la evidencia temporal que queda en la sesión.
+
 - Si se elimina un informe generado por un escaneo, la ejecución indica que el informe ya no está disponible y permite descargar los datos y el diagnóstico que conserva.
 
 - Si un perfil se elimina mientras está abierto para editar, el formulario conserva los cambios y ofrece guardarlos como un perfil nuevo.

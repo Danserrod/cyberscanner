@@ -58,6 +58,8 @@ Puedes introducir una dirección IP o un nombre DNS completo. Si el DNS devuelve
 
 5. Desde la pantalla de estado puedes cancelar la ejecución. Cuando cambie el estado, la página lo anunciará sin recargarse ni mover el foco. Selecciona **Ver resultado** para consultar el detalle o abrir el informe. Los informes completados quedan en el mismo historial que las importaciones.
 
+   Si CyberScanner encuentra un fallo de escritura al terminar, la página de estado ofrece un ZIP con los datos que todavía conserva en memoria. Descárgalo antes de iniciar otro escaneo o cerrar la aplicación. El ZIP indica si incluye XML de la sesión o un estado que no pudo guardarse.
+
 El formulario admite una IP IPv4 o IPv6 individual y hasta 32 puertos TCP. Se permite un escaneo activo por carpeta de datos y CyberScanner aplica un límite de 60 segundos. Se usa TCP Connect y los nombres de servicio pueden estar estimados por puerto. [Documentación de TCP Connect](https://nmap.org/book/scan-methods-connect-scan.html)
 
 **Leer certificado TLS** está desactivado por defecto. Puedes activarlo en un escaneo personalizado o guardarlo en un perfil. En la revisión verás el script `ssl-cert` y los parámetros efectivos. Nmap intenta leer el certificado de los servicios TLS compatibles en los puertos abiertos de la IP confirmada. Los informes HTML, PDF y JSON muestran el nombre común, el emisor, las fechas de validez y la huella SHA-256 cuando están disponibles. La lectura registra el certificado que presenta el servicio, incluida la información de certificados autofirmados.
