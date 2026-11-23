@@ -1,6 +1,6 @@
 # Cambios de CyberScanner
 
-## En desarrollo
+## v0.1.0-rc.25 · 2026-11-23
 
 - El PDF del inventario incluye el DNS revisado, las direcciones resueltas, la versión comprobada de Nmap y la revisión del perfil cuando están guardados.
 
