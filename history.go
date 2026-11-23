@@ -9,8 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
-
-	_ "modernc.org/sqlite"
 )
 
 const dateLayout = "02/01/2006 · 15:04:05 UTC"
@@ -229,8 +227,10 @@ func saveHistoryEntry(ctx context.Context, db interface {
 	return err
 }
 
+const historyEvidenceSize = "length(original_xml) + length(report_html)"
+const historyOrder = " ORDER BY imported_at DESC, rowid DESC"
 const selectHistoryEntry = `SELECT id, source, version, imported_at, hosts, open_ports,
-	length(original_xml) + length(report_html), host_search FROM imports`
+	` + historyEvidenceSize + `, host_search FROM imports`
 
 func readHistoryEntry(row interface{ Scan(...any) error }) (historyEntry, error) {
 	var entry historyEntry
@@ -241,10 +241,14 @@ func readHistoryEntry(row interface{ Scan(...any) error }) (historyEntry, error)
 }
 
 func (store *historyStore) list(ctx context.Context) ([]historyEntry, error) {
-	rows, err := store.db.QueryContext(ctx, selectHistoryEntry+` ORDER BY imported_at DESC, rowid DESC`)
+	rows, err := store.db.QueryContext(ctx, selectHistoryEntry+historyOrder)
 	if err != nil {
 		return nil, err
 	}
+	return readHistoryEntries(rows)
+}
+
+func readHistoryEntries(rows *sql.Rows) ([]historyEntry, error) {
 	defer rows.Close()
 	var entries []historyEntry
 	for rows.Next() {

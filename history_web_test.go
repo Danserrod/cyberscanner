@@ -176,21 +176,28 @@ func TestReportHistoryPaginatesAndKeepsFilters(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	extra := historyEntry{ID: "otra-red", Source: "Otra red", ImportedAt: day.Add(time.Hour)}
+	if err := store.save(ctx, extra, sha256Hex(exampleXML), exampleXML, []byte("informe de prueba")); err != nil {
+		t.Fatal(err)
+	}
 	a := newApp(store, "127.0.0.1:8080")
 	call := localTestHandler(a)
 	query := url.Values{"q": {"méxico"}, "desde": {"2026-11-23"}, "puertos": {"abiertos"}}
 	older := "/?desde=2026-11-23&amp;pagina=2&amp;puertos=abiertos&amp;q=m%C3%A9xico#historial"
 	first := assertResponse(t, call(http.MethodGet, "/?"+query.Encode(), nil).Result(), http.StatusOK,
-		"27 de 27 informes", "Página 1 de 2", "Informes anteriores", older, "/informes/informe-26")
-	if strings.Contains(first, "/informes/informe-00") {
+		"27 de 28 informes", "Página 1 de 2", "Informes anteriores", older, "/informes/informe-26")
+	if strings.Contains(first, "/informes/informe-00") || strings.Contains(first, "/informes/otra-red") {
 		t.Fatal("la primera página mostró un informe de la segunda")
 	}
 	query.Set("pagina", "2")
 	second := assertResponse(t, call(http.MethodGet, "/?"+query.Encode(), nil).Result(), http.StatusOK,
-		"27 de 27 informes", "Página 2 de 2", "Informes más recientes", "/informes/informe-00")
+		"27 de 28 informes", "Página 2 de 2", "Informes más recientes", "/informes/informe-00")
 	if strings.Contains(second, "/informes/informe-26") {
 		t.Fatal("la segunda página mostró un informe de la primera")
 	}
+	query.Set("pagina", "99")
+	assertResponse(t, call(http.MethodGet, "/?"+query.Encode(), nil).Result(), http.StatusOK,
+		"Página 2 de 2", "/informes/informe-00")
 	query.Set("pagina", "-1")
 	assertResponse(t, call(http.MethodGet, "/?"+query.Encode(), nil).Result(), http.StatusUnprocessableEntity,
 		"Elige un número de página válido")

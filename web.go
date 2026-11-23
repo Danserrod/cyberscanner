@@ -186,12 +186,11 @@ func (a *app) home(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *app) renderHome(w http.ResponseWriter, r *http.Request, status int, message string) {
-	entries, err := a.history.list(r.Context())
+	history, err := a.homeHistory(r)
 	if err != nil {
 		serverError(w, err)
 		return
 	}
-	history := a.homeHistory(r, entries)
 	if status == http.StatusOK && history.FilterError != "" {
 		status = http.StatusUnprocessableEntity
 	}

@@ -61,30 +61,37 @@ func parseHistoryDates(from, to string) (start, endExclusive time.Time, err erro
 	return start, endExclusive, nil
 }
 
-func (filter historyFilter) selectEntries(entries []historyEntry) []historyEntry {
-	if !filter.Active() {
-		return entries
+func (filter historyFilter) sqlConditions() (string, []any) {
+	var clauses []string
+	var args []any
+	if !filter.start.IsZero() {
+		clauses = append(clauses, "imported_at >= ?")
+		args = append(args, filter.start.UnixMilli())
 	}
-	query := strings.ToLower(filter.Query)
-	hostQuery := query
-	if ip, err := netip.ParseAddr(query); err == nil {
-		hostQuery = "\n" + ip.Unmap().String() + "\n"
+	if !filter.endExclusive.IsZero() {
+		clauses = append(clauses, "imported_at < ?")
+		args = append(args, filter.endExclusive.UnixMilli())
 	}
-	var selected []historyEntry
-	for _, entry := range entries {
-		if (!filter.start.IsZero() && entry.ImportedAt.Before(filter.start)) ||
-			(!filter.endExclusive.IsZero() && !entry.ImportedAt.Before(filter.endExclusive)) {
-			continue
-		}
-		if (filter.Ports == "abiertos" && entry.OpenPorts == 0) || (filter.Ports == "sin-abiertos" && entry.OpenPorts != 0) {
-			continue
-		}
-		if strings.Contains(strings.ToLower(entry.Source), query) || strings.Contains(strings.ToLower(entry.ID), query) ||
-			strings.Contains(entry.HostSearch, hostQuery) {
-			selected = append(selected, entry)
-		}
+	switch filter.Ports {
+	case "abiertos":
+		clauses = append(clauses, "open_ports != 0")
+	case "sin-abiertos":
+		clauses = append(clauses, "open_ports = 0")
 	}
-	return selected
+	if filter.Query != "" {
+		query := strings.ToLower(filter.Query)
+		hostQuery := query
+		if ip, err := netip.ParseAddr(query); err == nil {
+			hostQuery = "\n" + ip.Unmap().String() + "\n"
+		}
+		clauses = append(clauses, `(instr(cyberscanner_lower(source), ?) > 0 OR
+			instr(cyberscanner_lower(id), ?) > 0 OR instr(host_search, ?) > 0)`)
+		args = append(args, query, query, hostQuery)
+	}
+	if len(clauses) == 0 {
+		return "", nil
+	}
+	return " WHERE " + strings.Join(clauses, " AND "), args
 }
 
 const reportsPerPage = 25
@@ -111,53 +118,47 @@ func (filter historyFilter) pageLink(page int) string {
 }
 
 type homeHistory struct {
-	Entries              []historyEntry
-	Total                int
-	Matched, Page, Pages int
-	Previous, Next       string
-	DataSize             string
-	DBSize               string
-	Filter               historyFilter
-	FilterError          string
-	Deleted              bool
+	reportList
+	Previous, Next   string
+	DataSize, DBSize string
+	Filter           historyFilter
+	FilterError      string
+	Deleted          bool
 }
 
-func (a *app) homeHistory(r *http.Request, entries []historyEntry) homeHistory {
-	var bytes int64
-	for _, entry := range entries {
-		bytes += entry.EvidenceBytes
-	}
-	view := homeHistory{Entries: entries, Total: len(entries), DataSize: formatByteSize(bytes)}
-	if info, err := os.Stat(a.history.path); err == nil {
-		view.DBSize = formatByteSize(info.Size())
-	}
+func (a *app) homeHistory(r *http.Request) (homeHistory, error) {
+	var view homeHistory
+	query := r.URL.Query()
+	var effective historyFilter
 	page := 1
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
-		query := r.URL.Query()
 		view.Deleted = query.Get("eliminado") == "1"
 		filter, err := readHistoryFilter(query)
 		view.Filter = filter
 		if err == nil {
-			view.Entries = filter.selectEntries(entries)
-			if page, err = readHistoryPage(query.Get("pagina")); err != nil {
-				view.FilterError = err.Error()
-			}
-		} else {
+			effective = filter
+			page, err = readHistoryPage(query.Get("pagina"))
+		}
+		if err != nil {
 			view.FilterError = err.Error()
 		}
 	}
-	view.Matched = len(view.Entries)
-	view.Pages = max(1, (view.Matched+reportsPerPage-1)/reportsPerPage)
-	view.Page = min(page, view.Pages)
-	start := (view.Page - 1) * reportsPerPage
-	view.Entries = view.Entries[start:min(start+reportsPerPage, view.Matched)]
+	list, err := a.history.reportPage(r.Context(), effective, page)
+	if err != nil {
+		return homeHistory{}, err
+	}
+	view.reportList = list
+	view.DataSize = formatByteSize(list.EvidenceBytes)
+	if info, err := os.Stat(a.history.path); err == nil {
+		view.DBSize = formatByteSize(info.Size())
+	}
 	if view.Page > 1 {
 		view.Previous = view.Filter.pageLink(view.Page - 1)
 	}
 	if view.Page < view.Pages {
 		view.Next = view.Filter.pageLink(view.Page + 1)
 	}
-	return view
+	return view, nil
 }
 
 func (a *app) confirmReportDeletion(w http.ResponseWriter, r *http.Request) {

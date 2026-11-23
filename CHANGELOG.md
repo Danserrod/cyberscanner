@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## En desarrollo
+
+- SQLite aplica los filtros y la paginación del historial de informes. La aplicación carga solo las filas de la página visible.
+
 ## v0.1.0-rc.21 · 2026-11-23
 
 - Diagnóstico de Nmap muestra las opciones de inventario, los avisos de la comprobación de versión y la guía oficial de instalación para la plataforma.
