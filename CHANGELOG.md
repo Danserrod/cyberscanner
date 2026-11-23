@@ -1,6 +1,6 @@
 # Cambios de CyberScanner
 
-## En desarrollo
+## v0.1.0-rc.24 · 2026-11-23
 
 - Los perfiles y el formulario personalizado admiten rangos cortos de puertos. La revisión los convierte en una lista explícita de hasta 32 puertos distintos.
 
