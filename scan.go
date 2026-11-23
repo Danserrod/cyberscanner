@@ -477,6 +477,10 @@ func (s *scanner) execute(ctx context.Context, executable string, job scanJob, l
 		cancel()
 		if saveErr != nil {
 			job.State, job.Message = "fallido", saveErr.Error()
+			if historyStorageFull(saveErr) {
+				log.Printf("CyberScanner: guardar el informe de %s: %v", job.ID, saveErr)
+				job.Message = historyWriteSpaceMessage
+			}
 		} else {
 			job.ReportID = reportID
 		}
@@ -486,6 +490,7 @@ func (s *scanner) execute(ctx context.Context, executable string, job scanJob, l
 		err := s.store.finishScan(saveCtx, job, data)
 		if err != nil {
 			job.SessionXML = data
+			job.noteStorageFull(err)
 		}
 		if err != nil && len(data) != 0 && !errors.Is(err, sql.ErrNoRows) && saveCtx.Err() == nil {
 			// Si SQLite no pudo guardar el XML, intenta conservar el estado y el diagnóstico.
@@ -498,6 +503,7 @@ func (s *scanner) execute(ctx context.Context, executable string, job scanJob, l
 		if err != nil {
 			log.Printf("CyberScanner: registrar el estado de %s: %v", job.ID, err)
 			job.ResultNotSaved = true
+			job.noteStorageFull(err)
 			job.Message += "\nNo se pudo guardar el estado en el historial."
 		} else {
 			job.HasPartialXML = len(data) != 0
@@ -511,6 +517,12 @@ func (s *scanner) execute(ctx context.Context, executable string, job scanJob, l
 	s.done = nil
 	s.cancel = nil
 	s.mu.Unlock()
+}
+
+func (job *scanJob) noteStorageFull(err error) {
+	if historyStorageFull(err) && !strings.Contains(job.Message, historyWriteSpaceMessage) {
+		job.Message += "\n" + historyWriteSpaceMessage
+	}
 }
 
 func (s *scanner) current() scanJob {

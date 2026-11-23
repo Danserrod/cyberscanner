@@ -2,6 +2,8 @@
 
 ## En desarrollo
 
+- Al importar un XML o guardar un escaneo, CyberScanner indica cuándo el volumen del historial carece de espacio.
+
 - Las copias del historial distinguen un fallo por falta de espacio en la carpeta temporal o en el destino de recuperación.
 
 ## v0.1.0-rc.29 · 2026-11-23

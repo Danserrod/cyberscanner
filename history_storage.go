@@ -11,6 +11,8 @@ import (
 	sqlite3 "modernc.org/sqlite/lib"
 )
 
+const historyWriteSpaceMessage = "No hay espacio suficiente en el volumen del historial."
+
 func historyStorageFull(err error) bool {
 	var sqliteError *sqlite.Error
 	return volumeFull(err) || (errors.As(err, &sqliteError) && sqliteError.Code() == sqlite3.SQLITE_FULL)

@@ -58,7 +58,7 @@ Puedes introducir una dirección IP o un nombre DNS completo. Si el DNS devuelve
 
 5. Desde la pantalla de estado puedes cancelar la ejecución y consultar el tiempo transcurrido estimado. Al abrir un resultado terminado, el detalle muestra la duración registrada. Cuando cambie el estado, la página lo anunciará sin recargarse ni mover el foco. Selecciona **Ver resultado** para consultar el detalle o abrir el informe. Los informes completados quedan en el mismo historial que las importaciones.
 
-   Si CyberScanner encuentra un fallo de escritura al terminar, la página de estado ofrece un ZIP con los datos que todavía conserva en memoria. Descárgalo antes de iniciar otro escaneo o cerrar la aplicación. El ZIP indica si incluye XML de la sesión o un estado que no pudo guardarse.
+   Si CyberScanner encuentra un fallo de escritura al terminar, la página de estado ofrece un ZIP con los datos que todavía conserva en memoria e indica cuándo se agotó el espacio del historial. Descárgalo antes de iniciar otro escaneo o cerrar la aplicación. El ZIP indica si incluye XML de la sesión o un estado que no pudo guardarse.
 
 El formulario admite una IP IPv4 o IPv6 individual y hasta 32 puertos TCP. Se permite un escaneo activo por carpeta de datos y CyberScanner aplica un límite de 60 segundos. Se usa TCP Connect y los nombres de servicio pueden estar estimados por puerto. [Documentación de TCP Connect](https://nmap.org/book/scan-methods-connect-scan.html)
 

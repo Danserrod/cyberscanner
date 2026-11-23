@@ -102,6 +102,8 @@ Actualizado el 23 de noviembre de 2026.
 
 - **Falta de espacio al crear o recuperar copias.** CyberScanner distingue el volumen temporal del destino de recuperación cuando el sistema o SQLite notifica que se agotó el espacio. Pasaron 66 pruebas en Windows y 65 en Kali, con un límite de páginas en una base de prueba para simular el error.
 
+- **Historial sin espacio al importar o guardar un escaneo.** El usuario recibe el motivo del fallo y puede descargar el XML temporal que quedó en memoria. Pasaron 67 pruebas en Windows y 66 en Kali, con un límite de páginas para simular el historial lleno.
+
 ### Historial de validaciones anteriores
 
 - En `rc.16` pasaron las 30 pruebas automatizadas en Windows y Kali. En ambos se restauró con el ejecutable empaquetado una copia creada con `rc.12`. En Kali Rolling x86-64, Nmap 7.991 detectó un servicio local y el diagnóstico persistió tras reiniciar. El 15 de noviembre pasaron tres pruebas de cierre forzado en Kali Rolling x86-64 con el kernel `7.2.15+kali-amd64`. El proceso hijo simulado terminó, el reinicio recuperó la ejecución como interrumpida y se pudo iniciar y cancelar otra ejecución.

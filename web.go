@@ -292,6 +292,11 @@ func (a *app) saveImport(w http.ResponseWriter, r *http.Request, source string, 
 		a.renderHome(w, r, http.StatusUnprocessableEntity, errInvalidInventory.Error())
 		return
 	}
+	if historyStorageFull(err) {
+		log.Printf("CyberScanner: registrar la importación: %v", err)
+		a.renderHome(w, r, http.StatusInsufficientStorage, historyWriteSpaceMessage)
+		return
+	}
 	if err != nil {
 		serverError(w, err)
 		return

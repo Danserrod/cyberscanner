@@ -386,6 +386,51 @@ func TestScanFinishesWhenEvidenceCannotBeWritten(t *testing.T) {
 	}
 }
 
+func TestFullHistoryPreservesScanEvidenceAndExplainsImportFailure(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, err := openHistory(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+	if _, err := store.db.ExecContext(ctx, "PRAGMA max_page_count = 1"); err != nil {
+		t.Fatal(err)
+	}
+	xml := append(bytes.Clone(exampleXML), bytes.Repeat([]byte("\n"), 192<<10)...)
+	a := newApp(store, "127.0.0.1:8080")
+	defer a.scanner.shutdown()
+	a.scanner.resolve = func() (string, error) { return "nmap-fixture", nil }
+	a.scanner.probeVersion = writeFixtureVersion
+	a.scanner.run = func(context.Context, string, []string) ([]byte, scanDiagnostic, error) {
+		return xml, scanDiagnostic{}, nil
+	}
+	importResponse := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodPost, "http://"+a.host+"/importar", nil)
+	a.saveImport(importResponse, request, "Inventario de prueba", xml)
+	assertResponse(t, importResponse.Result(), http.StatusInsufficientStorage, historyWriteSpaceMessage)
+
+	call := localTestHandler(a)
+	form := url.Values{"csrf": {a.csrfKey}, "target": {"127.0.0.1"}, "ports": {"443"}}
+	assertResponse(t, call(http.MethodPost, "/escaneos/revisar", form).Result(), http.StatusOK)
+	start := url.Values{"csrf": {a.csrfKey}, "review": {a.scanner.review.ID}, "authorized": {"yes"}}
+	response := call(http.MethodPost, "/escaneos/iniciar", start)
+	assertResponse(t, response.Result(), http.StatusSeeOther)
+	awaitScan(t, a.scanner)
+	job := a.scanner.current()
+	if job.State != "fallido" || job.ResultNotSaved || !bytes.Equal(job.SessionXML, xml) ||
+		strings.Count(job.Message, historyWriteSpaceMessage) != 1 {
+		t.Fatalf("estado de escaneo con historial lleno: %s (%s)", job.State, job.Message)
+	}
+	saved, err := store.scanRun(ctx, job.ID)
+	if err != nil || saved.State != "fallido" || !strings.Contains(saved.Message, historyWriteSpaceMessage) || saved.HasPartialXML {
+		t.Fatalf("el historial perdió el motivo del fallo: %+v (%v)", saved, err)
+	}
+	route := response.Header().Get("Location")
+	assertResponse(t, call(http.MethodGet, route, nil).Result(), http.StatusOK,
+		historyWriteSpaceMessage, "Descargar evidencias de esta sesión")
+}
+
 func TestLoadRecordedScanRequiresFreshReviewAndPolicy(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
