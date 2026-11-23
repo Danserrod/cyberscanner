@@ -105,7 +105,15 @@ func TestNmapVersionRequiredAndRecheckedBeforeScan(t *testing.T) {
 	ticket := url.Values{"csrf": {a.csrfKey}, "review": {a.scanner.review.ID}, "authorized": {"yes"}}
 
 	a.scanner.probeVersion = versionOutput("7.992")
-	assertResponse(t, call(http.MethodPost, "/escaneos/iniciar", ticket).Result(), http.StatusConflict, errNmapReview.Error())
+	ticket.Del("authorized")
+	assertResponse(t, call(http.MethodPost, "/escaneos/iniciar", ticket).Result(), http.StatusUnprocessableEntity,
+		"Confirma que tienes permiso", `name="authorized" value="yes" type="checkbox" required`, `name="review" value="`+ticket.Get("review")+`"`)
+	ticket.Set("authorized", "yes")
+	mismatch := assertResponse(t, call(http.MethodPost, "/escaneos/iniciar", ticket).Result(), http.StatusConflict,
+		errNmapReview.Error(), `name="target" type="text" value="127.0.0.1"`, `name="ports" type="text" value="443"`)
+	if strings.Contains(mismatch, `name="authorized"`) {
+		t.Fatal("el borrador reutilizó la confirmación de una instalación anterior")
+	}
 	a.scanner.probeVersion = versionOutput("7.991")
 	assertResponse(t, call(http.MethodPost, "/escaneos/iniciar", ticket).Result(), http.StatusConflict, errReviewExpired.Error())
 	if jobs, err := history.scanRuns(ctx, scanRunFilter{}, 1); err != nil || len(jobs.Jobs) != 0 {

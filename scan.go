@@ -345,6 +345,15 @@ func (s *scanner) prepare(spec scanSpec, diagnostic nmapDiagnostic, destination 
 	return s.review
 }
 
+func (s *scanner) reviewForForm(id string) scanReview {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.review.matches(id) {
+		return s.review
+	}
+	return scanReview{}
+}
+
 func (s *scanner) takeReviewForEdit(id string) (scanReview, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

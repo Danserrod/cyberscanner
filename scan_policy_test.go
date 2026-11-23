@@ -51,7 +51,8 @@ func TestScanScopeRestrictsTargetsAndInvalidatesReview(t *testing.T) {
 	ticket := url.Values{"csrf": {a.csrfKey}, "review": {a.scanner.review.ID}, "authorized": {"yes"}}
 	form.Set("allowed_ips", "::1")
 	assertResponse(t, call(http.MethodPost, "/configuracion", form).Result(), http.StatusSeeOther)
-	assertResponse(t, call(http.MethodPost, "/escaneos/iniciar", ticket).Result(), http.StatusConflict, errScanPolicyReview.Error())
+	assertResponse(t, call(http.MethodPost, "/escaneos/iniciar", ticket).Result(), http.StatusConflict,
+		errScanPolicyReview.Error(), `name="target" type="text" value="localhost"`, `name="ports" type="text" value="443"`)
 	spec, err := parseScan("127.0.0.1", "443")
 	if err != nil {
 		t.Fatal(err)

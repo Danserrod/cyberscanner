@@ -65,16 +65,23 @@ func (a *app) editScanReview(w http.ResponseWriter, r *http.Request) {
 		a.renderScanForm(w, r, http.StatusConflict, scanForm{Error: err.Error(), Ports: "22,80,443"})
 		return
 	}
+	a.renderScanForm(w, r, http.StatusOK, editableScanReview(review))
+}
+
+func editableScanReview(review scanReview) scanForm {
+	if review.ID == "" {
+		return scanForm{}
+	}
 	spec := review.Spec
-	form := scanForm{
-		Target: spec.Target.String(), Ports: spec.Ports, TimeoutInput: strconv.Itoa(review.TimeoutSeconds()),
+	target := spec.Target.String()
+	if review.Destination.Name != "" {
+		target = review.Destination.Name
+	}
+	return scanForm{
+		Target: target, Ports: spec.Ports, TimeoutInput: strconv.Itoa(review.TimeoutSeconds()),
 		ProfileID: spec.ProfileID, ReviewedProfileRevision: spec.ProfileRevision,
 		ReadGreeting: spec.ReadGreeting, ReadCertificate: spec.ReadCertificate,
 	}
-	if review.Destination.Name != "" {
-		form.Target = review.Destination.Name
-	}
-	a.renderScanForm(w, r, http.StatusOK, form)
 }
 
 func (a *app) loadRecordedScan(w http.ResponseWriter, r *http.Request) {
@@ -197,17 +204,25 @@ func (a *app) startScan(w http.ResponseWriter, r *http.Request) {
 	if !a.checkForm(w, r) {
 		return
 	}
+	ticket := r.PostForm.Get("review")
+	review := a.scanner.reviewForForm(ticket)
 	if r.PostForm.Get("authorized") != "yes" {
-		a.renderScanForm(w, r, http.StatusUnprocessableEntity, scanForm{Error: "Confirma que tienes permiso para escanear el objetivo."})
+		form := scanForm{Error: "Confirma que tienes permiso para escanear el objetivo."}
+		if review.ID != "" {
+			form.Review = &review
+		}
+		a.renderScanForm(w, r, http.StatusUnprocessableEntity, form)
 		return
 	}
-	id, err := a.scanner.start(r.Context(), r.PostForm.Get("review"))
+	id, err := a.scanner.start(r.Context(), ticket)
 	if err != nil {
 		status := http.StatusServiceUnavailable
 		if errors.Is(err, errReviewExpired) || errors.Is(err, errScanBusy) || errors.Is(err, errCertificateReview) || errors.Is(err, errNmapReview) || errors.Is(err, errTargetReview) || errors.Is(err, errScanPolicyReview) {
 			status = http.StatusConflict
 		}
-		a.renderScanForm(w, r, status, scanForm{Error: err.Error()})
+		form := editableScanReview(review)
+		form.Error = err.Error()
+		a.renderScanForm(w, r, status, form)
 		return
 	}
 	http.Redirect(w, r, "/escaneos/"+id, http.StatusSeeOther)
