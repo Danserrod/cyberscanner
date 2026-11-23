@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -119,7 +120,8 @@ func TestHostHistoryTracksSecondaryIPv6AndOrdersByObservation(t *testing.T) {
 		t.Fatal("el orden o el alcance de los informes de la IP es incorrecto")
 	}
 	result := assertResponse(t, call(http.MethodGet, comparison, nil).Result(), http.StatusOK,
-		"Dirección comparada <code>2001:db8::20</code>", "445/tcp", "8443/tcp", "ip=2001%3Adb8%3A%3A20&amp;formato=pdf")
+		"Dirección comparada <code>2001:db8::20</code>", "445/tcp", "8443/tcp",
+		"ip=2001%3Adb8%3A%3A20&amp;formato=pdf", "ip=2001%3Adb8%3A%3A20&amp;formato=json")
 	if strings.Contains(result, "192.0.2.55") || strings.Contains(result, "2001:db8::200") {
 		t.Fatal("la comparación con una IP incluyó otras direcciones")
 	}
@@ -127,6 +129,27 @@ func TestHostHistoryTracksSecondaryIPv6AndOrdersByObservation(t *testing.T) {
 	if pdf.Code != http.StatusOK || pdf.Header().Get("Content-Type") != "application/pdf" ||
 		!strings.Contains(pdf.Header().Get("Content-Disposition"), "2001-db8--20.pdf") {
 		t.Fatalf("PDF de comparación con IP: %d (%s)", pdf.Code, pdf.Header().Get("Content-Disposition"))
+	}
+	jsonResponse := call(http.MethodGet, comparison+"&formato=json", nil)
+	if jsonResponse.Code != http.StatusOK || !strings.Contains(jsonResponse.Header().Get("Content-Disposition"), "2001-db8--20.json") {
+		t.Fatalf("JSON de comparación con IP: %d (%s)", jsonResponse.Code, jsonResponse.Header().Get("Content-Disposition"))
+	}
+	var document comparisonDocument
+	if err := json.Unmarshal(jsonResponse.Body.Bytes(), &document); err != nil {
+		t.Fatal(err)
+	}
+	if document.SchemaVersion != 1 || document.Address.String() != "2001:db8::20" || document.Base.ID != oldID ||
+		document.Compared.ID != newID || document.Compared.ObservedAt.IsZero() || len(document.Changes) != 2 {
+		t.Fatalf("resumen de comparación inesperado: %+v", document)
+	}
+	for _, change := range document.Changes {
+		if change.Address != document.Address {
+			t.Fatalf("el JSON de comparación incluyó otra dirección: %+v", change)
+		}
+	}
+	if first := document.Changes[0]; first.Port != 445 || first.Base == nil || first.Base.State.Value != "open" ||
+		first.Compared == nil || first.Compared.State.Value != "closed" {
+		t.Fatalf("el JSON perdió la observación original: %+v", first)
 	}
 	assertResponse(t, call(http.MethodGet, strings.Replace(comparison, "2001%3Adb8%3A%3A20", "192.0.2.253", 1), nil).Result(),
 		http.StatusUnprocessableEntity, "carecen de observaciones para esa dirección")

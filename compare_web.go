@@ -9,18 +9,20 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 )
 
 type comparisonReport struct {
 	Entry          historyEntry
 	Date, Status   string
+	ObservedAt     time.Time
 	HasGroupedOpen bool
 }
 
 type comparisonPage struct {
 	reportList
 	BaseID, CurrentID, Query, Error string
-	Target, PDFURL                  string
+	Target, PDFURL, JSONURL         string
 	Previous, Next                  int
 	BaseReport, CurrentReport       comparisonReport
 	Result                          *inventoryComparison
@@ -108,21 +110,31 @@ func (a *app) compareReports(w http.ResponseWriter, r *http.Request) {
 	page.BaseReport = describeComparisonReport(base, baseInventory)
 	page.CurrentReport = describeComparisonReport(current, currentInventory)
 	result := compareInventories(baseInventory, currentInventory)
-	if query.Get("formato") == "pdf" {
+	name := "comparacion-" + base.ID + "-" + current.ID
+	if target.IsValid() {
+		name += "-" + strings.ReplaceAll(target.String(), ":", "-")
+	}
+	switch query.Get("formato") {
+	case "pdf":
 		data, err := comparisonPDF(page.BaseReport, page.CurrentReport, result, target)
 		if err != nil {
 			serverError(w, err)
 			return
 		}
-		name := "comparacion-" + base.ID + "-" + current.ID
-		if target.IsValid() {
-			name += "-" + strings.ReplaceAll(target.String(), ":", "-")
-		}
 		downloadPDF(w, name+".pdf", data)
+		return
+	case "json":
+		data, err := comparisonJSON(page.BaseReport, page.CurrentReport, result, target)
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		download(w, name+".json", append(data, '\n'))
 		return
 	}
 	page.Result = &result
-	page.PDFURL = comparisonLink(base.ID, current.ID, target) + "&formato=pdf"
+	link := comparisonLink(base.ID, current.ID, target)
+	page.PDFURL, page.JSONURL = link+"&formato=pdf", link+"&formato=json"
 	renderPage(w, http.StatusOK, "compare.html", page)
 }
 
@@ -190,7 +202,7 @@ func (a *app) renderCompareError(w http.ResponseWriter, page comparisonPage, err
 }
 
 func describeComparisonReport(entry historyEntry, inv inventory) comparisonReport {
-	report := comparisonReport{Entry: entry, Date: inv.startedAt(), Status: inv.sourceStatus()}
+	report := comparisonReport{Entry: entry, Date: inv.startedAt(), Status: inv.sourceStatus(), ObservedAt: inv.startTime()}
 	for _, host := range inv.Hosts {
 		for _, group := range host.Grouped {
 			if group.State == "open" && group.Count > 0 {

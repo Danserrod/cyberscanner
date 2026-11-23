@@ -71,7 +71,10 @@
     <section class="history" aria-labelledby="differences-title">
       <div class="section-heading">
         <h2 id="differences-title">Puertos abiertos y servicios</h2>
-        <a href="{{.PDFURL}}">Descargar comparación en PDF</a>
+        <div class="actions">
+          <a href="{{.PDFURL}}">Descargar comparación en PDF</a>
+          <a href="{{.JSONURL}}">Descargar comparación en JSON</a>
+        </div>
       </div>
       <dl class="stats" aria-label="Resumen de puertos abiertos">
         <div><dt>Abiertos solo en el base</dt><dd>{{.Result.OnlyBase}}</dd></div>

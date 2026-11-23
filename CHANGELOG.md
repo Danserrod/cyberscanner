@@ -2,6 +2,8 @@
 
 ## En desarrollo
 
+- Las comparaciones se pueden descargar en JSON con las referencias de los informes, su alcance y las diferencias observadas.
+
 - Las comparaciones se pueden limitar a una dirección IP, también desde dos observaciones consecutivas del seguimiento de equipos. El PDF incluye la dirección comparada.
 
 ## v0.1.0-rc.28 · 2026-11-23
