@@ -4,7 +4,7 @@
 
 Actualizado el 23 de noviembre de 2026.
 
-- **Candidato local validado.** `v0.1.0-rc.29`, compilado desde `c04f466` en `codex/consolidar-rc16`. Los ZIP x86-64 de Windows y Linux y el manifiesto `SHA256SUMS` están en `dist/paquetes/v0.1.0-rc.29` del espacio local de entregas. Dos compilaciones independientes dieron las mismas huellas y los ZIP conservados coinciden con el manifiesto.
+- **Candidato local validado.** `v0.1.0-rc.30`, compilado desde `c1ac394` en `codex/consolidar-rc16`. Los ZIP x86-64 de Windows y Linux y el manifiesto `SHA256SUMS` están en `dist/paquetes/v0.1.0-rc.30` del espacio local de entregas. Dos compilaciones independientes dieron las mismas huellas y los ZIP conservados coinciden con el manifiesto.
 - **Última publicación registrada.** La versión previa `v0.1.0-rc.2`. En las referencias locales, `main`, `origin/main` y el commit de la etiqueta apuntan a `4b84ebf`. [Versión previa en GitHub](https://github.com/Danserrod/cyberscanner/releases/tag/v0.1.0-rc.2)
 
 ### Funcionalidades disponibles
@@ -13,6 +13,12 @@ Actualizado el 23 de noviembre de 2026.
 - **Historial y comparación.** Los informes y las ejecuciones tienen búsqueda, filtros y paginación. Se pueden eliminar registros con sus evidencias locales, comparar inventarios y seguir un equipo por IP o nombre exacto. La comparación conserva la selección al cambiar de página, muestra cambios en las IP secundarias y detecta certificados TLS distintos cuando hay dos huellas SHA-256 para el mismo puerto abierto.
 - **Informes y evidencias.** Los informes se descargan en HTML, XML original, PDF y ZIP con JSON y manifiesto SHA-256. La comparación se exporta a PDF y la interfaz permite verificar un ZIP. El PDF del inventario incluye los datos de la ejecución disponibles, como el DNS revisado, las direcciones resueltas, la versión de Nmap y la revisión del perfil. En ejecuciones incompletas, el ZIP incluye el estado y el diagnóstico disponible, y comprueba la integridad del XML parcial si se guardó. En ejecuciones completadas, el usuario puede elegir incluir el diagnóstico en el ZIP.
 - **Copias y recuperación.** El historial se descarga como una instantánea de SQLite. La recuperación desde el navegador abre una sesión local con un historial separado en `recuperaciones`. Por terminal, `-restore` abre la copia en un directorio nuevo indicado mediante `-data-dir`.
+
+### Validación de rc.30
+
+- Pasaron 67 pruebas en Windows 11 Pro 26H2 x64 y 66 en Kali Rolling x86-64. Seis tandas con semillas independientes sumaron 402 pruebas aprobadas en Windows con Kali apagado y 396 en Kali. Los registros completos se guardaron en `qa/rc30` del espacio local de entregas.
+- Los ZIP extraídos recuperaron copias de `rc.29` en ambos sistemas. Se comprobó el inventario IPv4 e IPv6 de bucle local con Nmap 7.991 y que la huella TLS del ZIP coincide con la del certificado de prueba. También pasaron la edición de revisiones, el traslado de perfiles, las exportaciones, la comparación por IPv6 y el ZIP de sesión tras un fallo de escritura simulado.
+- La falta de espacio se comprobó con un límite de páginas de SQLite en una base de prueba. Las copias distinguen el volumen temporal del de recuperación y el historial informa del motivo cuando falla una importación o el guardado de un escaneo.
 
 ### Validación de rc.29
 
@@ -98,7 +104,7 @@ Actualizado el 23 de noviembre de 2026.
 
 - **Duración en el detalle.** Durante un escaneo se muestra el tiempo transcurrido estimado. Al consultar el resultado se muestra la duración registrada. Pasaron 65 pruebas en Windows y 64 en Kali, y Chrome confirmó que el contador avanza conservando el foco.
 
-### Rama de desarrollo después de rc.29
+### Diagnóstico de almacenamiento incluido en rc.30
 
 - **Falta de espacio al crear o recuperar copias.** CyberScanner distingue el volumen temporal del destino de recuperación cuando el sistema o SQLite notifica que se agotó el espacio. Pasaron 66 pruebas en Windows y 65 en Kali, con un límite de páginas en una base de prueba para simular el error.
 
@@ -145,7 +151,7 @@ Actualizado el 23 de noviembre de 2026.
 
 ## Tareas pendientes
 
-1. **Publicar el candidato cuando el usuario lo solicite expresamente.** Publicar `v0.1.0-rc.29` como versión previa en GitHub con los dos ZIP verificados, `SHA256SUMS`, el resumen de cambios y las plataformas probadas. [Guía de publicación](docs/PUBLICACION.md)
+1. **Publicar el candidato cuando el usuario lo solicite expresamente.** Publicar `v0.1.0-rc.30` como versión previa en GitHub con los dos ZIP verificados, `SHA256SUMS`, el resumen de cambios y las plataformas probadas. [Guía de publicación](docs/PUBLICACION.md)
 2. **Habilitar los reportes privados antes de la primera versión estable.** Hace falta acceso de administración al repositorio para habilitarlos. Después, comprueba que el formulario esté disponible. Hasta entonces, sigue el canal de contacto indicado en la [política de seguridad](SECURITY.md).
 
 El `PRD-revisado.md` deja por definir la política de caducidad automática de evidencias. La ampliación del inventario NSE a más scripts revisados depende de que los usuarios confirmen la necesidad.

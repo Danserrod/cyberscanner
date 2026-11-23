@@ -196,6 +196,8 @@ Ese mismo día, `v0.1.0-rc.21` pasó 49 pruebas por plataforma en Windows 11 Pro
 
 `v0.1.0-rc.24` pasó 57 pruebas en Windows 11 Pro 26H2 x64 y Kali Rolling x86-64. Se comprobaron la revisión de rangos, el borrador desde una ejecución, la recuperación de `rc.23` y el escaneo de bucle local con Nmap 7.991.
 
+`v0.1.0-rc.30` pasó 67 pruebas en Windows 11 Pro 26H2 x64 y 66 en Kali Rolling x86-64. Los ZIP extraídos recuperaron copias de `rc.29` y pasaron el inventario IPv4 e IPv6 de bucle local con Nmap 7.991. La huella del certificado TLS exportado coincidió con el certificado de prueba. Seis tandas con semillas independientes pasaron en cada sistema.
+
 `v0.1.0-rc.29` pasó 65 pruebas en Windows 11 Pro 26H2 x64 y 64 en Kali Rolling x86-64. Los ZIP extraídos recuperaron copias de `rc.28` y conservaron la IP seleccionada en la comparación web, PDF y JSON. Se comprobó la duración registrada en ambos sistemas y el contador con teclado en Chrome.
 
 `v0.1.0-rc.28` pasó 65 pruebas en Windows 11 Pro 26H2 x64 y 64 en Kali Rolling x86-64. Los ZIP extraídos recuperaron copias de `rc.27`. En ambos sistemas se comprobó el ZIP de sesión con un fallo de escritura simulado, la exportación de una ejecución cuyo informe se eliminó y el inventario local con Nmap 7.991. También pasaron seis tandas con semillas independientes por sistema.
