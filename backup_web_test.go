@@ -1,6 +1,7 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"database/sql"
@@ -81,6 +82,100 @@ func TestBackupDistinguishesAFullStorageVolume(t *testing.T) {
 	assertResponse(t, recovery.Result(), http.StatusInsufficientStorage, recoveryStorageFullMessage)
 	if historyStorageFull(errors.New("fallo de escritura")) {
 		t.Fatal("un error de escritura genérico se confundió con almacenamiento lleno")
+	}
+}
+
+func TestHistoryBackupZIPIncludesRestorableManifest(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, err := openHistory(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+	a := newApp(store, "127.0.0.1:8080")
+	older, err := a.persistReport(ctx, "Inventario anterior al corte", exampleXML, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.persistReport(ctx, "Inventario reciente", exampleXML, nil); err != nil {
+		t.Fatal(err)
+	}
+	cutoff := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -90)
+	if _, err := store.db.ExecContext(ctx, "UPDATE imports SET imported_at = ? WHERE id = ?", cutoff.UnixMilli()-1, older); err != nil {
+		t.Fatal(err)
+	}
+	preview, err := store.retentionPreview(ctx, retentionSelection{Cutoff: cutoff}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	selection := url.Values{"antiguedad": {"90"}, "corte": {cutoff.Format(time.DateOnly)}, "seleccion": {preview.ArchiveKey}}
+	call := localTestHandler(a)
+	assertResponse(t, call(http.MethodGet, "/historial/copia?"+selection.Encode(), nil).Result(), http.StatusOK,
+		"Descargar ZIP con SHA-256", "Descargar ZIP de la selección")
+	assertResponse(t, call(http.MethodGet, retentionRemovalPath+"?"+selection.Encode(), nil).Result(), http.StatusOK,
+		"Descargar ZIP de la selección")
+
+	for _, trial := range []struct {
+		route, prefix string
+		reports       int
+	}{
+		{"/historial/copia", "CyberScanner-historial-", 2},
+		{"/historial/copia/caducidad.db?" + selection.Encode(), "CyberScanner-seleccion-", 1},
+	} {
+		t.Run(trial.prefix, func(t *testing.T) {
+			response := call(http.MethodPost, trial.route, url.Values{"csrf": {a.csrfKey}, "formato": {"zip"}})
+			_, params, err := mime.ParseMediaType(response.Header().Get("Content-Disposition"))
+			if response.Code != http.StatusOK || response.Header().Get("Content-Type") != "application/zip" || err != nil ||
+				!strings.HasPrefix(params["filename"], trial.prefix) || !strings.HasSuffix(params["filename"], ".zip") {
+				t.Fatalf("descarga ZIP inesperada: %d %v (%v)", response.Code, response.Header(), err)
+			}
+			bundle, err := zip.NewReader(bytes.NewReader(response.Body.Bytes()), int64(response.Body.Len()))
+			if err != nil || len(bundle.File) != 2 {
+				t.Fatalf("ZIP incompleto: %v", err)
+			}
+			directory := t.TempDir()
+			for _, name := range []string{historyFilename, historyBackupManifest} {
+				entry, err := bundle.Open(name)
+				if err != nil {
+					t.Fatal(err)
+				}
+				content, err := io.ReadAll(entry)
+				entry.Close()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(directory, name), content, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			verified, err := verifyHistoryBackupFile(ctx, directory, "", true)
+			if err != nil || verified.Reports != trial.reports || verified.Evidence.Verified != trial.reports*2 {
+				t.Fatalf("la carpeta del ZIP no coincide con la copia esperada: %+v (%v)", verified, err)
+			}
+			if err := restoreHistory(ctx, directory, filepath.Join(t.TempDir(), "recuperado"),
+				restoreOptions{checkEvidence: true}); err != nil {
+				t.Fatalf("no se pudo recuperar el ZIP extraído: %v", err)
+			}
+		})
+	}
+	var reports int
+	if err := store.db.QueryRowContext(ctx, "SELECT count(*) FROM imports").Scan(&reports); err != nil || reports != 2 {
+		t.Fatalf("las descargas modificaron el historial: %d (%v)", reports, err)
+	}
+}
+
+func TestHistoryBackupZIPCancellationLeavesNoUsableArchive(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	input := &interruptedHistoryInput{cancel: cancel}
+	var output bytes.Buffer
+	if err := writeHistoryBackupZip(ctx, &output, input); !errors.Is(err, context.Canceled) || input.reads != 1 {
+		t.Fatalf("no se interrumpió el ZIP al cancelar: %d lecturas (%v)", input.reads, err)
+	}
+	if _, err := zip.NewReader(bytes.NewReader(output.Bytes()), int64(output.Len())); err == nil {
+		t.Fatal("se publicó un ZIP utilizable tras cancelar la copia")
 	}
 }
 

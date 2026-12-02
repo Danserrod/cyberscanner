@@ -19,6 +19,11 @@ Actualizado el 2 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.81
+
+- El navegador puede descargar la copia completa o la de caducidad en un ZIP con `historial.db` y `SHA256SUMS`. El manifiesto corresponde a los bytes enviados. Ambas copias se verificaron y recuperaron una vez extraídas.
+- Pasaron seis tandas de 94 pruebas en Windows y seis de 93 en Kali. El verificador probó ambos tipos de ZIP y recuperó una copia de `rc.80`. Paquetes y actas en `dist/paquetes/v0.1.0-rc.81` y `qa/rc81`.
+
 ### Candidato local rc.80
 
 - Si un archivo bloquea el empaquetado, se reponen tanto los ZIP y el manifiesto como los ejecutables sueltos. En Windows se reprodujo el fallo anterior y se comprobaron dos bloqueos, el reintento y tres compilaciones concurrentes.

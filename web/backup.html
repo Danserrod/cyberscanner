@@ -77,9 +77,10 @@
     <section class="panel scan-panel{{if .Storage}} history{{end}}" aria-labelledby="backup-title">
       <h2 id="backup-title">Guardar una copia</h2>
       <p class="hint">Descarga un archivo de base de datos con tus informes, ejecuciones y perfiles. Guárdalo en un lugar privado.</p>
-      <form action="/historial/copia" method="post">
+      <form class="actions" action="/historial/copia" method="post">
         <input type="hidden" name="csrf" value="{{.CSRF}}">
         <button type="submit">Descargar copia del historial</button>
+        <button class="secondary" type="submit" name="formato" value="zip">Descargar ZIP con SHA-256</button>
       </form>
     </section>
     <section class="panel scan-panel history" aria-labelledby="restore-title">
@@ -210,9 +211,10 @@
           <a href="{{.Download}}">Descargar vista previa en JSON</a>
           {{if .Entries}}
           <a href="{{.SortLink}}">{{if .BySize}}Ordenar por antigüedad{{else}}Ordenar por tamaño{{end}}</a>
-          <form action="{{.Archive}}" method="post">
+          <form class="actions" action="{{.Archive}}" method="post">
             <input type="hidden" name="csrf" value="{{$.CSRF}}">
             <button class="secondary" type="submit">Descargar copia de estos registros</button>
+            <button class="secondary" type="submit" name="formato" value="zip">Descargar ZIP de la selección</button>
           </form>
           <a class="button secondary" href="{{.Review}}">Revisar retirada</a>
           {{end}}

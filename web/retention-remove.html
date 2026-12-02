@@ -25,9 +25,10 @@
       <p>Registros protegidos para esta retirada y sus evidencias vinculadas</p>
       <ul>{{range .Excluded}}<li><code>{{.}}</code></li>{{end}}</ul>
       {{end}}
-      <form action="{{.Archive}}" method="post">
+      <form class="actions" action="{{.Archive}}" method="post">
         <input type="hidden" name="csrf" value="{{.CSRF}}">
         <button class="secondary" type="submit">Descargar copia de la selección</button>
+        <button class="secondary" type="submit" name="formato" value="zip">Descargar ZIP de la selección</button>
       </form>
       <form action="{{.Review}}" method="post">
         <input type="hidden" name="csrf" value="{{.CSRF}}">

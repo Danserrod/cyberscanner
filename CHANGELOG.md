@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.81 · 2026-12-02
+
+- El navegador puede descargar la copia completa del historial o una selección de caducidad como ZIP con `historial.db` y `SHA256SUMS`.
+
 ## v0.1.0-rc.80 · 2026-12-02
 
 - El empaquetado sustituye los ejecutables sueltos, los ZIP y el manifiesto en una misma operación. Si falla una sustitución, repone los archivos anteriores de las dos carpetas.

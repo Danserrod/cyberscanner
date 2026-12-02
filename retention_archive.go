@@ -192,7 +192,7 @@ func (a *app) downloadRetentionArchive(w http.ResponseWriter, r *http.Request) {
 		a.retentionArchiveError(w, r, err)
 		return
 	}
-	sendHistoryBackup(w, file, "CyberScanner-seleccion-"+selection.Cutoff.Format(time.DateOnly)+".db")
+	sendHistoryBackup(w, r, file, "CyberScanner-seleccion-"+selection.Cutoff.Format(time.DateOnly)+".db")
 }
 
 func removeRetentionArchiveDirectory(directory string) {

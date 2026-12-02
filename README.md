@@ -136,6 +136,8 @@ En **Copia del historial → Vista previa de caducidad**, el plazo sugerido es d
 
 Para proteger evidencias de un incidente, usa **Conservar** junto al informe o la ejecución en la tabla. También puedes introducir sus identificadores. Se conservan los registros vinculados. Puedes retirar cada protección con **Quitar protección**. Usa **Revisar retirada** para comprobar el corte y los totales. Puedes descargar una copia y confirmar la retirada de forma explícita. Si cambió la selección, vuelve a revisarla. La caducidad se aplica mediante confirmación manual.
 
+**Descargar ZIP con SHA-256** guarda el historial completo y **Descargar ZIP de la selección** guarda solo los registros del corte. Extrae `historial.db` y `SHA256SUMS` en la misma carpeta. Pasa esa carpeta a `-verify-backup` o `-restore` para comprobar la huella al verificar o recuperar la copia.
+
 Desde terminal, `-retention-days 90` genera la misma vista previa en JSON. Añade `-retention-exclude ID1,ID2` para excluir esos registros y sus vínculos de la consulta o de la copia selectiva. Usa `-retention-compare 60` para incluir otro plazo y `-retention-sort-size` para ordenar por tamaño. Con `-retention-cutoff AAAA-MM-DD` puedes repetir la consulta con la fecha de corte UTC de una vista previa guardada.
 
 Para guardar una copia de esa selección desde terminal, ejecuta `-retention-days 30 -retention-cutoff AAAA-MM-DD -retention-key CLAVE -retention-archive "carpeta-nueva"`. Usa la antigüedad, la fecha de corte y el valor `archive_key` del JSON. La carpeta contiene `historial.db` y `SHA256SUMS`. Puedes comprobar la copia con `-verify-backup` y abrirla en otra carpeta con `-restore`.
