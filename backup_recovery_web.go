@@ -95,7 +95,8 @@ func (a *app) verifyBackupInBrowser(w http.ResponseWriter, r *http.Request) {
 	if upload == nil {
 		return
 	}
-	details, err := verifyHistoryBackupFromReader(r.Context(), upload.data, upload.options.expectedHash, upload.options.checkEvidence || r.URL.Query().Get("evidencias") == "1")
+	details, err := verifyHistoryBackupFromReader(r.Context(), upload.data, upload.options.expectedHash,
+		upload.options.checkEvidence || r.URL.Query().Get("evidencias") == "1", webEvidenceIssueLimit)
 	switch {
 	case err == nil:
 		status := http.StatusOK

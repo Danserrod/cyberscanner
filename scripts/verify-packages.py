@@ -193,7 +193,7 @@ def read_csrf(page):
     return token.group(1).decode("ascii")
 
 
-def exercise_candidate(candidate, root, check_backup_zip=False):
+def exercise_candidate(candidate, root, backup_zip=None):
     data = root / "historial de prueba"
     args = ("-data-dir", str(data))
     report_xml, comparison_xml = [candidate.parent / name for name in EXAMPLES]
@@ -237,9 +237,9 @@ def exercise_candidate(candidate, root, check_backup_zip=False):
         require(result["evidence"] == {"verified": 4, "unrecorded": 0, "changed": 0, "missing": 0},
                 "La auditoría no verificó los cuatro archivos de los informes.")
         page = request("/historial/copia")
-        if check_backup_zip:
+        if backup_zip:
             exported_backup = request("/historial/copia", form={"csrf": read_csrf(page), "formato": "zip"})
-            verify_backup_zip(candidate, exported_backup, root / "copia completa ZIP", 2)
+            verify_backup_zip(candidate, exported_backup, root / "copia completa ZIP", 2, backup_zip)
         route = "/historial/copia/revisar-evidencias"
         request(route, form={"csrf": "incorrecto"}, status=403)
         body = request(route, form={"csrf": read_csrf(page)})
@@ -256,7 +256,7 @@ def exercise_candidate(candidate, root, check_backup_zip=False):
     preserve = json.loads(command(candidate, "-verify-backup", saved, "-backup-json", "-backup-evidence", "-backup-sha256", checksum))
     require(preserve["reports"] == 2 and preserve["evidence"]["verified"] == 4, "La copia no conserva las cuatro evidencias.")
 
-    exercise_selection(candidate, saved, original, root, check_backup_zip)
+    exercise_selection(candidate, saved, original, root, backup_zip)
 
     with closing(sqlite3.connect(backup)) as db, db:
         db.execute("UPDATE imports SET original_xml = ? WHERE id = ?", (b"XML ficticio modificado", original))
@@ -275,7 +275,7 @@ def exercise_candidate(candidate, root, check_backup_zip=False):
     require(sha256(data / "historial.db") == pristine_digest, "El recorrido modificó el historial de origen.")
 
 
-def verify_backup_zip(candidate, content, directory, reports):
+def verify_backup_zip(candidate, content, directory, reports, mode):
     directory.mkdir()
     with zipfile.ZipFile(io.BytesIO(content)) as archive:
         require(sorted(archive.namelist()) == ["SHA256SUMS", "historial.db"],
@@ -285,9 +285,19 @@ def verify_backup_zip(candidate, content, directory, reports):
     result = json.loads(command(candidate, "-verify-backup", directory, "-backup-evidence", "-backup-json"))
     require(result["reports"] == reports and result["evidence"]["verified"] == reports * 2,
             "La copia ZIP no conserva los registros y las evidencias esperados.")
+    if mode == "direct":
+        source = directory / "copia descargada.zip"
+        source.write_bytes(content)
+        verified = command(candidate, "-verify-backup", source, "-backup-evidence", "-backup-json")
+        require(json.loads(verified) == result, "La verificación directa y la de la copia extraída difieren.")
+        restored = directory / "recuperada"
+        with web_session(candidate, restored, "-restore", source, "-backup-sha256", result["sha256"], "-backup-evidence") as request:
+            request("/historial/copia")
+        listing = json.loads(command(candidate, "-data-dir", restored, "-list-reports"))
+        require(len(listing["reports"]) == reports, "La recuperación directa del ZIP perdió informes.")
 
 
-def exercise_selection(candidate, data, report_id, root, check_backup_zip):
+def exercise_selection(candidate, data, report_id, root, backup_zip):
     cutoff = datetime.datetime.now(datetime.timezone.utc).date() - datetime.timedelta(days=30)
     cutoff_ms = int(datetime.datetime.combine(cutoff, datetime.time(), datetime.timezone.utc).timestamp() * 1000)
     database = data / "historial.db"
@@ -297,12 +307,12 @@ def exercise_selection(candidate, data, report_id, root, check_backup_zip):
     options = ("-data-dir", data, "-retention-days", "30", "-retention-cutoff", cutoff.isoformat())
     selection = json.loads(command(candidate, *options))
     require([row["id"] for row in selection["entries"]] == [report_id], "La vista previa seleccionó registros incorrectos.")
-    if check_backup_zip:
+    if backup_zip:
         with web_session(candidate, data) as request:
             query = urlencode({"antiguedad": "30", "corte": cutoff.isoformat(), "seleccion": selection["preview"]["archive_key"]})
             page = request("/historial/copia?" + query)
             content = request("/historial/copia/caducidad.db?" + query, form={"csrf": read_csrf(page), "formato": "zip"})
-            verify_backup_zip(candidate, content, root / "copia selectiva ZIP", 1)
+            verify_backup_zip(candidate, content, root / "copia selectiva ZIP", 1, backup_zip)
     destination = root / "copia selectiva"
     command(candidate, *options, "-retention-key", selection["preview"]["archive_key"], "-retention-archive", destination)
     history = destination / "historial.db"
@@ -491,19 +501,21 @@ def main():
     parser.add_argument("--retention-protection", action="store_true", help="verificar los enlaces de protección y la retirada manual")
     parser.add_argument("--source", type=Path, help="raíz de la fuente para cotejar la documentación y los ejemplos")
     parser.add_argument("--backup-zip", action="store_true", help="verificar las copias ZIP completas y selectivas")
+    parser.add_argument("--backup-zip-direct", action="store_true", help="verificar también la recuperación directa de los ZIP")
     args = parser.parse_args()
     if bool(args.previous) != bool(args.previous_version):
         parser.error("Usa --previous y --previous-version juntos.")
     platform = "windows" if sys.platform == "win32" else "linux"
     if sys.platform not in ("win32", "linux"):
         parser.error("El recorrido ejecutable está disponible en Windows y Linux x86-64.")
+    backup_zip = "direct" if args.backup_zip_direct else "export" if args.backup_zip else None
     try:
         with tempfile.TemporaryDirectory(prefix="cyberscanner-qa-") as folder:
             root = Path(folder)
             candidate = check_and_extract(args.packages, args.version, platform, root / "candidato", args.source)
             require(command(candidate, "-version").decode().strip() == f"CyberScanner {args.version}",
                     "La versión del binario difiere de la anunciada.")
-            exercise_candidate(candidate, root, args.backup_zip)
+            exercise_candidate(candidate, root, backup_zip)
             exercise_saved_runs_and_profiles(candidate, root)
             if args.retention_removal or args.retention_protection:
                 exercise_retention_removal(candidate, root, args.retention_protection)
@@ -526,7 +538,7 @@ def main():
                       "perfil_web_y_terminal_coinciden": True, "lista_y_zip_de_ejecuciones_coinciden": True,
                       "retirada_manual": args.retention_removal or args.retention_protection,
                       "proteccion_desde_tabla": args.retention_protection, "archivos_cotejados_con_fuente": args.source is not None,
-                      "copias_zip": args.backup_zip,
+                      "copias_zip": bool(backup_zip), "recuperacion_zip_directa": args.backup_zip_direct,
                       "recuperacion_anterior": bool(args.previous)}, ensure_ascii=False))
     return 0
 

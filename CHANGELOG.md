@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.82 · 2026-12-02
+
+- La terminal puede verificar y recuperar directamente el ZIP de una copia de CyberScanner. Comprueba el manifiesto incluido antes de instalar el historial.
+
 ## v0.1.0-rc.81 · 2026-12-02
 
 - El navegador puede descargar la copia completa del historial o una selección de caducidad como ZIP con `historial.db` y `SHA256SUMS`.

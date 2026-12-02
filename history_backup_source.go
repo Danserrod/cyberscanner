@@ -178,7 +178,11 @@ func historyBackupManifestHash(path string) (string, error) {
 		return "", fmt.Errorf("abrir el manifiesto SHA256SUMS: %w", err)
 	}
 	defer file.Close()
-	raw, err := io.ReadAll(io.LimitReader(file, maxHistoryBackupManifestBytes+1))
+	return readHistoryBackupManifest(file)
+}
+
+func readHistoryBackupManifest(input io.Reader) (string, error) {
+	raw, err := io.ReadAll(io.LimitReader(input, maxHistoryBackupManifestBytes+1))
 	if err != nil {
 		return "", fmt.Errorf("leer el manifiesto SHA256SUMS: %w", err)
 	}

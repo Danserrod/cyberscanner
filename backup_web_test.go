@@ -150,18 +150,79 @@ func TestHistoryBackupZIPIncludesRestorableManifest(t *testing.T) {
 				}
 			}
 			verified, err := verifyHistoryBackupFile(ctx, directory, "", true)
-			if err != nil || verified.Reports != trial.reports || verified.Evidence.Verified != trial.reports*2 {
+			if err != nil || verified.Reports != trial.reports || verified.Evidence == nil || verified.Evidence.Verified != trial.reports*2 {
 				t.Fatalf("la carpeta del ZIP no coincide con la copia esperada: %+v (%v)", verified, err)
 			}
 			if err := restoreHistory(ctx, directory, filepath.Join(t.TempDir(), "recuperado"),
 				restoreOptions{checkEvidence: true}); err != nil {
 				t.Fatalf("no se pudo recuperar el ZIP extraído: %v", err)
 			}
+			direct := filepath.Join(t.TempDir(), "historial.ZIP")
+			if err := os.WriteFile(direct, response.Body.Bytes(), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			result, err := verifyHistoryBackupFile(ctx, direct, verified.SHA256, true)
+			if err != nil || result.SHA256 != verified.SHA256 || result.Reports != trial.reports ||
+				result.Evidence == nil || result.Evidence.Verified != trial.reports*2 {
+				t.Fatalf("la verificación directa del ZIP difiere: %+v (%v)", result, err)
+			}
+			if err := restoreHistory(ctx, direct, filepath.Join(t.TempDir(), "directo"), restoreOptions{checkEvidence: true}); err != nil {
+				t.Fatalf("no se pudo recuperar directamente desde el ZIP: %v", err)
+			}
+			if _, err := verifyHistoryBackupFile(ctx, direct, strings.Repeat("0", 64), false); !errors.Is(err, errBackupHashMismatch) {
+				t.Fatalf("la huella indicada debe concordar con la del manifiesto: %v", err)
+			}
+			// Una SQLite con extensión ZIP ya era válida como copia por archivo.
+			raw, err := os.ReadFile(filepath.Join(directory, historyFilename))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(direct, raw, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if result, err := verifyHistoryBackupFile(ctx, direct, verified.SHA256, false); err != nil || result.Reports != trial.reports {
+				t.Fatalf("se dejó de reconocer una copia SQLite renombrada: %+v (%v)", result, err)
+			}
 		})
 	}
 	var reports int
 	if err := store.db.QueryRowContext(ctx, "SELECT count(*) FROM imports").Scan(&reports); err != nil || reports != 2 {
 		t.Fatalf("las descargas modificaron el historial: %d (%v)", reports, err)
+	}
+}
+
+func TestHistoryBackupZIPRejectsAConflictingDigest(t *testing.T) {
+	t.Parallel()
+	var content bytes.Buffer
+	bundle := zip.NewWriter(&content)
+	database, err := bundle.CreateHeader(&zip.FileHeader{Name: historyFilename, Method: zip.Store})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.WriteString(database, "Contenido ficticio para comparar la huella"); err != nil {
+		t.Fatal(err)
+	}
+	manifest := strings.Repeat("0", 64) + "  " + historyFilename + "\n"
+	if err := writeZipFile(bundle, historyBackupManifest, []byte(manifest)); err != nil {
+		t.Fatal(err)
+	}
+	if err := bundle.Close(); err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	path := filepath.Join(root, "copia.zip")
+	if err := os.WriteFile(path, content.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := verifyHistoryBackupFile(t.Context(), path, "", false); !errors.Is(err, errBackupHashMismatch) {
+		t.Fatalf("la verificación aceptó contenido distinto al manifiesto: %v", err)
+	}
+	destination := filepath.Join(root, "recuperacion")
+	if err := restoreHistory(t.Context(), path, destination, restoreOptions{}); !errors.Is(err, errBackupHashMismatch) {
+		t.Fatalf("la restauración aceptó contenido distinto al manifiesto: %v", err)
+	}
+	if _, err := os.Stat(destination); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("la restauración rechazada dejó un destino: %v", err)
 	}
 }
 

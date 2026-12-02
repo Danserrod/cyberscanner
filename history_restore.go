@@ -83,6 +83,16 @@ func (reader contextReader) Read(data []byte) (int, error) {
 }
 
 func restoreHistory(ctx context.Context, source, dir string, options restoreOptions) error {
+	archive, err := openHistoryBackupZip(source, options.expectedHash)
+	if err != nil {
+		return err
+	}
+	if archive != nil {
+		defer archive.Close()
+		options.expectedHash = archive.digest
+		_, err := restoreHistoryFromReader(ctx, archive.database, dir, options)
+		return err
+	}
 	resolved, err := resolveHistoryBackupInput(source, options.expectedHash)
 	if err != nil {
 		return err
@@ -161,7 +171,7 @@ func restoreHistoryFromReader(ctx context.Context, input io.Reader, dir string, 
 	return digest, nil
 }
 
-func verifyHistoryBackupFromReader(ctx context.Context, input io.Reader, expectedHash string, checkEvidence bool) (backupVerification, error) {
+func verifyHistoryBackupFromReader(ctx context.Context, input io.Reader, expectedHash string, checkEvidence bool, issueLimit int) (backupVerification, error) {
 	if err := ctx.Err(); err != nil {
 		return backupVerification{}, err
 	}
@@ -181,7 +191,7 @@ func verifyHistoryBackupFromReader(ctx context.Context, input io.Reader, expecte
 	if err := checkBackupHash(digest, expectedHash); err != nil {
 		return backupVerification{}, err
 	}
-	return verifyPreparedHistory(ctx, pending.Name(), digest, checkEvidence, webEvidenceIssueLimit)
+	return verifyPreparedHistory(ctx, pending.Name(), digest, checkEvidence, issueLimit)
 }
 
 func verifyPreparedHistory(ctx context.Context, file, digest string, checkEvidence bool, issueLimit int) (backupVerification, error) {
@@ -198,6 +208,14 @@ func verifyPreparedHistory(ctx context.Context, file, digest string, checkEviden
 
 // La comprobación por terminal lee una copia ya descargada y no necesita otra copia temporal.
 func verifyHistoryBackupFile(ctx context.Context, source, expectedHash string, checkEvidence bool) (backupVerification, error) {
+	archive, err := openHistoryBackupZip(source, expectedHash)
+	if err != nil {
+		return backupVerification{}, err
+	}
+	if archive != nil {
+		defer archive.Close()
+		return verifyHistoryBackupFromReader(ctx, archive.database, archive.digest, checkEvidence, 0)
+	}
 	resolved, err := resolveHistoryBackupInput(source, expectedHash)
 	if err != nil {
 		return backupVerification{}, err

@@ -8,7 +8,7 @@ Desde la carpeta del proyecto, con PowerShell 7 y Go instalados, ejecuta:
 go mod verify
 go test ./...
 go vet ./...
-$version = 'v0.1.0-rc.81'
+$version = 'v0.1.0-rc.82'
 pwsh -File ./scripts/package.ps1 -Version $version -OutputDirectory "./dist/paquetes/$version"
 ```
 
@@ -42,14 +42,14 @@ Si el binario viene de una carpeta compartida con VirtualBox, ejecuta las tandas
 Con Python 3.11 o posterior, pasa al verificador la carpeta que contiene ambos ZIP y su manifiesto. Ejecuta el recorrido en cada plataforma de la matriz.
 
 ```sh
-python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.81 --version v0.1.0-rc.81 --previous dist/paquetes/v0.1.0-rc.80 --previous-version v0.1.0-rc.80 --retention-protection --backup-zip --source .
+python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.82 --version v0.1.0-rc.82 --previous dist/paquetes/v0.1.0-rc.81 --previous-version v0.1.0-rc.81 --retention-protection --backup-zip-direct --source .
 ```
 
 Cambia las rutas por las carpetas de los paquetes que estás comprobando. Si omites `--previous` y `--previous-version`, el recorrido usa únicamente el candidato. El verificador comprueba los manifiestos, la integridad de los archivos ZIP, la arquitectura de ambos ejecutables y los avisos de cada módulo declarado. Ejecuta el binario nativo en una carpeta temporal con XML ficticios y verifica la importación, la comparación, los PDF, las evidencias y las copias. También coteja la salida del navegador y la terminal al exportar perfiles, listados de ejecuciones y evidencias parciales. Emite un acta JSON al completar las comprobaciones.
 
 Con `--retention-removal`, verifica la retirada manual en un historial ficticio. Comprueba la confirmación, el rechazo de una revisión obsoleta, la copia anterior a la retirada y la conservación de un informe protegido.
 
-`--retention-protection` añade el recorrido por los enlaces de la tabla. `--backup-zip` comprueba la copia completa y la de una selección de caducidad. `--source` coteja la documentación y los ejemplos de ambos ZIP con la fuente indicada.
+`--retention-protection` añade el recorrido por los enlaces de la tabla. `--backup-zip` comprueba la copia completa y la de una selección de caducidad. `--backup-zip-direct` prueba también la verificación y recuperación del ZIP sin extraerlo. `--source` coteja la documentación y los ejemplos de ambos ZIP con la fuente indicada.
 
 ## Validar antes de publicar
 
