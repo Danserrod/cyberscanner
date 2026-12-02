@@ -18,7 +18,11 @@ Actualizado el 2 de diciembre de 2026.
 
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
-- En desarrollo, la tabla de caducidad permite usar **Conservar** junto a un informe o una ejecución y **Quitar protección** desde la misma vista. Se mantienen el corte, el plazo comparado, el orden y la página cuando sigue disponible. Pasaron seis tandas en Windows y Kali, con 92 y 91 pruebas por tanda. Actas en `qa/proteccion-desde-tabla` del espacio de entregas.
+
+### Candidato local rc.78
+
+- La tabla de caducidad permite usar **Conservar** junto a un informe o una ejecución y **Quitar protección** desde la misma vista. Se mantienen el corte, el plazo comparado, el orden y la página cuando sigue disponible. Pasaron seis tandas en Windows y Kali, con 92 y 91 pruebas por tanda. Actas en `qa/proteccion-desde-tabla`.
+- Los dos paquetes pasaron el recorrido con los enlaces de protección, el cotejo de documentación y ejemplos, y la recuperación de una copia de `rc.77`. Paquetes y actas en `dist/paquetes/v0.1.0-rc.78` y `qa/rc78`.
 
 ### Versión previa rc.77
 

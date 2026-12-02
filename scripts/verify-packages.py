@@ -4,6 +4,7 @@ import argparse
 from contextlib import closing, contextmanager
 import datetime
 import hashlib
+from html import unescape
 from http.cookiejar import CookieJar
 import json
 from pathlib import Path
@@ -15,7 +16,7 @@ import sys
 import tempfile
 import threading
 from urllib.error import HTTPError
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import build_opener, HTTPCookieProcessor, ProxyHandler, Request
 import zipfile
 
@@ -79,7 +80,7 @@ def check_module_notices(archive, version, target, package):
                     f"Falta el aviso de las fuentes Go en {package}")
 
 
-def check_and_extract(packages, version, platform, work):
+def check_and_extract(packages, version, platform, work, source=None):
     require(re.fullmatch(r"v\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?", version),
             f"Versión no válida {version}")
     manifest = {}
@@ -105,6 +106,8 @@ def check_and_extract(packages, version, platform, work):
             require(archive.testzip() is None, f"Error de CRC en {name}")
             check_binary_target(archive, target, binary, name)
             check_module_notices(archive, version, target, name)
+            if source is not None:
+                check_source_assets(archive, source, name)
             if target == platform:
                 output = work / binary
                 output.write_bytes(archive.read(binary))
@@ -112,6 +115,18 @@ def check_and_extract(packages, version, platform, work):
                 for fixture in EXAMPLES:
                     (work / fixture).write_bytes(archive.read(f"examples/{fixture}"))
     return work / BINARIES[platform]
+
+
+def check_source_assets(archive, source, package):
+    files = {"CHANGELOG.md": "CHANGELOG.md", "LICENSE": "LICENSE",
+             "LICENCIAS.md": "docs/LICENCIAS.md", "README.md": "docs/INSTALACION.md"}
+    examples = {f"examples/{path.name}" for path in (source / "examples").glob("*.xml") if path.is_file()}
+    require(examples == {name for name in archive.namelist() if name.startswith("examples/")},
+            f"Los ejemplos de {package} difieren de la fuente.")
+    files.update({name: name for name in examples})
+    for member, path in files.items():
+        require(archive.read(member) == (source / path).read_bytes(),
+                f"{member} en {package} difiere de {path} en la fuente.")
 
 
 def command(binary, *args, status=0):
@@ -276,7 +291,33 @@ def exercise_selection(candidate, data, report_id, root):
     require(sha256(database) == before, "La copia selectiva cambió su historial de origen.")
 
 
-def exercise_retention_removal(candidate, root):
+def retention_table_link(page, label):
+    _, match, tail = page.partition(f'aria-label="{label}" href="'.encode())
+    require(match, f"Falta la acción de la tabla: {label}.")
+    link = unescape(tail.split(b'"', 1)[0].decode("utf-8"))
+    address = urlsplit(link)
+    require(not address.scheme and not address.netloc and address.path == "/historial/copia"
+            and address.fragment == "resultado-caducidad",
+            f"La acción de la tabla tiene un destino inesperado: {label}.")
+    return link.partition("#")[0]
+
+
+def exercise_retention_table(request, query, kept):
+    base = {name: value for name, value in query.items() if name != "conservar"}
+    unprotected = request("/historial/copia?" + urlencode(base))
+    add = retention_table_link(unprotected, f"Conservar {kept}")
+    expected_page = {"pagina": ["1"], **{name: [value] for name, value in query.items()}}
+    require(parse_qs(urlsplit(add).query) == expected_page, "Conservar debe preservar los filtros de la vista.")
+    protected = request(add)
+    row = f'href="/informes/{kept}"'.encode()
+    require(row not in protected, "El informe protegido sigue en la tabla de registros afectados.")
+    undo = retention_table_link(protected, f"Quitar protección de {kept}")
+    del expected_page["conservar"]
+    require(parse_qs(urlsplit(undo).query) == expected_page, "Quitar protección cambió otros filtros de la vista.")
+    require(row in request(undo), "El informe dejó de aparecer tras quitar la protección.")
+
+
+def exercise_retention_removal(candidate, root, use_protection_links=False):
     data = root / "caducidad de prueba"
     args = ("-data-dir", data)
     paths = [candidate.parent / name for name in EXAMPLES]
@@ -291,6 +332,10 @@ def exercise_retention_removal(candidate, root):
     query = {"antiguedad": "90", "corte": cutoff.isoformat(), "conservar": kept}
     route = "/historial/copia/caducidad"
     with web_session(candidate, data) as request:
+        if use_protection_links:
+            query.update({"comparar": "60", "orden": "tamano"})
+            exercise_retention_table(request, query, kept)
+
         def review():
             selection = json.loads(request(route + ".json?" + urlencode(query)))
             require([row["id"] for row in selection["entries"]] == [removed],
@@ -421,6 +466,8 @@ def main():
     parser.add_argument("--previous", type=Path, help="carpeta del candidato anterior para probar la recuperación")
     parser.add_argument("--previous-version", help="versión del candidato anterior")
     parser.add_argument("--retention-removal", action="store_true", help="verificar la retirada manual en el candidato")
+    parser.add_argument("--retention-protection", action="store_true", help="verificar los enlaces de protección y la retirada manual")
+    parser.add_argument("--source", type=Path, help="raíz de la fuente para cotejar la documentación y los ejemplos")
     args = parser.parse_args()
     if bool(args.previous) != bool(args.previous_version):
         parser.error("Usa --previous y --previous-version juntos.")
@@ -430,13 +477,13 @@ def main():
     try:
         with tempfile.TemporaryDirectory(prefix="cyberscanner-qa-") as folder:
             root = Path(folder)
-            candidate = check_and_extract(args.packages, args.version, platform, root / "candidato")
+            candidate = check_and_extract(args.packages, args.version, platform, root / "candidato", args.source)
             require(command(candidate, "-version").decode().strip() == f"CyberScanner {args.version}",
                     "La versión del binario difiere de la anunciada.")
             exercise_candidate(candidate, root)
             exercise_saved_runs_and_profiles(candidate, root)
-            if args.retention_removal:
-                exercise_retention_removal(candidate, root)
+            if args.retention_removal or args.retention_protection:
+                exercise_retention_removal(candidate, root, args.retention_protection)
             if args.previous:
                 previous = check_and_extract(args.previous, args.previous_version, platform, root / "anterior")
                 require(command(previous, "-version").decode().strip() == f"CyberScanner {args.previous_version}",
@@ -454,7 +501,8 @@ def main():
                       "inventario_json_coincide": True, "informes_paginados": True, "seguimiento_json_coincide": True,
                       "limite_auditoria_conserva_totales": True, "auditoria_json_coincide": True,
                       "perfil_web_y_terminal_coinciden": True, "lista_y_zip_de_ejecuciones_coinciden": True,
-                      "retirada_manual": args.retention_removal,
+                      "retirada_manual": args.retention_removal or args.retention_protection,
+                      "proteccion_desde_tabla": args.retention_protection, "archivos_cotejados_con_fuente": args.source is not None,
                       "recuperacion_anterior": bool(args.previous)}, ensure_ascii=False))
     return 0
 

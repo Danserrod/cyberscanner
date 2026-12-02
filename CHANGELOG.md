@@ -1,8 +1,9 @@
 # Cambios de CyberScanner
 
-## Sin publicar
+## v0.1.0-rc.78 · 2026-12-02
 
 - La vista previa de caducidad permite proteger un informe o una ejecución desde su fila y quitar esa protección sin volver a introducir el plazo ni el corte.
+- El verificador de paquetes comprueba los enlaces para conservar un informe y quitar su protección. Puede cotejar los ejemplos y la documentación de los ZIP con la fuente.
 
 ## v0.1.0-rc.77 · 2026-12-02
 
