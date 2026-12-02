@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -256,6 +257,40 @@ func TestHistoryRetentionPreviewIsReadOnly(t *testing.T) {
 			t.Fatalf("el registro %s falta en la copia: %v", expected.ID, err)
 		}
 	}
+
+	followAction := func(markup, label string) string {
+		t.Helper()
+		_, target, found := strings.Cut(markup, `aria-label="`+label+`" href="`)
+		if !found {
+			t.Fatalf("falta la acción de la tabla %q", label)
+		}
+		href, _, _ := strings.Cut(target, `"`)
+		address, err := url.Parse(html.UnescapeString(href))
+		if err != nil || address.Path != route || address.Fragment != "resultado-caducidad" {
+			t.Fatalf("enlace de caducidad inesperado: %q (%v)", href, err)
+		}
+		query := address.Query()
+		if query.Get("corte") != cutoff.Format(time.DateOnly) || query.Get("comparar") != "29" ||
+			query.Get("orden") != "tamano" || query.Get("pagina") != "2" {
+			t.Fatalf("la acción no conservó la vista previa: %s", address)
+		}
+		return assertResponse(t, call(http.MethodGet, address.RequestURI(), nil).Result(), http.StatusOK)
+	}
+	sortedSecond := assertResponse(t, call(http.MethodGet, pinned+"&comparar=29&orden=tamano&pagina=2", nil).Result(), http.StatusOK,
+		`href="/escaneos/ejecucion-antigua"`, `href="/informes/informe-generado"`, "Página 2 de 2")
+	protected := followAction(sortedSecond, "Conservar ejecucion-antigua")
+	if !strings.Contains(protected, "Registros protegidos en esta vista previa") ||
+		strings.Contains(protected, `href="/escaneos/ejecucion-antigua"`) ||
+		strings.Contains(protected, `href="/informes/informe-generado"`) {
+		t.Fatal("la acción de conservar debe excluir la ejecución elegida y su informe")
+	}
+	reinstated := followAction(protected, "Quitar protección de ejecucion-antigua")
+	if strings.Contains(reinstated, "Registros protegidos en esta vista previa") ||
+		!strings.Contains(reinstated, `href="/escaneos/ejecucion-antigua"`) ||
+		!strings.Contains(reinstated, `href="/informes/informe-generado"`) {
+		t.Fatal("quitar la protección debe devolver la ejecución elegida y su informe a la vista")
+	}
+
 	after, err := os.ReadFile(store.path)
 	if err != nil || !bytes.Equal(before, after) {
 		t.Fatalf("la vista previa modificó el historial: %v", err)

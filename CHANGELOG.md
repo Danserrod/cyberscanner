@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## Sin publicar
+
+- La vista previa de caducidad permite proteger un informe o una ejecución desde su fila y quitar esa protección sin volver a introducir el plazo ni el corte.
+
 ## v0.1.0-rc.77 · 2026-12-02
 
 - La vista previa de caducidad sugiere 90 días. Permite conservar registros por identificador y retirar la selección mediante una confirmación manual que comprueba que siga vigente.

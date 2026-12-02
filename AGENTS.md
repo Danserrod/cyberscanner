@@ -4,8 +4,8 @@
 
 Actualizado el 2 de diciembre de 2026.
 
-- **Versión previa publicada.** `v0.1.0-rc.30` está disponible en GitHub desde el 23 de noviembre de 2026 con los ZIP x86-64 de Windows y Linux y el manifiesto `SHA256SUMS`. Se descargaron los tres archivos públicos y se verificaron sus huellas. [Versión previa en GitHub](https://github.com/Danserrod/cyberscanner/releases/tag/v0.1.0-rc.30)
-- **Fuente y compilación.** La etiqueta `v0.1.0-rc.30` apunta a `c1ac394`, el commit usado para compilar los ZIP en `codex/consolidar-rc16`. Dos compilaciones independientes coincidieron. Los paquetes locales están en `dist/paquetes/v0.1.0-rc.30` del espacio de entregas.
+- **Versión previa publicada.** `v0.1.0-rc.77` está disponible en GitHub desde el 2 de diciembre de 2026 con los ZIP x86-64 de Windows y Linux y el manifiesto `SHA256SUMS`. Se descargaron los tres archivos públicos y se verificaron sus huellas. [Versión previa en GitHub](https://github.com/Danserrod/cyberscanner/releases/tag/v0.1.0-rc.77)
+- **Fuente y compilación.** La etiqueta `v0.1.0-rc.77` apunta a `75c65b6` en la rama de desarrollo `codex/consolidar-rc16`. Los 129 archivos del commit coincidieron con la fuente validada. Los ZIP se reprodujeron con la caché vacía. Los paquetes locales están en `dist/paquetes/v0.1.0-rc.77` del espacio de entregas.
 
 ### Funcionalidades disponibles
 
@@ -18,8 +18,9 @@ Actualizado el 2 de diciembre de 2026.
 
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
+- En desarrollo, la tabla de caducidad permite usar **Conservar** junto a un informe o una ejecución y **Quitar protección** desde la misma vista. Se mantienen el corte, el plazo comparado, el orden y la página cuando sigue disponible. Pasaron seis tandas en Windows y Kali, con 92 y 91 pruebas por tanda. Actas en `qa/proteccion-desde-tabla` del espacio de entregas.
 
-### Candidato local rc.77
+### Versión previa rc.77
 
 - Los ZIP de Windows y Linux incluyen la retirada manual de evidencias con el plazo de 90 días sugerido. El verificador de paquetes comprueba la confirmación, el rechazo de una revisión obsoleta, la copia previa y la conservación de un informe protegido sobre datos ficticios.
 - Pasaron seis tandas de 92 pruebas en Windows y seis de 91 en Kali. Ambos paquetes recuperaron una copia de `rc.76` y los ejecutables coincidieron con una compilación directa del repositorio. Paquetes y actas en `dist/paquetes/v0.1.0-rc.77` y `qa/rc77` del espacio de entregas.

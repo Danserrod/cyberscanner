@@ -171,7 +171,7 @@
         <div class="field">
           <label for="conservar">Identificadores que quieres conservar (opcional)</label>
           <input id="conservar" name="conservar" type="text" value="{{.Exclude}}" maxlength="1620" spellcheck="false" aria-describedby="conservar-ayuda">
-          <p id="conservar-ayuda" class="hint">Puedes proteger, por ejemplo, evidencias de un incidente abierto. Copia hasta 20 identificadores de la tabla y sepáralos con comas.</p>
+          <p id="conservar-ayuda" class="hint">Usa Conservar en la tabla o indica hasta 20 identificadores separados con comas.</p>
         </div>
         <button type="submit">Ver registros afectados</button>
       </form>
@@ -198,6 +198,14 @@
           <div><dt>Diagnósticos</dt><dd>{{.Totals.DiagnosticSize}}</dd></div>
         </dl>
         {{end}}
+        {{with .Protected}}
+        <h3>Registros protegidos en esta vista previa</h3>
+        <ul>
+          {{range .}}
+          <li><code>{{.ID}}</code> · <a aria-label="Quitar protección de {{.ID}}" href="{{.RemoveLink}}">Quitar protección</a></li>
+          {{end}}
+        </ul>
+        {{end}}
         <div class="actions hint">
           <a href="{{.Download}}">Descargar vista previa en JSON</a>
           {{if .Entries}}
@@ -219,11 +227,12 @@
             <tbody>
               {{range .Entries}}
               <tr>
-                {{if .IsReport}}
-                <td>Informe</td><th scope="row"><a href="/informes/{{.ID}}">{{.Name}}</a><br><code>{{.ID}}</code></th>
-                {{else}}
-                <td>Ejecución</td><th scope="row"><a href="/escaneos/{{.ID}}">{{.Name}}</a><br><code>{{.ID}}</code></th>
-                {{end}}
+                <td>{{if .IsReport}}Informe{{else}}Ejecución{{end}}</td>
+                <th scope="row">
+                  {{if .IsReport}}<a href="/informes/{{.ID}}">{{.Name}}</a>{{else}}<a href="/escaneos/{{.ID}}">{{.Name}}</a>{{end}}
+                  <br><code>{{.ID}}</code>
+                  {{if .ProtectLink}}<br><a aria-label="Conservar {{.ID}}" href="{{.ProtectLink}}">Conservar</a>{{end}}
+                </th>
                 <td>{{.Date}}</td><td>{{.Size}}</td>
               </tr>
               {{end}}

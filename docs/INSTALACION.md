@@ -36,7 +36,7 @@ Puedes importar XML desde la terminal con `-import-xml "ruta-del-informe.xml"`. 
 
 `-list-reports` lista los informes guardados. Usa `-compare-base ID -compare-with ID` para comparar dos informes en JSON. Añade `-compare-pdf -report-out "comparacion.pdf"` si quieres guardar el PDF. Para guardar un solo informe, usa `-report-pdf ID -report-out "inventario.pdf"` o `-report-json ID -report-out "inventario.json"`. Añade `-report-page N` al listado para consultar una página.
 
-`-list-runs` muestra una página de ejecuciones en JSON. Puedes combinar filtros como `-run-state cancelado` y `-run-target 127.0.0.1`. `-retention-days 90` consulta una selección de caducidad. En el navegador, el plazo sugerido es de 90 días. Usa los identificadores de los registros para conservarlos y **Revisar retirada** para confirmar manualmente la selección. Cada operación se ejecuta en un comando separado. `-help` muestra las opciones disponibles.
+`-list-runs` muestra una página de ejecuciones en JSON. Puedes combinar filtros como `-run-state cancelado` y `-run-target 127.0.0.1`. `-retention-days 90` consulta una selección de caducidad. En el navegador, el plazo sugerido es de 90 días. Usa **Conservar** en la tabla o indica los identificadores de los registros que quieres proteger. Abre **Revisar retirada** para confirmar manualmente la selección. Cada operación se ejecuta en un comando separado. `-help` muestra las opciones disponibles.
 
 ## Actualizar desde una versión anterior
 

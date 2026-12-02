@@ -35,11 +35,16 @@ type retentionPreview struct {
 	Cutoff                    string
 	Page, Pages               int
 	Entries                   []retentionEntry
+	Protected                 []retentionProtection
 	Previous, Next, Download  string
 	SortLink, Archive, Review string
 	ArchiveKey                string
 	BySize                    bool
 	Comparison                *retentionComparison
+}
+
+type retentionProtection struct {
+	ID, RemoveLink string
 }
 
 type retentionSelection struct {
@@ -82,6 +87,7 @@ type retentionEntry struct {
 	ReferenceAt   time.Time `json:"reference_at"`
 	IsReport      bool      `json:"is_report"`
 	EvidenceBytes int64     `json:"evidence_bytes"`
+	ProtectLink   string    `json:"-"`
 }
 
 func (entry retentionEntry) Date() string { return entry.ReferenceAt.Format(dateLayout) }
@@ -238,10 +244,30 @@ func (a *app) viewRetention(r *http.Request, view *retentionPage) int {
 	archiveQuery.Set("seleccion", preview.ArchiveKey)
 	preview.Archive = "/historial/copia/caducidad.db?" + archiveQuery.Encode()
 	preview.Review = "/historial/copia/caducidad/retirar?" + archiveQuery.Encode()
+	selection.linkProtectionChanges(&preview)
 	selection.BySize = !selection.BySize
 	preview.SortLink = selection.pageLink(1)
 	view.Preview = &preview
 	return http.StatusOK
+}
+
+func (selection retentionSelection) linkProtectionChanges(preview *retentionPreview) {
+	for i, id := range selection.Excluded {
+		changed := selection
+		changed.Excluded = slices.Delete(slices.Clone(selection.Excluded), i, i+1)
+		preview.Protected = append(preview.Protected, retentionProtection{ID: id, RemoveLink: changed.pageLink(preview.Page)})
+	}
+	if len(selection.Excluded) >= maxRetentionExclusions {
+		return
+	}
+	for i := range preview.Entries {
+		entry := &preview.Entries[i]
+		if retentionIDPattern.MatchString(entry.ID) {
+			changed := selection
+			changed.Excluded = append(slices.Clone(selection.Excluded), entry.ID)
+			entry.ProtectLink = changed.pageLink(preview.Page)
+		}
+	}
 }
 
 func readRetentionDays(value string) (int, error) {
