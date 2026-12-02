@@ -10,6 +10,8 @@ import (
 	"strings"
 )
 
+const sqliteBackupHeader = "SQLite format 3\x00"
+
 var errHistoryBackupZipFormat = fmt.Errorf("%w El ZIP debe contener historial.db y SHA256SUMS en el formato de CyberScanner.", errInvalidHistoryBackup)
 
 type historyBackupZip struct {
@@ -22,8 +24,10 @@ func (backup *historyBackupZip) Close() error {
 	return errors.Join(backup.database.Close(), backup.file.Close())
 }
 
+func isHistoryBackupZipName(name string) bool { return strings.EqualFold(filepath.Ext(name), ".zip") }
+
 func openHistoryBackupZip(source, expectedHash string) (*historyBackupZip, error) {
-	if !strings.EqualFold(filepath.Ext(source), ".zip") {
+	if !isHistoryBackupZipName(source) {
 		return nil, nil
 	}
 	info, err := os.Stat(source)
@@ -44,12 +48,11 @@ func openHistoryBackupZip(source, expectedHash string) (*historyBackupZip, error
 	if err != nil || !os.SameFile(info, opened) {
 		return nil, errBackupSourceChanged
 	}
-	const sqliteHeader = "SQLite format 3\x00"
-	var header [len(sqliteHeader)]byte
+	var header [len(sqliteBackupHeader)]byte
 	if _, err := file.ReadAt(header[:], 0); err != nil && !errors.Is(err, io.EOF) {
 		return nil, err
 	}
-	if string(header[:]) == sqliteHeader {
+	if string(header[:]) == sqliteBackupHeader {
 		return nil, nil
 	}
 	database, digest, err := readHistoryBackupZip(file, opened.Size(), expectedHash)
@@ -88,7 +91,7 @@ func readHistoryBackupZip(source io.ReaderAt, size int64, expectedHash string) (
 	}
 	digest, readErr := readHistoryBackupManifest(checksums)
 	if err := errors.Join(readErr, checksums.Close()); err != nil {
-		return nil, "", err
+		return nil, "", errInvalidBackupManifest
 	}
 	if err := checkBackupHash(digest, expectedHash); err != nil {
 		return nil, "", err

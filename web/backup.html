@@ -116,8 +116,8 @@
             Comprobar las huellas de las evidencias antes de abrir
           </label>
           <label for="copia">Archivo de copia del historial</label>
-          <input id="copia" name="copia" type="file" accept=".db,application/vnd.sqlite3" aria-describedby="restore-hint" required>
-          <p class="hint" id="restore-hint">Selecciona una copia de confianza de hasta 256 MiB. La recuperación abre una sesión con los datos en una carpeta nueva.</p>
+          <input id="copia" name="copia" type="file" accept=".db,.zip,application/vnd.sqlite3,application/zip" aria-describedby="restore-hint" required>
+          <p class="hint" id="restore-hint">Selecciona una copia SQLite o un ZIP de CyberScanner de hasta 256 MiB. La recuperación abre una sesión en una carpeta nueva.</p>
           <div class="actions">
             <button type="submit">Recuperar copia</button>
             <button class="secondary" type="submit" formaction="/historial/copia/verificar">Verificar copia</button>

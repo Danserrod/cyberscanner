@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"net/http"
 	"os"
@@ -89,7 +88,7 @@ func (recovery *browserRecovery) entries() ([]recoveryEntry, error) {
 	return entries, nil
 }
 
-func (recovery *browserRecovery) restore(ctx context.Context, input io.Reader, filename string, options restoreOptions) error {
+func (recovery *browserRecovery) restore(ctx context.Context, upload *backupUpload) error {
 	if !recovery.mu.TryLock() {
 		return errRecoveryBusy
 	}
@@ -110,13 +109,18 @@ func (recovery *browserRecovery) restore(ctx context.Context, input io.Reader, f
 	if !info.IsDir() {
 		return errors.New("la ruta de recuperaciones debe ser una carpeta local")
 	}
-	id := time.Now().UTC().Format(recoveryDate) + "_" + rand.Text()
-	entry := recoveryEntry{ID: id, Folder: filepath.Join(recovery.root, id)}
-	digest, err := restoreHistoryFromReader(ctx, input, entry.Folder, options)
+	cleanup, err := upload.prepare(ctx)
 	if err != nil {
 		return err
 	}
-	origin := recoveryOrigin{SchemaVersion: 1, Name: recoveryOriginName(filename), SHA256: digest}
+	defer cleanup()
+	id := time.Now().UTC().Format(recoveryDate) + "_" + rand.Text()
+	entry := recoveryEntry{ID: id, Folder: filepath.Join(recovery.root, id)}
+	digest, err := restoreHistoryFromReader(ctx, upload.data, entry.Folder, upload.options)
+	if err != nil {
+		return err
+	}
+	origin := recoveryOrigin{SchemaVersion: 1, Name: recoveryOriginName(upload.filename), SHA256: digest}
 	if origin.Name != "" {
 		if err := saveRecoveryOrigin(entry.Folder, origin); err != nil {
 			log.Printf("CyberScanner: guardar el origen de la copia recuperada: %v", err)

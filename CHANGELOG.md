@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.83 · 2026-12-02
+
+- El navegador verifica y recupera directamente los ZIP de copia de CyberScanner. Comprueba el manifiesto y conserva el nombre del archivo y la huella de la base al abrir la sesión recuperada.
+
 ## v0.1.0-rc.82 · 2026-12-02
 
 - La terminal puede verificar y recuperar directamente el ZIP de una copia de CyberScanner. Comprueba el manifiesto incluido antes de instalar el historial.

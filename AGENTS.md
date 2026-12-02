@@ -19,6 +19,11 @@ Actualizado el 2 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.83
+
+- El navegador verifica y recupera copias ZIP completas o selectivas. Comprueba el manifiesto y conserva el nombre del archivo original junto con el SHA-256 de `historial.db` en la recuperación.
+- Pasaron seis tandas de 95 pruebas en Windows y seis de 94 en Kali. Ambos paquetes verificaron la recuperación del ZIP por navegador y terminal y recuperaron una copia de `rc.82`. Paquetes y actas en `dist/paquetes/v0.1.0-rc.83` y `qa/rc83`.
+
 ### Candidato local rc.82
 
 - La terminal recupera y verifica los ZIP de copia de CyberScanner sin extraerlos previamente. Comprueba el manifiesto y admite las copias anteriores por archivo SQLite o carpeta.

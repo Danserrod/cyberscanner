@@ -47,6 +47,7 @@ func TestBrowserRecoverySeparatesHistoryAndReopensCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	uploadName := "respaldo.db"
 	uploadWithHash := func(session bool, token, origin string, data []byte, complete bool, digest string) *http.Request {
 		t.Helper()
 		var body bytes.Buffer
@@ -59,7 +60,7 @@ func TestBrowserRecoverySeparatesHistoryAndReopensCopy(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		file, err := writer.CreateFormFile("copia", "respaldo.db")
+		file, err := writer.CreateFormFile("copia", uploadName)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -225,6 +226,29 @@ func TestBrowserRecoverySeparatesHistoryAndReopensCopy(t *testing.T) {
 	if _, err := history.entry(ctx, newID); err != nil {
 		t.Fatalf("el historial original cambió: %v", err)
 	}
+
+	assertResponse(t, call(http.MethodPost, path+"/cerrar", csrf).Result(), http.StatusSeeOther)
+	var zipped bytes.Buffer
+	if err := writeHistoryBackupZip(ctx, &zipped, bytes.NewReader(backup)); err != nil {
+		t.Fatal(err)
+	}
+	uploadName = "respaldo.ZIP"
+	assertResponse(t, verify(uploadRequest(true, a.csrfKey, "", zipped.Bytes(), true)), http.StatusOK,
+		sha256Hex(backup), "<dt>Informes</dt><dd>1</dd>")
+	assertResponse(t, verify(uploadRequest(true, a.csrfKey, "", []byte("ZIP ficticio incompleto"), true)),
+		http.StatusUnprocessableEntity, errHistoryBackupZipFormat.Error())
+	assertResponse(t, submit(uploadWithHash(true, a.csrfKey, "", zipped.Bytes(), true, badHash)),
+		http.StatusUnprocessableEntity, errBackupHashMismatch.Error())
+	if entries, err := os.ReadDir(a.recovery.root); err != nil || len(entries) != 1 || a.recovery.active != nil {
+		t.Fatalf("el ZIP rechazado dejó otra recuperación: %v (%v)", entries, err)
+	}
+	assertResponse(t, upload(true, a.csrfKey, "", zipped.Bytes()), http.StatusSeeOther)
+	recoveredZip := a.recovery.active
+	if recoveredZip == nil || recoveredZip.entry.Origin == nil ||
+		recoveredZip.entry.Origin.Name != uploadName || recoveredZip.entry.Origin.SHA256 != sha256Hex(backup) {
+		t.Fatal("la copia recuperada no conservó la huella y el nombre del ZIP")
+	}
+	assertResponse(t, get(recoveredZip.app.launchURL()), http.StatusOK, "Informe de la copia")
 }
 
 func TestRecoveryChecksEvidenceBeforeInstallingCopy(t *testing.T) {

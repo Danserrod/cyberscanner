@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+from uuid import uuid4
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import build_opener, HTTPCookieProcessor, ProxyHandler, Request
@@ -167,10 +168,22 @@ def web_session(binary, directory, *args):
                 error.close()
                 raise ValueError(f"No se pudo iniciar la sesión. HTTP {error.code}") from None
 
-            def fetch(path, form=None, status=200):
+            def fetch(path, form=None, status=200, *, backup_zip=None):
                 body = urlencode(form).encode() if form is not None else None
+                headers = {}
+                if backup_zip is not None:
+                    boundary = uuid4().hex
+                    parts = [
+                        f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode()
+                        for name, value in form.items()
+                    ]
+                    disposition = 'Content-Disposition: form-data; name="copia"; filename="copia.zip"'
+                    parts.append(f"--{boundary}\r\n{disposition}\r\nContent-Type: application/zip\r\n\r\n".encode())
+                    parts.extend((backup_zip, f"\r\n--{boundary}--\r\n".encode()))
+                    body = b"".join(parts)
+                    headers["Content-Type"] = f"multipart/form-data; boundary={boundary}"
                 try:
-                    response = opener.open(Request(origin + path, data=body), timeout=15)
+                    response = opener.open(Request(origin + path, data=body, headers=headers), timeout=15)
                 except HTTPError as error:
                     response = error
                 with response:
@@ -285,7 +298,7 @@ def verify_backup_zip(candidate, content, directory, reports, mode):
     result = json.loads(command(candidate, "-verify-backup", directory, "-backup-evidence", "-backup-json"))
     require(result["reports"] == reports and result["evidence"]["verified"] == reports * 2,
             "La copia ZIP no conserva los registros y las evidencias esperados.")
-    if mode == "direct":
+    if mode in ("direct", "browser"):
         source = directory / "copia descargada.zip"
         source.write_bytes(content)
         verified = command(candidate, "-verify-backup", source, "-backup-evidence", "-backup-json")
@@ -295,6 +308,21 @@ def verify_backup_zip(candidate, content, directory, reports, mode):
             request("/historial/copia")
         listing = json.loads(command(candidate, "-data-dir", restored, "-list-reports"))
         require(len(listing["reports"]) == reports, "La recuperación directa del ZIP perdió informes.")
+    if mode == "browser":
+        browsed = directory / "historial del navegador"
+        with web_session(candidate, browsed) as request:
+            page = request("/historial/copia")
+            form = {"csrf": read_csrf(page), "sha256": result["sha256"], "comprobar_evidencias": "1"}
+            verified = request("/historial/copia/verificar", form=form, backup_zip=content)
+            require(result["sha256"].encode() in verified and b"Huellas de las evidencias" in verified,
+                    "El navegador no verificó la huella y las evidencias del ZIP.")
+            request("/historial/copia/recuperar", form=form, backup_zip=content)
+            restored, = (browsed / "recuperaciones").iterdir()
+            origin = json.loads((restored / "origen.json").read_text(encoding="utf-8"))
+            require(origin["filename"] == "copia.zip" and origin["sha256"] == result["sha256"],
+                    "La recuperación del navegador perdió el origen del ZIP.")
+            listing = json.loads(command(candidate, "-data-dir", restored, "-list-reports"))
+            require(len(listing["reports"]) == reports, "La recuperación desde el navegador perdió informes.")
 
 
 def exercise_selection(candidate, data, report_id, root, backup_zip):
@@ -502,13 +530,20 @@ def main():
     parser.add_argument("--source", type=Path, help="raíz de la fuente para cotejar la documentación y los ejemplos")
     parser.add_argument("--backup-zip", action="store_true", help="verificar las copias ZIP completas y selectivas")
     parser.add_argument("--backup-zip-direct", action="store_true", help="verificar también la recuperación directa de los ZIP")
+    parser.add_argument("--backup-zip-browser", action="store_true", help="verificar la recuperación de los ZIP desde navegador y terminal")
     args = parser.parse_args()
     if bool(args.previous) != bool(args.previous_version):
         parser.error("Usa --previous y --previous-version juntos.")
     platform = "windows" if sys.platform == "win32" else "linux"
     if sys.platform not in ("win32", "linux"):
         parser.error("El recorrido ejecutable está disponible en Windows y Linux x86-64.")
-    backup_zip = "direct" if args.backup_zip_direct else "export" if args.backup_zip else None
+    backup_zip = None
+    if args.backup_zip_browser:
+        backup_zip = "browser"
+    elif args.backup_zip_direct:
+        backup_zip = "direct"
+    elif args.backup_zip:
+        backup_zip = "export"
     try:
         with tempfile.TemporaryDirectory(prefix="cyberscanner-qa-") as folder:
             root = Path(folder)
@@ -538,7 +573,8 @@ def main():
                       "perfil_web_y_terminal_coinciden": True, "lista_y_zip_de_ejecuciones_coinciden": True,
                       "retirada_manual": args.retention_removal or args.retention_protection,
                       "proteccion_desde_tabla": args.retention_protection, "archivos_cotejados_con_fuente": args.source is not None,
-                      "copias_zip": bool(backup_zip), "recuperacion_zip_directa": args.backup_zip_direct,
+                      "copias_zip": bool(backup_zip), "recuperacion_zip_directa": backup_zip in ("direct", "browser"),
+                      "recuperacion_zip_navegador": args.backup_zip_browser,
                       "recuperacion_anterior": bool(args.previous)}, ensure_ascii=False))
     return 0
 

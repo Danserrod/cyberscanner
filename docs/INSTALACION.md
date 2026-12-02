@@ -48,7 +48,7 @@ Para crear una copia SQLite desde la terminal, ejecuta CyberScanner con `-backup
 
 Para verificar una copia SQLite desde la terminal, ejecuta CyberScanner con `-verify-backup "ruta-del-archivo.db"`. La comprobación muestra el SHA-256, el esquema y los recuentos de la copia. Añade `-backup-json` para obtener el resultado en JSON y `-backup-evidence` para comprobar las huellas de las evidencias dentro de la copia. Si tienes la huella original, añádela con `-backup-sha256 HUELLA` al verificar o recuperar, o escríbela en **SHA-256 esperado** en el navegador.
 
-En **Copia del historial**, descarga el ZIP del historial completo o de la selección de caducidad. Pasa el ZIP directamente a `-verify-backup` o `-restore` para comprobar el manifiesto incluido. El valor de `-backup-sha256` corresponde a `historial.db`. Para usar la recuperación desde el navegador, extrae primero el archivo SQLite.
+En **Copia del historial**, descarga el ZIP del historial completo o de la selección de caducidad. Puedes verificarlo o recuperarlo sin extraerlo primero, desde el navegador o con `-verify-backup` y `-restore`. La huella que comprueba CyberScanner es la de `historial.db`. Si el ZIP supera 256 MiB, usa la terminal.
 
 Usa `-export-evidence ID -evidence-out "archivo-nuevo.zip"` para exportar las evidencias de un informe y `-export-run-evidence ID -evidence-out "ejecucion.zip"` para exportar una ejecución guardada sin informe. Usa `-verify-evidence "archivo.zip"` para comprobar el manifiesto desde terminal.
 

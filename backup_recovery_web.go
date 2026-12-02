@@ -1,11 +1,15 @@
 package main
 
 import (
+	"archive/zip"
+	"bufio"
+	"context"
 	"errors"
 	"io"
 	"log"
 	"mime/multipart"
 	"net/http"
+	"os"
 )
 
 const (
@@ -14,11 +18,56 @@ const (
 )
 
 var errInvalidEvidenceOption = errors.New("La opción de comprobar evidencias no es válida.")
+var errZipUploadStorageFull = errors.New("No hay espacio suficiente en el volumen de la carpeta temporal para leer el ZIP.")
 
 type backupUpload struct {
 	data     io.Reader
 	filename string
 	options  restoreOptions
+}
+
+// La copia SQLite sigue entrando como flujo. Solo el ZIP necesita un archivo temporal para leer su directorio.
+func (upload *backupUpload) prepare(ctx context.Context) (func(), error) {
+	if !isHistoryBackupZipName(upload.filename) {
+		return func() {}, nil
+	}
+	buffered := bufio.NewReader(upload.data)
+	upload.data = buffered
+	if header, _ := buffered.Peek(len(sqliteBackupHeader)); string(header) == sqliteBackupHeader {
+		return func() {}, nil
+	}
+	temp, err := os.CreateTemp("", "cyberscanner-carga-*.zip")
+	if err != nil {
+		return nil, zipUploadWriteError(err)
+	}
+	cleanup := func() {
+		temp.Close()
+		if err := removeBackupFile(temp.Name()); err != nil && !errors.Is(err, os.ErrNotExist) {
+			log.Printf("CyberScanner: retirar la carga ZIP temporal: %v", err)
+		}
+	}
+	size, err := io.Copy(temp, contextReader{ctx: ctx, input: buffered})
+	if err != nil {
+		cleanup()
+		return nil, zipUploadWriteError(err)
+	}
+	database, digest, err := readHistoryBackupZip(temp, size, upload.options.expectedHash)
+	if err != nil {
+		cleanup()
+		return nil, err
+	}
+	upload.data, upload.options.expectedHash = database, digest
+	return func() {
+		database.Close()
+		cleanup()
+	}, nil
+}
+
+func zipUploadWriteError(err error) error {
+	if historyStorageFull(err) {
+		return errors.Join(errZipUploadStorageFull, err)
+	}
+	return err
 }
 
 type backupPage struct {
@@ -86,7 +135,7 @@ func (a *app) renderBackupResult(w http.ResponseWriter, r *http.Request, status 
 func (a *app) restoreBackupInBrowser(w http.ResponseWriter, r *http.Request) {
 	if upload := a.readBackupUpload(w, r); upload != nil {
 		upload.options.issueLimit = webEvidenceIssueLimit
-		a.recoveryResult(w, r, a.recovery.restore(r.Context(), upload.data, upload.filename, upload.options))
+		a.recoveryResult(w, r, a.recovery.restore(r.Context(), upload))
 	}
 }
 
@@ -95,8 +144,13 @@ func (a *app) verifyBackupInBrowser(w http.ResponseWriter, r *http.Request) {
 	if upload == nil {
 		return
 	}
-	details, err := verifyHistoryBackupFromReader(r.Context(), upload.data, upload.options.expectedHash,
-		upload.options.checkEvidence || r.URL.Query().Get("evidencias") == "1", webEvidenceIssueLimit)
+	cleanup, err := upload.prepare(r.Context())
+	var details backupVerification
+	if err == nil {
+		defer cleanup()
+		details, err = verifyHistoryBackupFromReader(r.Context(), upload.data, upload.options.expectedHash,
+			upload.options.checkEvidence || r.URL.Query().Get("evidencias") == "1", webEvidenceIssueLimit)
+	}
 	switch {
 	case err == nil:
 		status := http.StatusOK
@@ -109,7 +163,8 @@ func (a *app) verifyBackupInBrowser(w http.ResponseWriter, r *http.Request) {
 		a.renderBackup(w, r, http.StatusInsufficientStorage, "No hay espacio suficiente en el volumen de la carpeta temporal para verificar la copia.")
 	default:
 		var limit *http.MaxBytesError
-		if errors.As(err, &limit) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, errInvalidHistoryBackup) || errors.Is(err, errBackupHashMismatch) {
+		if errors.As(err, &limit) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, errInvalidHistoryBackup) ||
+			errors.Is(err, errBackupHashMismatch) || errors.Is(err, errInvalidBackupManifest) || errors.Is(err, zip.ErrChecksum) {
 			a.recoveryResult(w, r, err)
 			return
 		}
@@ -223,8 +278,11 @@ func (a *app) recoveryResult(w http.ResponseWriter, r *http.Request, err error) 
 		a.renderBackup(w, r, http.StatusBadRequest, err.Error())
 	case errors.As(err, &evidenceError):
 		a.renderBackupResult(w, r, http.StatusUnprocessableEntity, err.Error(), &evidenceError.verification)
-	case errors.Is(err, errInvalidHistoryBackup), errors.Is(err, errInvalidBackupHash), errors.Is(err, errBackupHashMismatch):
+	case errors.Is(err, errInvalidHistoryBackup), errors.Is(err, errInvalidBackupHash), errors.Is(err, errBackupHashMismatch),
+		errors.Is(err, errInvalidBackupManifest):
 		a.renderBackup(w, r, http.StatusUnprocessableEntity, err.Error())
+	case errors.Is(err, zip.ErrChecksum):
+		a.renderBackup(w, r, http.StatusUnprocessableEntity, "El ZIP no supera la comprobación de integridad.")
 	case errors.Is(err, errRecoveryBusy), errors.Is(err, errRecoveryOpen):
 		a.renderBackup(w, r, http.StatusConflict, err.Error())
 	case errors.Is(err, errRecoveryMissing):
@@ -232,6 +290,8 @@ func (a *app) recoveryResult(w http.ResponseWriter, r *http.Request, err error) 
 	case errors.Is(err, errRecoverySaved):
 		log.Printf("CyberScanner: abrir una copia guardada: %v", err)
 		a.renderBackup(w, r, http.StatusInternalServerError, errRecoverySaved.Error())
+	case errors.Is(err, errZipUploadStorageFull):
+		a.renderBackup(w, r, http.StatusInsufficientStorage, errZipUploadStorageFull.Error())
 	case historyStorageFull(err):
 		log.Printf("CyberScanner: guardar la recuperación: %v", err)
 		a.renderBackup(w, r, http.StatusInsufficientStorage, recoveryStorageFullMessage)
