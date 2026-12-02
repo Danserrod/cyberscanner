@@ -364,6 +364,13 @@ func inspectHistoryDatabase(ctx context.Context, dsn string, details *backupVeri
 			return errors.New("la copia contiene una configuración de alcance no válida")
 		}
 	}
+	if schema >= 16 {
+		var days int
+		var kind string
+		if err := tx.QueryRowContext(ctx, "SELECT retention_days, typeof(retention_days) FROM scan_settings WHERE id = 1").Scan(&days, &kind); err != nil || kind != "integer" || days < 1 || days > maxRetentionDays {
+			return errors.New("la copia contiene un plazo de caducidad no válido")
+		}
+	}
 	if err := checkHistoryDates(ctx, tx, schema); err != nil {
 		return err
 	}

@@ -447,7 +447,7 @@ func TestHistoryRestoreRejectsInvalidBackups(t *testing.T) {
 }
 
 func TestRestoreBackupsFromEarlierSchemas(t *testing.T) {
-	for _, schema := range []int{6, 7, 8, 9, 10, 11, 12, 13, 14} {
+	for _, schema := range []int{6, 7, 8, 9, 10, 11, 12, 13, 14, 15} {
 		t.Run(fmt.Sprint(schema), func(t *testing.T) {
 			ctx, root := t.Context(), t.TempDir()
 			source, err := openHistory(ctx, filepath.Join(root, "original"))
@@ -468,13 +468,15 @@ func TestRestoreBackupsFromEarlierSchemas(t *testing.T) {
 			if err := source.beginScan(ctx, job, ""); err != nil {
 				t.Fatal(err)
 			}
-			if schema == 14 {
+			if schema >= 14 {
 				profile, err = source.profile(ctx, profile.ID)
 				if err != nil || profile.ModifiedAt.IsZero() {
 					t.Fatalf("perfil del esquema 14: %+v (%v)", profile, err)
 				}
 			}
-			dropHistoryIndexes(t, source.db)
+			if schema < 15 {
+				dropHistoryIndexes(t, source.db)
+			}
 			var changes string
 			if schema < 14 {
 				changes = `ALTER TABLE scan_profiles DROP COLUMN edit_revision; ALTER TABLE scan_profiles DROP COLUMN modified_at;`
@@ -484,6 +486,8 @@ func TestRestoreBackupsFromEarlierSchemas(t *testing.T) {
 			}
 			if schema < 12 {
 				changes += `DROP TABLE scan_settings;`
+			} else {
+				changes += `ALTER TABLE scan_settings DROP COLUMN retention_days;`
 			}
 			if schema < 11 {
 				changes += `ALTER TABLE scan_profiles DROP COLUMN timeout_seconds;`
@@ -524,6 +528,9 @@ func TestRestoreBackupsFromEarlierSchemas(t *testing.T) {
 			}
 			if got, err := restored.scanRun(ctx, job.ID); err != nil || got.Spec != spec || got.State != job.State || got.Invocation != nil {
 				t.Fatalf("ejecución previa: %+v (%v)", got, err)
+			}
+			if days, err := restored.suggestedRetentionDays(ctx); err != nil || days != defaultRetentionDays {
+				t.Fatalf("plazo aplicado al actualizar el esquema %d: %d (%v)", schema, days, err)
 			}
 		})
 	}

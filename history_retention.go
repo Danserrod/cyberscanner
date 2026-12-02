@@ -17,11 +17,22 @@ import (
 )
 
 const (
-	defaultRetentionDays   = "90"
+	defaultRetentionDays   = 90
 	maxRetentionDays       = 36500
 	maxRetentionExclusions = 20
 	retentionPerPage       = 25
 )
+
+func (store *historyStore) suggestedRetentionDays(ctx context.Context) (int, error) {
+	var days int
+	err := store.db.QueryRowContext(ctx, "SELECT retention_days FROM scan_settings WHERE id = 1").Scan(&days)
+	return days, err
+}
+
+func (store *historyStore) saveSuggestedRetentionDays(ctx context.Context, days int) error {
+	var id int
+	return store.db.QueryRowContext(ctx, "UPDATE scan_settings SET retention_days = ? WHERE id = 1 RETURNING id", days).Scan(&id)
+}
 
 type retentionPage struct {
 	Days, CompareDays, Exclude, Error string

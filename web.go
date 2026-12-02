@@ -89,6 +89,7 @@ func (a *app) handler() http.Handler {
 	routes.HandleFunc("GET /comparar", a.withSession(a.compareReports))
 	routes.HandleFunc("GET /configuracion", a.withSession(a.viewScanSettings))
 	routes.HandleFunc("POST /configuracion", a.withSession(a.saveScanSettings))
+	routes.HandleFunc("POST /configuracion/caducidad", a.withSession(a.saveRetentionSettings))
 	routes.HandleFunc("GET /evidencias/verificar", a.withSession(a.viewEvidenceZipCheck))
 	routes.HandleFunc("POST /evidencias/verificar", a.withSession(a.verifyEvidenceZip))
 	routes.HandleFunc("GET /historial/copia", a.withSession(a.viewBackup))

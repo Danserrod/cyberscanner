@@ -297,6 +297,59 @@ func TestHistoryRetentionPreviewIsReadOnly(t *testing.T) {
 	}
 }
 
+func TestSuggestedRetentionDaysAreLocalAndReadOnly(t *testing.T) {
+	t.Parallel()
+	ctx, directory := t.Context(), t.TempDir()
+	store, err := openHistory(ctx, directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+	a := newApp(store, "127.0.0.1:8080")
+	if err := store.saveScanPolicy(ctx, "127.0.0.1"); err != nil {
+		t.Fatal(err)
+	}
+	report, err := a.persistReport(ctx, "Ejemplo para configurar la caducidad", exampleXML, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := localTestHandler(a)
+	const settings = "/configuracion/caducidad"
+	assertResponse(t, call(http.MethodPost, settings, nil).Result(), http.StatusForbidden)
+	assertResponse(t, call(http.MethodGet, "/historial/copia", nil).Result(), http.StatusOK, `value="90"`)
+	form := url.Values{"csrf": {a.csrfKey}, "retention_days": {"36501"}}
+	assertResponse(t, call(http.MethodPost, settings, form).Result(), http.StatusUnprocessableEntity,
+		"Introduce un número entero de días", `value="36501"`)
+	assertResponse(t, call(http.MethodGet, "/historial/copia", nil).Result(), http.StatusOK, `value="90"`)
+	form.Set("retention_days", "180")
+	assertResponse(t, call(http.MethodPost, settings, form).Result(), http.StatusSeeOther)
+	assertResponse(t, call(http.MethodGet, "/configuracion?plazo_guardado=1", nil).Result(), http.StatusOK,
+		`value="180"`, "Plazo sugerido guardado.", "127.0.0.1")
+	assertResponse(t, call(http.MethodGet, "/historial/copia", nil).Result(), http.StatusOK, `value="180"`)
+	assertResponse(t, call(http.MethodGet, "/historial/copia?antiguedad=30", nil).Result(), http.StatusOK, `value="30"`)
+	if _, err := store.entry(ctx, report); err != nil {
+		t.Fatalf("guardar el plazo modificó el historial: %v", err)
+	}
+	if err := store.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := openHistory(ctx, directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.db.Close()
+	if days, err := reopened.suggestedRetentionDays(ctx); err != nil || days != 180 {
+		t.Fatalf("el plazo guardado no se conservó al reiniciar: %d (%v)", days, err)
+	}
+	if _, err := reopened.db.ExecContext(ctx, "PRAGMA ignore_check_constraints=ON; UPDATE scan_settings SET retention_days = 0"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := verifyHistoryBackupFile(ctx, reopened.path, "", false); !errors.Is(err, errInvalidHistoryBackup) ||
+		!strings.Contains(err.Error(), "plazo de caducidad no válido") {
+		t.Fatalf("se aceptó una copia con un plazo inválido: %v", err)
+	}
+}
+
 func TestRetentionArchiveRejectsAReplacementWithMatchingTotals(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -404,6 +457,9 @@ func TestSelectiveArchiveUsesOneSmallDatabaseAndPreservesMetadata(t *testing.T) 
 	if _, err := source.db.ExecContext(ctx, `UPDATE scan_settings SET allowed_ips = '127.0.0.1' WHERE id = 1`); err != nil {
 		t.Fatal(err)
 	}
+	if err := source.saveSuggestedRetentionDays(ctx, 120); err != nil {
+		t.Fatal(err)
+	}
 
 	wantProfile, err := source.profile(ctx, "web")
 	if err != nil {
@@ -453,6 +509,9 @@ func TestSelectiveArchiveUsesOneSmallDatabaseAndPreservesMetadata(t *testing.T) 
 	var policy string
 	if err := db.QueryRowContext(ctx, "SELECT allowed_ips FROM scan_settings WHERE id = 1").Scan(&policy); err != nil || policy != "127.0.0.1" {
 		t.Fatalf("ajustes archivados inesperados: %q (%v)", policy, err)
+	}
+	if days, err := archive.suggestedRetentionDays(ctx); err != nil || days != 120 {
+		t.Fatalf("el plazo de caducidad no se conservó en la copia: %d (%v)", days, err)
 	}
 	var sourceSize int
 	if err := source.db.QueryRowContext(ctx, "SELECT octet_length(report_html) FROM imports WHERE id = ?", recent).

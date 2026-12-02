@@ -13,7 +13,7 @@ import (
 )
 
 const dateLayout = "02/01/2006 · 15:04:05 UTC"
-const historySchemaVersion = 15
+const historySchemaVersion = 16
 const historyFilename = "historial.db"
 
 type historyStore struct {
@@ -241,6 +241,13 @@ func migrateHistory(ctx context.Context, db *sql.DB) error {
 			if _, err := tx.ExecContext(ctx, index.createSQL()); err != nil {
 				return err
 			}
+		}
+		fallthrough
+	case 15:
+		if _, err := tx.ExecContext(ctx, fmt.Sprintf(`ALTER TABLE scan_settings ADD COLUMN retention_days INTEGER NOT NULL
+			DEFAULT %d CHECK (typeof(retention_days) = 'integer' AND retention_days BETWEEN 1 AND %d)`,
+			defaultRetentionDays, maxRetentionDays)); err != nil {
+			return err
 		}
 		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", historySchemaVersion)); err != nil {
 			return err

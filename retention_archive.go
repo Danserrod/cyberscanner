@@ -151,7 +151,8 @@ func copyRetentionSelection(ctx context.Context, tx *sql.Tx, choice retentionSel
 			WHERE id IN (SELECT id FROM archive_candidates WHERE is_report = 0)`,
 		`DELETE FROM main.scan_profiles`,
 		`INSERT INTO main.scan_profiles (` + profileColumns + `) SELECT ` + profileColumns + ` FROM archive_source.scan_profiles`,
-		`UPDATE main.scan_settings SET allowed_ips = (SELECT allowed_ips FROM archive_source.scan_settings WHERE id = 1) WHERE id = 1`,
+		`UPDATE main.scan_settings SET (allowed_ips, retention_days) =
+			(SELECT allowed_ips, retention_days FROM archive_source.scan_settings WHERE id = 1) WHERE id = 1`,
 	}
 	for _, query := range queries {
 		if _, err := tx.ExecContext(ctx, query); err != nil {

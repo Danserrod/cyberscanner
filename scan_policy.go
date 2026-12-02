@@ -57,19 +57,28 @@ func (store *historyStore) saveScanPolicy(ctx context.Context, policy scanPolicy
 }
 
 type scanSettingsPage struct {
-	Addresses, CSRF, Error string
-	Saved                  bool
+	Addresses, CSRF, Error        string
+	RetentionDays, RetentionError string
+	MaxRetentionDays              int
+	Saved, RetentionSaved         bool
+}
+
+func (a *app) settingsPage(ctx context.Context) (scanSettingsPage, error) {
+	page := scanSettingsPage{CSRF: a.csrfKey, MaxRetentionDays: maxRetentionDays}
+	err := a.history.db.QueryRowContext(ctx, "SELECT allowed_ips, retention_days FROM scan_settings WHERE id = 1").
+		Scan(&page.Addresses, &page.RetentionDays)
+	return page, err
 }
 
 func (a *app) viewScanSettings(w http.ResponseWriter, r *http.Request) {
-	policy, err := a.history.scanPolicy(r.Context())
+	page, err := a.settingsPage(r.Context())
 	if err != nil {
 		serverError(w, err)
 		return
 	}
-	renderPage(w, http.StatusOK, "settings.html", scanSettingsPage{
-		Addresses: string(policy), CSRF: a.csrfKey, Saved: r.URL.Query().Get("guardada") == "1",
-	})
+	page.Saved = r.URL.Query().Get("guardada") == "1"
+	page.RetentionSaved = r.URL.Query().Get("plazo_guardado") == "1"
+	renderPage(w, http.StatusOK, "settings.html", page)
 }
 
 func (a *app) saveScanSettings(w http.ResponseWriter, r *http.Request) {
@@ -79,9 +88,13 @@ func (a *app) saveScanSettings(w http.ResponseWriter, r *http.Request) {
 	input := r.PostForm.Get("allowed_ips")
 	policy, err := parseScanPolicy(input)
 	if err != nil {
-		renderPage(w, http.StatusUnprocessableEntity, "settings.html", scanSettingsPage{
-			Addresses: input, CSRF: a.csrfKey, Error: err.Error(),
-		})
+		page, loadErr := a.settingsPage(r.Context())
+		if loadErr != nil {
+			serverError(w, loadErr)
+			return
+		}
+		page.Addresses, page.Error = input, err.Error()
+		renderPage(w, http.StatusUnprocessableEntity, "settings.html", page)
 		return
 	}
 	if err := a.history.saveScanPolicy(r.Context(), policy); err != nil {
@@ -89,4 +102,27 @@ func (a *app) saveScanSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/configuracion?guardada=1", http.StatusSeeOther)
+}
+
+func (a *app) saveRetentionSettings(w http.ResponseWriter, r *http.Request) {
+	if !a.checkForm(w, r) {
+		return
+	}
+	input := r.PostForm.Get("retention_days")
+	days, err := readRetentionDays(input)
+	if err != nil {
+		page, loadErr := a.settingsPage(r.Context())
+		if loadErr != nil {
+			serverError(w, loadErr)
+			return
+		}
+		page.RetentionDays, page.RetentionError = input, err.Error()
+		renderPage(w, http.StatusUnprocessableEntity, "settings.html", page)
+		return
+	}
+	if err := a.history.saveSuggestedRetentionDays(r.Context(), days); err != nil {
+		serverError(w, err)
+		return
+	}
+	http.Redirect(w, r, "/configuracion?plazo_guardado=1#caducidad", http.StatusSeeOther)
 }

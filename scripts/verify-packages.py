@@ -325,6 +325,24 @@ def verify_backup_zip(candidate, content, directory, reports, mode):
             require(len(listing["reports"]) == reports, "La recuperación desde el navegador perdió informes.")
 
 
+def exercise_retention_suggestion(candidate, root):
+    data = root / "plazo sugerido"
+    with web_session(candidate, data) as request:
+        page = request("/configuracion")
+        form = {"csrf": read_csrf(page), "retention_days": "180"}
+        request("/configuracion/caducidad", form=form)
+        markup = request("/historial/copia")
+        require(b'name="antiguedad" type="number" value="180"' in markup, "La vista no usa el plazo configurado.")
+        backup = root / "copia con plazo sugerido.zip"
+        backup.write_bytes(request("/historial/copia", form={"csrf": read_csrf(markup), "formato": "zip"}))
+    with web_session(candidate, data) as request:
+        require(b'name="antiguedad" type="number" value="180"' in request("/historial/copia"),
+                "El plazo sugerido se perdió al reiniciar.")
+    with web_session(candidate, root / "plazo recuperado", "-restore", str(backup)) as request:
+        require(b'name="antiguedad" type="number" value="180"' in request("/historial/copia"),
+                "La recuperación del ZIP perdió el plazo guardado.")
+
+
 def exercise_selection(candidate, data, report_id, root, backup_zip):
     cutoff = datetime.datetime.now(datetime.timezone.utc).date() - datetime.timedelta(days=30)
     cutoff_ms = int(datetime.datetime.combine(cutoff, datetime.time(), datetime.timezone.utc).timestamp() * 1000)
@@ -527,6 +545,7 @@ def main():
     parser.add_argument("--previous-version", help="versión del candidato anterior")
     parser.add_argument("--retention-removal", action="store_true", help="verificar la retirada manual en el candidato")
     parser.add_argument("--retention-protection", action="store_true", help="verificar los enlaces de protección y la retirada manual")
+    parser.add_argument("--retention-suggestion", action="store_true", help="verificar el plazo sugerido al reiniciar y recuperar una copia")
     parser.add_argument("--source", type=Path, help="raíz de la fuente para cotejar la documentación y los ejemplos")
     parser.add_argument("--backup-zip", action="store_true", help="verificar las copias ZIP completas y selectivas")
     parser.add_argument("--backup-zip-direct", action="store_true", help="verificar también la recuperación directa de los ZIP")
@@ -554,6 +573,8 @@ def main():
             exercise_saved_runs_and_profiles(candidate, root)
             if args.retention_removal or args.retention_protection:
                 exercise_retention_removal(candidate, root, args.retention_protection)
+            if args.retention_suggestion:
+                exercise_retention_suggestion(candidate, root)
             if args.previous:
                 previous = check_and_extract(args.previous, args.previous_version, platform, root / "anterior")
                 require(command(previous, "-version").decode().strip() == f"CyberScanner {args.previous_version}",
@@ -572,6 +593,7 @@ def main():
                       "limite_auditoria_conserva_totales": True, "auditoria_json_coincide": True,
                       "perfil_web_y_terminal_coinciden": True, "lista_y_zip_de_ejecuciones_coinciden": True,
                       "retirada_manual": args.retention_removal or args.retention_protection,
+                      "plazo_sugerido_persistente": args.retention_suggestion,
                       "proteccion_desde_tabla": args.retention_protection, "archivos_cotejados_con_fuente": args.source is not None,
                       "copias_zip": bool(backup_zip), "recuperacion_zip_directa": backup_zip in ("direct", "browser"),
                       "recuperacion_zip_navegador": args.backup_zip_browser,

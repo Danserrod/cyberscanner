@@ -10,6 +10,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"os"
+	"strconv"
 )
 
 const (
@@ -88,9 +89,13 @@ func (a *app) renderBackup(w http.ResponseWriter, r *http.Request, status int, m
 }
 
 func (a *app) renderBackupResult(w http.ResponseWriter, r *http.Request, status int, message string, verified *backupVerification) {
+	days, err := a.history.suggestedRetentionDays(r.Context())
+	if err != nil {
+		days = defaultRetentionDays
+	}
 	page := backupPage{
 		CSRF: a.csrfKey, Error: message, Verified: verified, RestoreAvailable: a.recovery != nil,
-		Retention: retentionPage{Days: defaultRetentionDays, MaxDays: maxRetentionDays},
+		Retention: retentionPage{Days: strconv.Itoa(days), MaxDays: maxRetentionDays},
 	}
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		if status == http.StatusOK {

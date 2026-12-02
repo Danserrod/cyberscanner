@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.84 · 2026-12-02
+
+- En Configuración se puede guardar un plazo de caducidad sugerido para el historial abierto. El historial conserva el ajuste al recuperarlo desde una copia completa o selectiva.
+
 ## v0.1.0-rc.83 · 2026-12-02
 
 - El navegador verifica y recupera directamente los ZIP de copia de CyberScanner. Comprueba el manifiesto y conserva el nombre del archivo y la huella de la base al abrir la sesión recuperada.

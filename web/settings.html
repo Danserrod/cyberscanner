@@ -12,7 +12,7 @@
     <div class="page-heading">
       <div>
         <h1>Configuración</h1>
-        <p class="intro">Limita las direcciones que pueden escanearse desde este historial.</p>
+        <p class="intro">Los ajustes se guardan en el historial abierto.</p>
       </div>
       <a href="/">Volver al inventario</a>
     </div>
@@ -27,6 +27,20 @@
       </div>
       <button type="submit">Guardar alcance</button>
     </form>
+    <section class="panel scan-panel history" id="caducidad" aria-labelledby="retention-settings-title">
+      <h2 id="retention-settings-title">Caducidad de evidencias</h2>
+      {{if .RetentionSaved}}<p class="notice-ok" role="status">Plazo sugerido guardado.</p>{{end}}
+      {{if .RetentionError}}<p class="error" role="alert">{{.RetentionError}}</p>{{end}}
+      <form action="/configuracion/caducidad" method="post">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <div class="field">
+          <label for="retention-days">Plazo sugerido en días</label>
+          <input id="retention-days" name="retention_days" type="number" value="{{.RetentionDays}}" min="1" max="{{.MaxRetentionDays}}" step="1" aria-describedby="retention-settings-hint" required>
+          <p class="hint" id="retention-settings-hint">Este plazo se muestra al abrir la vista previa. Cada retirada requiere confirmación manual.</p>
+        </div>
+        <button type="submit">Guardar plazo sugerido</button>
+      </form>
+    </section>
   </main>
 </body>
 </html>
