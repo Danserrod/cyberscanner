@@ -22,6 +22,41 @@ function Invoke-Go([string[]] $GoArguments) {
     if ($LASTEXITCODE -ne 0) { throw "Go terminó con código $LASTEXITCODE al ejecutar $($GoArguments[0])." }
 }
 
+function Get-PackageSourceState {
+    $paths = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($name in 'go.mod', 'go.sum', 'CHANGELOG.md', 'docs/INSTALACION.md', 'docs/LICENCIAS.md') {
+        [void] $paths.Add((Join-Path $projectRoot $name))
+    }
+    $license = Join-Path $projectRoot 'LICENSE'
+    if (Test-Path -LiteralPath $license -PathType Leaf) { [void] $paths.Add($license) }
+    foreach ($example in Get-ChildItem -LiteralPath (Join-Path $projectRoot 'examples') -File -Filter '*.xml') {
+        [void] $paths.Add($example.FullName)
+    }
+
+    $fields = 'GoFiles', 'CgoFiles', 'CFiles', 'CXXFiles', 'MFiles', 'HFiles', 'FFiles', 'SFiles',
+        'SwigFiles', 'SwigCXXFiles', 'SysoFiles', 'EmbedFiles'
+    $format = '{{if .Module}}{{if .Module.Main}}'
+    foreach ($field in $fields) {
+        $format += '{{range .' + $field + '}}{{$.Dir}}/{{.}}{{printf "\n"}}{{end}}'
+    }
+    $format += '{{end}}{{end}}'
+    foreach ($target in 'windows', 'linux') {
+        $env:GOOS = $target
+        foreach ($path in Invoke-Go @('list', '-mod=readonly', '-deps', '-f', $format, '.')) {
+            if (-not [string]::IsNullOrWhiteSpace($path)) {
+                [void] $paths.Add([IO.Path]::GetFullPath($path))
+            }
+        }
+    }
+    [string[]] $orderedPaths = @($paths)
+    [Array]::Sort($orderedPaths, [StringComparer]::Ordinal)
+    $checksums = foreach ($path in $orderedPaths) {
+        $digest = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
+        "$digest  $path"
+    }
+    return $checksums -join [char]10
+}
+
 function Write-ZipEntry($Archive, [string] $EntryName, [IO.Stream] $Source) {
     $entry = $Archive.CreateEntry($EntryName, [IO.Compression.CompressionLevel]::Optimal)
     $entry.LastWriteTime = $fixedDate
@@ -122,6 +157,7 @@ try {
     $env:CGO_ENABLED = '0'
     $goRoot = Invoke-Go @('env', 'GOROOT')
     $goVersion = Invoke-Go @('env', 'GOVERSION')
+    $sourceState = Get-PackageSourceState
     $checksumLines = foreach ($target in 'windows', 'linux') {
         $env:GOOS = $target
         $binary = if ($target -eq 'windows') { 'cyberscanner.exe' } else { 'cyberscanner-linux-amd64' }
@@ -195,6 +231,9 @@ try {
         } finally { $stream.Dispose() }
         $hash = (Get-FileHash -LiteralPath $partialPath -Algorithm SHA256).Hash.ToLowerInvariant()
         "$hash  $zipName"
+    }
+    if ((Get-PackageSourceState) -cne $sourceState) {
+        throw 'La fuente del proyecto cambió durante la compilación. Vuelve a empaquetar.'
     }
     $manifestPath = Join-Path $outputRoot 'SHA256SUMS'
     $staged[$manifestPath] = "$manifestPath.$invocation.partial"

@@ -19,6 +19,11 @@ Actualizado el 2 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.85
+
+- El empaquetador coteja las entradas de ambos sistemas antes de compilar y antes de sustituir la distribución. Una prueba cambió una plantilla después de compilar Windows y reprodujo la diferencia en el empaquetador anterior. El nuevo detectó el cambio, conservó los cinco artefactos anteriores y permitió reintentar.
+- Pasaron seis tandas de 96 pruebas en Windows y seis de 95 en Kali. Ambos ZIP pasaron el verificador y recuperaron copias reales de paquetes `rc.30`, `rc.77`, `rc.83` y `rc.84` hasta el esquema 16. Paquetes y actas en `dist/paquetes/v0.1.0-rc.85`, `qa/rc85` y `qa/deriva-empaquetado`.
+
 ### Candidato local rc.84
 
 - En Configuración se guarda el plazo sugerido de caducidad para el historial abierto. El valor inicial es 90 días. La migración al esquema 16 conserva los datos y las copias completas o selectivas conservan el ajuste.

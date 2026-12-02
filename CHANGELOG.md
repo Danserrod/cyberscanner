@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.85 · 2026-12-02
+
+- El empaquetador coteja las entradas de Windows y Linux antes de compilar y antes de sustituir los archivos. Si detecta un cambio de código, recursos o documentos, conserva la distribución anterior.
+
 ## v0.1.0-rc.84 · 2026-12-02
 
 - En Configuración se puede guardar un plazo de caducidad sugerido para el historial abierto. El historial conserva el ajuste al recuperarlo desde una copia completa o selectiva.
