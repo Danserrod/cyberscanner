@@ -19,6 +19,11 @@ Actualizado el 2 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.80
+
+- Si un archivo bloquea el empaquetado, se reponen tanto los ZIP y el manifiesto como los ejecutables sueltos. En Windows se reprodujo el fallo anterior y se comprobaron dos bloqueos, el reintento y tres compilaciones concurrentes.
+- Los ZIP se reprodujeron con la caché vacía. Ambos pasaron el verificador con recuperación de una copia de `rc.79`. Paquetes y actas en `dist/paquetes/v0.1.0-rc.80`, `qa/rc80` y `qa/paquetes-atomicos`.
+
 ### Candidato local rc.79
 
 - La vista previa y el JSON de caducidad obtienen los recuentos y la clave en una sola lectura. Con 60.000 informes y 60.000 ejecuciones ficticias, la mediana de la vista pasó de 1.183 a 912 ms en Windows y de 650 a 464 ms en Kali. El JSON mantuvo la misma huella en ambas plataformas.

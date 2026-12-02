@@ -29,25 +29,35 @@ function Write-ZipEntry($Archive, [string] $EntryName, [IO.Stream] $Source) {
     try { $Source.CopyTo($destination) } finally { $destination.Dispose() }
 }
 
-function Publish-PackageFiles([string] $Directory, [Collections.IDictionary] $Files) {
-    $normalized = [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($Directory))
-    if ($IsWindows) { $normalized = $normalized.ToUpperInvariant() }
-    $hash = [Security.Cryptography.SHA256]::Create()
-    try {
-        $key = [BitConverter]::ToString($hash.ComputeHash([Text.Encoding]::UTF8.GetBytes($normalized))).Replace('-', '')
-    } finally {
-        $hash.Dispose()
+function Publish-PackageFiles([Collections.IDictionary] $Files) {
+    $directories = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($path in $Files.Keys) {
+        $directory = [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($path))
+        if ($IsWindows) { $directory = $directory.ToUpperInvariant() }
+        [void] $directories.Add($directory)
     }
+    [string[]] $orderedDirectories = @($directories)
+    [Array]::Sort($orderedDirectories, [StringComparer]::Ordinal)
 
-    $mutex = [Threading.Mutex]::new($false, "CyberScanner-Package-$key")
-    $locked = $false
+    $hash = [Security.Cryptography.SHA256]::Create()
+    $locks = [Collections.Generic.List[Threading.Mutex]]::new()
     try {
-        try {
-            $locked = $mutex.WaitOne([TimeSpan]::FromSeconds(20))
-        } catch [Threading.AbandonedMutexException] {
-            $locked = $true
+        foreach ($directory in $orderedDirectories) {
+            $key = [BitConverter]::ToString($hash.ComputeHash([Text.Encoding]::UTF8.GetBytes($directory))).Replace('-', '')
+            $mutex = [Threading.Mutex]::new($false, "CyberScanner-Package-$key")
+            try {
+                try {
+                    $locked = $mutex.WaitOne([TimeSpan]::FromSeconds(20))
+                } catch [Threading.AbandonedMutexException] {
+                    $locked = $true
+                }
+                if (-not $locked) { throw "Otra compilación está guardando archivos en $directory." }
+            } catch {
+                $mutex.Dispose()
+                throw
+            }
+            $locks.Add($mutex)
         }
-        if (-not $locked) { throw "Otra compilación está guardando archivos en $Directory." }
 
         foreach ($path in $Files.Keys) {
             if ([IO.Directory]::Exists($path)) { throw "Se esperaba un archivo en $path." }
@@ -83,12 +93,19 @@ function Publish-PackageFiles([string] $Directory, [Collections.IDictionary] $Fi
 
         foreach ($item in $published) {
             if ($item.Previous) {
-                Remove-Item -LiteralPath $item.Previous
+                try {
+                    Remove-Item -LiteralPath $item.Previous
+                } catch {
+                    Write-Warning "La publicación terminó, pero no se pudo retirar $($item.Previous). $($_.Exception.Message)"
+                }
             }
         }
     } finally {
-        if ($locked) { $mutex.ReleaseMutex() }
-        $mutex.Dispose()
+        for ($index = $locks.Count - 1; $index -ge 0; $index--) {
+            $locks[$index].ReleaseMutex()
+            $locks[$index].Dispose()
+        }
+        $hash.Dispose()
     }
 }
 
@@ -182,8 +199,7 @@ try {
     $manifestPath = Join-Path $outputRoot 'SHA256SUMS'
     $staged[$manifestPath] = "$manifestPath.$invocation.partial"
     [IO.File]::WriteAllText($staged[$manifestPath], ($checksumLines -join [char]10) + [char]10)
-    Publish-PackageFiles $outputRoot $staged
-    Publish-PackageFiles $binRoot $binaries
+    Publish-PackageFiles ($binaries + $staged)
     Write-Host "Paquetes y sumas SHA-256 en $outputRoot"
 } finally {
     Pop-Location

@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.80 · 2026-12-02
+
+- El empaquetado sustituye los ejecutables sueltos, los ZIP y el manifiesto en una misma operación. Si falla una sustitución, repone los archivos anteriores de las dos carpetas.
+
 ## v0.1.0-rc.79 · 2026-12-02
 
 - La vista previa de caducidad y su descarga JSON calculan los recuentos y la clave de la selección en una sola lectura de los registros.
