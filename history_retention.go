@@ -165,7 +165,7 @@ func (store *historyStore) retentionPreview(ctx context.Context, selection reten
 		return retentionPreview{}, err
 	}
 	before, excluded := selection.Cutoff.UnixMilli(), selection.exclusionsJSON()
-	totals, err := readRetentionTotals(ctx, tx, before, excluded)
+	totals, archiveKey, err := summarizeRetentionCandidates(ctx, tx, before, excluded)
 	if err != nil {
 		return retentionPreview{}, err
 	}
@@ -175,14 +175,7 @@ func (store *historyStore) retentionPreview(ctx context.Context, selection reten
 	}
 	preview := retentionPreview{
 		Cutoff: selection.Cutoff.Format(dateLayout), retentionTotals: totals,
-		Comparison: comparison, BySize: selection.BySize,
-	}
-
-	if preview.Reports+preview.Runs > 0 {
-		preview.ArchiveKey, err = retentionArchiveKey(ctx, tx, before, excluded)
-		if err != nil {
-			return retentionPreview{}, err
-		}
+		ArchiveKey: archiveKey, Comparison: comparison, BySize: selection.BySize,
 	}
 	preview.Pages = max(1, (preview.Reports+preview.Runs+retentionPerPage-1)/retentionPerPage)
 	preview.Page = min(max(1, page), preview.Pages)

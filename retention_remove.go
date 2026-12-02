@@ -133,11 +133,11 @@ func (store *historyStore) removeRetentionSelection(ctx context.Context, selecti
 	if err != nil {
 		return err
 	}
-	key, count, err := fingerprintArchiveCandidates(rows, cutoff)
+	_, key, err := fingerprintArchiveCandidates(rows, cutoff)
 	if err != nil {
 		return err
 	}
-	if count == 0 || !sameToken(key, expectedKey) {
+	if key == "" || !sameToken(key, expectedKey) {
 		return errRetentionRemovalChanged
 	}
 	for _, query := range []string{

@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.79 · 2026-12-02
+
+- La vista previa de caducidad y su descarga JSON calculan los recuentos y la clave de la selección en una sola lectura de los registros.
+
 ## v0.1.0-rc.78 · 2026-12-02
 
 - La vista previa de caducidad permite proteger un informe o una ejecución desde su fila y quitar esa protección sin volver a introducir el plazo ni el corte.

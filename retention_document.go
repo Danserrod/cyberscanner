@@ -35,16 +35,9 @@ func (store *historyStore) writeRetentionDocument(ctx context.Context, destinati
 		return err
 	}
 	before, excluded := selection.Cutoff.UnixMilli(), selection.exclusionsJSON()
-	totals, err := readRetentionTotals(ctx, tx, before, excluded)
+	totals, archiveKey, err := summarizeRetentionCandidates(ctx, tx, before, excluded)
 	if err != nil {
 		return err
-	}
-	var archiveKey string
-	if totals.Reports+totals.Runs > 0 {
-		archiveKey, err = retentionArchiveKey(ctx, tx, before, excluded)
-		if err != nil {
-			return err
-		}
 	}
 	comparison, err := readRetentionComparison(ctx, tx, selection)
 	if err != nil {

@@ -34,26 +34,24 @@ func readRetentionArchiveKey(key string) (string, error) {
 
 const archiveCandidateColumns = "id, name, retained_at, is_report, report_bytes, partial_bytes, diagnostic_bytes"
 
-func retentionArchiveKey(ctx context.Context, tx *sql.Tx, cutoff int64, excluded string) (string, error) {
+func summarizeRetentionCandidates(ctx context.Context, tx *sql.Tx, cutoff int64, excluded string) (retentionTotals, string, error) {
 	query := retentionCandidates + "SELECT " + archiveCandidateColumns + " FROM candidates ORDER BY is_report, id"
 	rows, err := tx.QueryContext(ctx, query, cutoff, excluded)
 	if err != nil {
-		return "", err
+		return retentionTotals{}, "", err
 	}
-	key, _, err := fingerprintArchiveCandidates(rows, cutoff)
-	return key, err
+	return fingerprintArchiveCandidates(rows, cutoff)
 }
 
-func fingerprintArchiveCandidates(rows *sql.Rows, cutoff int64) (string, int, error) {
+func fingerprintArchiveCandidates(rows *sql.Rows, cutoff int64) (retentionTotals, string, error) {
 	defer rows.Close()
 	digest := sha256.New()
 	encoder := json.NewEncoder(digest)
+	var totals retentionTotals
 	if err := encoder.Encode(cutoff); err != nil {
-		return "", 0, err
+		return totals, "", err
 	}
-	count := 0
 	for rows.Next() {
-		count++
 		var entry struct {
 			ID, Name                                  string
 			ReferenceAt, Report, Partial, Diagnostics int64
@@ -61,16 +59,27 @@ func fingerprintArchiveCandidates(rows *sql.Rows, cutoff int64) (string, int, er
 		}
 		if err := rows.Scan(&entry.ID, &entry.Name, &entry.ReferenceAt, &entry.IsReport,
 			&entry.Report, &entry.Partial, &entry.Diagnostics); err != nil {
-			return "", 0, err
+			return totals, "", err
 		}
 		if err := encoder.Encode(entry); err != nil {
-			return "", 0, err
+			return totals, "", err
 		}
+		if entry.IsReport {
+			totals.Reports++
+		} else {
+			totals.Runs++
+		}
+		totals.ReportBytes += entry.Report
+		totals.PartialBytes += entry.Partial
+		totals.DiagnosticBytes += entry.Diagnostics
 	}
 	if err := rows.Err(); err != nil {
-		return "", 0, err
+		return totals, "", err
 	}
-	return hex.EncodeToString(digest.Sum(nil)), count, nil
+	if totals.Reports+totals.Runs == 0 {
+		return totals, "", nil
+	}
+	return totals, hex.EncodeToString(digest.Sum(nil)), nil
 }
 
 func (store *historyStore) retentionArchive(ctx context.Context, directory string, selection retentionSelection, expectedKey string) (string, error) {
@@ -114,11 +123,11 @@ func copyRetentionSelection(ctx context.Context, tx *sql.Tx, choice retentionSel
 	if err != nil {
 		return err
 	}
-	key, count, err := fingerprintArchiveCandidates(rows, cutoff)
+	_, key, err := fingerprintArchiveCandidates(rows, cutoff)
 	if err != nil {
 		return err
 	}
-	if count == 0 {
+	if key == "" {
 		return errEmptyRetentionArchive
 	}
 	if key != expectedKey {
