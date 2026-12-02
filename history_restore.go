@@ -2,64 +2,118 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
+	"time"
 )
 
 const recoveryStorageFullMessage = "No hay espacio suficiente en el volumen de recuperación para guardar la copia."
 
-var errInvalidHistoryBackup = errors.New("La copia del historial no es válida.")
+var (
+	errInvalidHistoryBackup = errors.New("La copia del historial no es válida.")
+	errInvalidBackupHash    = errors.New("Introduce una huella SHA-256 de 64 caracteres hexadecimales.")
+	errBackupHashMismatch   = errors.New("La huella SHA-256 de la copia no coincide con la indicada.")
+)
 
-type historyBackupReader struct {
+type backupVerification struct {
+	HistorySchema int                  `json:"history_schema_version"`
+	Reports       int                  `json:"reports"`
+	Runs          int                  `json:"scan_runs"`
+	Profiles      int                  `json:"profiles"`
+	Bytes         int64                `json:"bytes"`
+	SHA256        string               `json:"sha256"`
+	Evidence      *backupEvidenceCheck `json:"evidence,omitempty"`
+}
+
+func (result backupVerification) Size() string { return formatByteSize(result.Bytes) }
+
+func parseBackupHash(value string) (string, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return "", nil
+	}
+	if len(value) != hex.EncodedLen(sha256.Size) {
+		return "", errInvalidBackupHash
+	}
+	if _, err := hex.DecodeString(value); err != nil {
+		return "", errInvalidBackupHash
+	}
+	return strings.ToLower(value), nil
+}
+
+func checkBackupHash(digest, expected string) error {
+	if expected != "" && digest != expected {
+		return errBackupHashMismatch
+	}
+	return nil
+}
+
+type restoreOptions struct {
+	expectedHash  string
+	checkEvidence bool
+	issueLimit    int
+}
+
+type restoreEvidenceError struct {
+	verification backupVerification
+}
+
+func (*restoreEvidenceError) Error() string {
+	return "La recuperación se detuvo al detectar evidencias ausentes o modificadas."
+}
+
+type contextReader struct {
 	ctx   context.Context
 	input io.Reader
 }
 
-func (reader historyBackupReader) Read(data []byte) (int, error) {
+func (reader contextReader) Read(data []byte) (int, error) {
 	if err := reader.ctx.Err(); err != nil {
 		return 0, err
 	}
 	return reader.input.Read(data)
 }
 
-func restoreHistory(ctx context.Context, source, dir string) error {
-	info, err := os.Stat(source)
+func restoreHistory(ctx context.Context, source, dir string, options restoreOptions) error {
+	resolved, err := resolveHistoryBackupInput(source, options.expectedHash)
 	if err != nil {
-		return fmt.Errorf("leer la copia del historial: %w", err)
+		return err
 	}
-	if !info.Mode().IsRegular() {
-		return errors.New("selecciona un archivo de copia del historial")
-	}
-	input, err := os.Open(source)
+	options.expectedHash = resolved.expectedHash
+	file, err := resolved.open()
 	if err != nil {
-		return fmt.Errorf("leer la copia del historial: %w", err)
+		return err
 	}
-	defer input.Close()
-	return restoreHistoryFromReader(ctx, input, dir)
+	defer file.Close()
+	_, err = restoreHistoryFromReader(ctx, backupFileReader{input: resolved, file: file}, dir, options)
+	return err
 }
 
-func restoreHistoryFromReader(ctx context.Context, input io.Reader, dir string) error {
+func restoreHistoryFromReader(ctx context.Context, input io.Reader, dir string, options restoreOptions) (string, error) {
 	if dir == "" {
-		return errors.New("indica con -data-dir una carpeta nueva para la copia")
+		return "", errors.New("indica con -data-dir una carpeta nueva para la copia")
 	}
 	if err := ctx.Err(); err != nil {
-		return err
+		return "", err
 	}
 	dir, err := filepath.Abs(dir)
 	if err != nil {
-		return err
+		return "", err
 	}
 	// El directorio nuevo reserva el destino y evita reemplazar un historial existente.
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		if errors.Is(err, os.ErrExist) {
-			return errors.New("la carpeta indicada con -data-dir ya existe. Elige una carpeta nueva")
+			return "", errors.New("la carpeta indicada con -data-dir ya existe. Elige una carpeta nueva")
 		}
-		return fmt.Errorf("crear la carpeta de recuperación: %w", err)
+		return "", fmt.Errorf("crear la carpeta de recuperación: %w", err)
 	}
 	pending := filepath.Join(dir, "copia.pendiente")
 	restored := false
@@ -77,43 +131,171 @@ func restoreHistoryFromReader(ctx context.Context, input io.Reader, dir string) 
 
 	output, err := os.OpenFile(pending, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
-		return fmt.Errorf("crear la copia temporal: %w", err)
+		return "", fmt.Errorf("crear la copia temporal: %w", err)
 	}
-	_, copyErr := io.Copy(output, historyBackupReader{ctx: ctx, input: input})
-	if err := errors.Join(copyErr, output.Close()); err != nil {
-		return fmt.Errorf("guardar la copia temporal: %w", err)
+	digest, err := copyHistoryBackup(ctx, output, input)
+	if err != nil {
+		return "", fmt.Errorf("guardar la copia temporal: %w", err)
 	}
-	if err := validateHistoryBackup(ctx, pending); err != nil {
+	if err := checkBackupHash(digest, options.expectedHash); err != nil {
+		return "", err
+	}
+	if options.checkEvidence {
+		verification, err := verifyPreparedHistory(ctx, pending, digest, true, options.issueLimit)
+		if err != nil {
+			return "", err
+		}
+		if verification.Evidence.HasIssues() {
+			return "", &restoreEvidenceError{verification: verification}
+		}
+	} else if err := checkHistoryBackup(ctx, pending, nil); err != nil {
+		return "", err
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	if err := os.Rename(pending, filepath.Join(dir, historyFilename)); err != nil {
+		return "", fmt.Errorf("guardar la copia validada: %w", err)
+	}
+	restored = true
+	return digest, nil
+}
+
+func verifyHistoryBackupFromReader(ctx context.Context, input io.Reader, expectedHash string, checkEvidence bool) (backupVerification, error) {
+	if err := ctx.Err(); err != nil {
+		return backupVerification{}, err
+	}
+	pending, err := os.CreateTemp("", "cyberscanner-verificar-copia-*.db")
+	if err != nil {
+		return backupVerification{}, err
+	}
+	defer func() {
+		if err := removeBackupFile(pending.Name()); err != nil && !errors.Is(err, os.ErrNotExist) {
+			log.Printf("CyberScanner: retirar la copia de verificación temporal: %v", err)
+		}
+	}()
+	digest, err := copyHistoryBackup(ctx, pending, input)
+	if err != nil {
+		return backupVerification{}, err
+	}
+	if err := checkBackupHash(digest, expectedHash); err != nil {
+		return backupVerification{}, err
+	}
+	return verifyPreparedHistory(ctx, pending.Name(), digest, checkEvidence, webEvidenceIssueLimit)
+}
+
+func verifyPreparedHistory(ctx context.Context, file, digest string, checkEvidence bool, issueLimit int) (backupVerification, error) {
+	info, err := os.Stat(file)
+	if err != nil {
+		return backupVerification{}, err
+	}
+	details := backupVerification{Bytes: info.Size(), SHA256: digest}
+	if err := inspectBackupContents(ctx, file, &details, checkEvidence, issueLimit); err != nil {
+		return backupVerification{}, err
+	}
+	return details, nil
+}
+
+// La comprobación por terminal lee una copia ya descargada y no necesita otra copia temporal.
+func verifyHistoryBackupFile(ctx context.Context, source, expectedHash string, checkEvidence bool) (backupVerification, error) {
+	resolved, err := resolveHistoryBackupInput(source, expectedHash)
+	if err != nil {
+		return backupVerification{}, err
+	}
+	file, err := resolved.open()
+	if err != nil {
+		return backupVerification{}, err
+	}
+	defer file.Close()
+
+	hash := sha256.New()
+	reader := backupFileReader{input: resolved, file: file}
+	if _, err := io.Copy(hash, contextReader{ctx: ctx, input: reader}); err != nil {
+		return backupVerification{}, fmt.Errorf("calcular el SHA-256 de la copia: %w", err)
+	}
+	digest := hex.EncodeToString(hash.Sum(nil))
+	if err := checkBackupHash(digest, resolved.expectedHash); err != nil {
+		return backupVerification{}, err
+	}
+	details := backupVerification{Bytes: resolved.info.Size(), SHA256: digest}
+	if err := inspectBackupContents(ctx, resolved.path, &details, checkEvidence, 0); err != nil {
+		return backupVerification{}, err
+	}
+	if err := resolved.confirmUnchanged(); err != nil {
+		return backupVerification{}, err
+	}
+	if err := ctx.Err(); err != nil {
+		return backupVerification{}, err
+	}
+	return details, nil
+}
+
+func inspectBackupContents(ctx context.Context, file string, details *backupVerification, checkEvidence bool, issueLimit int) error {
+	if err := checkHistoryBackup(ctx, file, details); err != nil {
+		return err
+	}
+	if checkEvidence {
+		audit, err := inspectBackupEvidence(ctx, file, details.HistorySchema, issueLimit)
+		if err != nil {
+			return fmt.Errorf("comprobar las huellas de las evidencias: %w", err)
+		}
+		details.Evidence = audit
+	}
+	return ctx.Err()
+}
+
+func copyHistoryBackup(ctx context.Context, destination *os.File, input io.Reader) (string, error) {
+	hash := sha256.New()
+	_, copyErr := io.Copy(io.MultiWriter(destination, hash), contextReader{ctx: ctx, input: input})
+	if err := errors.Join(copyErr, destination.Close()); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(hash.Sum(nil)), nil
+}
+
+func checkHistoryBackup(ctx context.Context, file string, details *backupVerification) error {
+	if err := inspectHistoryBackup(ctx, file, details); err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		return fmt.Errorf("%w %v", errInvalidHistoryBackup, err)
 	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if err := os.Rename(pending, filepath.Join(dir, historyFilename)); err != nil {
-		return fmt.Errorf("guardar la copia validada: %w", err)
-	}
-	restored = true
-	return nil
+	return ctx.Err()
 }
 
 func validateHistoryBackup(ctx context.Context, file string) error {
-	db, err := sql.Open("sqlite", historyDSN(file, "mode=ro&immutable=1&_pragma=trusted_schema%280%29"))
+	// Un historial ya recuperado puede tener cambios confirmados en WAL.
+	return inspectHistoryDatabase(ctx, historyDSN(file, "mode=ro&_pragma=busy_timeout%285000%29&_pragma=trusted_schema%280%29"), nil)
+}
+
+func historyBackupDSN(file string) string {
+	return historyDSN(file, "mode=ro&immutable=1&_pragma=trusted_schema%280%29")
+}
+
+func inspectHistoryBackup(ctx context.Context, file string, details *backupVerification) error {
+	return inspectHistoryDatabase(ctx, historyBackupDSN(file), details)
+}
+
+func inspectHistoryDatabase(ctx context.Context, dsn string, details *backupVerification) error {
+	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return err
 	}
 	defer db.Close()
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
 	var schema int
-	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&schema); err != nil {
+	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&schema); err != nil {
 		return err
 	}
 	// La primera versión que permitía descargar copias ya usaba el esquema 6.
 	if schema < 6 || schema > historySchemaVersion {
 		return fmt.Errorf("versión de copia no compatible: %d", schema)
 	}
-	if err := validateHistoryObjects(ctx, db, schema); err != nil {
+	if err := validateHistoryObjects(ctx, tx, schema); err != nil {
 		return err
 	}
 	observedColumn := ""
@@ -148,7 +330,7 @@ func validateHistoryBackup(ctx context.Context, file string) error {
 		"SELECT " + profileColumns + " FROM scan_profiles LIMIT 0",
 		scanRunQuery + " LIMIT 0",
 	} {
-		rows, err := db.QueryContext(ctx, query)
+		rows, err := tx.QueryContext(ctx, query)
 		if err != nil {
 			return fmt.Errorf("estructura de la copia no compatible: %w", err)
 		}
@@ -156,7 +338,7 @@ func validateHistoryBackup(ctx context.Context, file string) error {
 	}
 	if schema >= 12 {
 		var allowed string
-		if err := db.QueryRowContext(ctx, "SELECT allowed_ips FROM scan_settings WHERE id = 1").Scan(&allowed); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT allowed_ips FROM scan_settings WHERE id = 1").Scan(&allowed); err != nil {
 			return fmt.Errorf("configuración de alcance de la copia no válida: %w", err)
 		}
 		policy, err := parseScanPolicy(allowed)
@@ -164,14 +346,17 @@ func validateHistoryBackup(ctx context.Context, file string) error {
 			return errors.New("la copia contiene una configuración de alcance no válida")
 		}
 	}
+	if err := checkHistoryDates(ctx, tx, schema); err != nil {
+		return err
+	}
 	var integrity string
-	if err := db.QueryRowContext(ctx, "PRAGMA integrity_check(1)").Scan(&integrity); err != nil {
+	if err := tx.QueryRowContext(ctx, "PRAGMA integrity_check(1)").Scan(&integrity); err != nil {
 		return err
 	}
 	if integrity != "ok" {
 		return errors.New("SQLite detectó daños en la copia")
 	}
-	rows, err := db.QueryContext(ctx, "PRAGMA foreign_key_check")
+	rows, err := tx.QueryContext(ctx, "PRAGMA foreign_key_check")
 	if err != nil {
 		return err
 	}
@@ -179,5 +364,46 @@ func validateHistoryBackup(ctx context.Context, file string) error {
 	if rows.Next() {
 		return errors.New("la copia tiene referencias a registros que faltan")
 	}
-	return rows.Err()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if details != nil {
+		details.HistorySchema = schema
+		if err := tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM imports), (SELECT count(*) FROM scan_runs),
+			(SELECT count(*) FROM scan_profiles)`).Scan(&details.Reports, &details.Runs, &details.Profiles); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func checkHistoryDates(ctx context.Context, tx *sql.Tx, schema int) error {
+	// El historial usa milisegundos UTC y los informes los exportan como RFC 3339.
+	earliest := time.Date(0, time.January, 1, 0, 0, 0, 0, time.UTC).UnixMilli()
+	latest := time.Date(9999, time.December, 31, 23, 59, 59, 999_000_000, time.UTC).UnixMilli()
+	invalidDate := func(column string, nullable bool) string {
+		types := "('integer')"
+		if nullable {
+			types = "('integer', 'null')"
+		}
+		return "(typeof(" + column + ") NOT IN " + types + " OR " + column + " NOT BETWEEN ?1 AND ?2)"
+	}
+	reportDates := invalidDate("imported_at", false)
+	if schema >= 7 {
+		reportDates += " OR " + invalidDate("observed_at", true)
+	}
+	runDates := invalidDate("started_at", false) + " OR " + invalidDate("finished_at", true)
+	query := "SELECT EXISTS(SELECT 1 FROM imports WHERE " + reportDates + ")" +
+		" OR EXISTS(SELECT 1 FROM scan_runs WHERE " + runDates + ")"
+	if schema >= 14 {
+		query += " OR EXISTS(SELECT 1 FROM scan_profiles WHERE " + invalidDate("modified_at", true) + ")"
+	}
+	var unreadable bool
+	if err := tx.QueryRowContext(ctx, query, earliest, latest).Scan(&unreadable); err != nil {
+		return err
+	}
+	if unreadable {
+		return errors.New("Se encontraron fechas ilegibles en el historial.")
+	}
+	return nil
 }

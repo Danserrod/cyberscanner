@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"mime"
 	"net/http"
@@ -23,6 +24,7 @@ const (
 
 func newReportPDF(title string) *fpdf.Fpdf {
 	doc := fpdf.New("P", "mm", "A4", "")
+	doc.SetCatalogSort(true)
 	doc.SetMargins(pdfMargin, 25, pdfMargin)
 	doc.SetAutoPageBreak(true, 21)
 	doc.SetCellMargin(0)
@@ -252,25 +254,35 @@ func comparisonPDF(base, current comparisonReport, result inventoryComparison, t
 }
 
 func (a *app) downloadReportPDF(w http.ResponseWriter, r *http.Request) {
-	evidence, err := a.history.evidence(r.Context(), r.PathValue("id"))
+	evidence, err := a.history.evidence(r.Context(), r.PathValue("id"), false)
 	if respondLookupError(w, r, err) {
 		return
 	}
-	inv, err := verifiedReportInventory(evidence.Original, evidence.greetingData, evidence.XMLSHA256)
+	data, err := evidence.reportPDF()
 	if isArtifactError(err) {
 		respondArtifactError(w, r, err)
 		return
 	}
-	if err != nil {
+	if errors.Is(err, errInvalidInventory) {
 		http.Error(w, errInvalidInventory.Error(), http.StatusUnprocessableEntity)
 		return
 	}
-	data, err := inventoryPDF(evidence, inv)
 	if err != nil {
 		serverError(w, err)
 		return
 	}
 	downloadPDF(w, "informe-"+evidence.Entry.ID+".pdf", data)
+}
+
+func (evidence storedEvidence) reportPDF() ([]byte, error) {
+	inv, err := verifiedReportInventory(evidence.Original, evidence.greetingData, evidence.XMLSHA256)
+	if isArtifactError(err) {
+		return nil, err
+	}
+	if err != nil {
+		return nil, errInvalidInventory
+	}
+	return inventoryPDF(evidence, inv)
 }
 
 func downloadPDF(w http.ResponseWriter, name string, data []byte) {

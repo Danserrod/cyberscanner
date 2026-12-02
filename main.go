@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -25,17 +26,232 @@ func main() {
 	}
 	port := flag.Int("port", 8080, "puerto local; 0 elige uno libre")
 	dataDir := flag.String("data-dir", "", "carpeta del historial (por defecto, datos locales del usuario)")
-	restore := flag.String("restore", "", "abrir una copia del historial en la carpeta nueva indicada con -data-dir")
+	auditHistory := flag.Bool("audit-history", false, "verificar las huellas de las evidencias del historial en JSON")
+	auditLimit := flag.Int("audit-limit", 0, "máximo de discrepancias detalladas con -audit-history; 0 muestra todas")
+	backupDir := flag.String("backup-dir", "", "crear una copia SQLite y su SHA-256 en una carpeta nueva")
+	restore := flag.String("restore", "", "abrir un archivo o una carpeta de respaldo en el destino nuevo indicado con -data-dir")
+	verifyBackup := flag.String("verify-backup", "", "verificar un archivo SQLite o una carpeta de respaldo y mostrar su SHA-256")
+	backupEvidence := flag.Bool("backup-evidence", false, "comprobar las huellas de las evidencias al verificar o recuperar una copia")
+	backupJSON := flag.Bool("backup-json", false, "mostrar el resultado de -verify-backup como JSON")
+	backupHash := flag.String("backup-sha256", "", "huella SHA-256 esperada al verificar o recuperar una copia")
+	var hostHistory hostHistoryCLIOptions
+	hostHistory.register(flag.CommandLine)
+	var profiles profileCLIOptions
+	profiles.register(flag.CommandLine)
+	var retention retentionCLIOptions
+	retention.register(flag.CommandLine)
+	var evidenceOptions evidenceCLIOptions
+	flag.StringVar(&evidenceOptions.ExportID, "export-evidence", "", "identificador del informe que se exportará como ZIP")
+	flag.StringVar(&evidenceOptions.RunID, "export-run-evidence", "", "identificador de la ejecución guardada que se exportará como ZIP")
+	flag.StringVar(&evidenceOptions.OutputPath, "evidence-out", "", "archivo nuevo de destino para la exportación ZIP")
+	flag.StringVar(&evidenceOptions.VerifyPath, "verify-evidence", "", "verificar un ZIP de evidencias y mostrar el resultado en JSON")
+	flag.BoolVar(&evidenceOptions.IncludeDiagnostic, "include-diagnostic", false, "añadir el diagnóstico de Nmap al exportar evidencias")
+	var runs scanRunCLIOptions
+	flag.BoolVar(&runs.List, "list-runs", false, "listar una página de ejecuciones guardadas en JSON")
+	flag.StringVar(&runs.Target, "run-target", "", "filtrar -list-runs por IP o nombre DNS exactos")
+	flag.StringVar(&runs.State, "run-state", "", "filtrar -list-runs por estado")
+	flag.StringVar(&runs.Profile, "run-profile", "", "filtrar -list-runs por nombre completo de perfil")
+	flag.StringVar(&runs.From, "run-from", "", "filtrar -list-runs desde esta fecha de inicio UTC (AAAA-MM-DD)")
+	flag.StringVar(&runs.To, "run-to", "", "filtrar -list-runs hasta esta fecha de inicio UTC (AAAA-MM-DD)")
+	flag.StringVar(&runs.Page, "run-page", "", "número de página de -list-runs")
+	var queries historyCLIOptions
+	flag.BoolVar(&queries.List, "list-reports", false, "listar los informes guardados en JSON")
+	flag.StringVar(&queries.Query, "report-query", "", "filtrar -list-reports por nombre, IP o perfil")
+	flag.StringVar(&queries.From, "report-from", "", "filtrar -list-reports desde esta fecha de registro UTC (AAAA-MM-DD)")
+	flag.StringVar(&queries.To, "report-to", "", "filtrar -list-reports hasta esta fecha de registro UTC (AAAA-MM-DD)")
+	flag.StringVar(&queries.Ports, "report-ports", "", "filtrar -list-reports por puertos: abiertos o sin-abiertos")
+	flag.BoolVar(&queries.BySize, "report-sort-size", false, "ordenar -list-reports por tamaño de evidencias")
+	flag.StringVar(&queries.Page, "report-page", "", "mostrar una sola página de -list-reports")
+	flag.StringVar(&queries.ReportJSON, "report-json", "", "identificador del informe que se exportará como inventario JSON")
+	flag.StringVar(&queries.ReportPDF, "report-pdf", "", "identificador del informe que se exportará como PDF")
+	flag.StringVar(&queries.OutputPath, "report-out", "", "archivo nuevo para -report-pdf, -report-json o -compare-pdf")
+	flag.StringVar(&queries.Base, "compare-base", "", "identificador del informe base para comparar")
+	flag.StringVar(&queries.Current, "compare-with", "", "identificador del segundo informe para comparar")
+	flag.BoolVar(&queries.ComparePDF, "compare-pdf", false, "generar la comparación en PDF")
+	flag.StringVar(&queries.Address, "compare-ip", "", "limitar la comparación a una dirección IP")
+	var imports xmlPaths
+	flag.Var(&imports, "import-xml", "importar un XML local de Nmap; repite la opción para un lote")
+	importJSON := flag.Bool("import-json", false, "mostrar los informes guardados por -import-xml como JSON")
 	showVersion := flag.Bool("version", false, "mostrar la versión y salir")
 	flag.Parse()
+	if flag.NArg() != 0 {
+		log.Fatal("Las opciones se indican con un guion. Consulta -help.")
+	}
 	if *showVersion {
 		fmt.Println("CyberScanner", version)
 		return
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	expectedHash, err := parseBackupHash(*backupHash)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if expectedHash != "" && *verifyBackup == "" && *restore == "" {
+		log.Fatal("Usa -backup-sha256 junto con -verify-backup o -restore.")
+	}
+	if *backupJSON && *verifyBackup == "" {
+		log.Fatal("Usa -backup-json junto con -verify-backup.")
+	}
+	if *backupEvidence && *verifyBackup == "" && *restore == "" {
+		log.Fatal("Usa -backup-evidence junto con -verify-backup o -restore.")
+	}
+	if *auditLimit < 0 || (*auditLimit > 0 && !*auditHistory) {
+		log.Fatal("Usa un límite no negativo con -audit-history.")
+	}
+	if *importJSON && len(imports) == 0 {
+		log.Fatal("Usa -import-json junto con -import-xml.")
+	}
+	hostHistoryRequested := hostHistory.requested()
+	profilesRequested := profiles.requested()
+	retentionRequested := retention.requested()
+	runsRequested := runs.requested()
+	evidenceRequested := evidenceOptions.requested()
+	queriesRequested := queries.requested()
+	operations := 0
+	for _, requested := range []bool{
+		hostHistoryRequested, profilesRequested, retentionRequested, runsRequested, evidenceRequested, queriesRequested, len(imports) != 0,
+		*auditHistory, *backupDir != "", *verifyBackup != "", *restore != "",
+	} {
+		if requested {
+			operations++
+		}
+	}
+	if operations > 1 {
+		log.Fatal("Usa las operaciones de terminal en comandos separados. Consulta -help.")
+	}
+	needsDataDir := hostHistoryRequested || profilesRequested || retentionRequested || runsRequested || evidenceOptions.exports() ||
+		queriesRequested || len(imports) != 0 || *auditHistory || *backupDir != ""
+	if needsDataDir && *dataDir == "" {
+		*dataDir, err = defaultDataDir()
+		if err != nil {
+			log.Fatal(err)
+		}
+	}
+	if hostHistoryRequested {
+		if err := hostHistory.write(ctx, os.Stdout, *dataDir); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	if profilesRequested {
+		if err := profiles.write(ctx, os.Stdout, *dataDir); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	if retentionRequested {
+		if err := retention.write(ctx, os.Stdout, *dataDir); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	if runsRequested {
+		if err := runs.write(ctx, os.Stdout, *dataDir); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	if evidenceRequested {
+		valid, err := evidenceOptions.write(ctx, os.Stdout, *dataDir)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if !valid {
+			os.Exit(1)
+		}
+		return
+	}
+	if queriesRequested {
+		if err := queries.write(ctx, os.Stdout, *dataDir); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	if len(imports) != 0 {
+		reports, err := importXMLPaths(ctx, *dataDir, imports)
+		if err != nil {
+			if historyStorageFull(err) {
+				log.Fatal(historyWriteSpaceMessage)
+			}
+			log.Fatal(err)
+		}
+		if *importJSON {
+			document := struct {
+				SchemaVersion int                  `json:"schema_version"`
+				Reports       []importReceiptEntry `json:"reports"`
+			}{SchemaVersion: 1, Reports: make([]importReceiptEntry, 0, len(reports))}
+			for _, report := range reports {
+				document.Reports = append(document.Reports, importReceiptEntry{ID: report.ID, Source: report.Source})
+			}
+			if err := json.NewEncoder(os.Stdout).Encode(document); err != nil {
+				log.Fatal(err)
+			}
+		} else {
+			for _, report := range reports {
+				fmt.Printf("%s  %s\n", report.ID, report.Source)
+			}
+		}
+		return
+	}
+	if *auditHistory {
+		report, err := auditHistoryEvidence(ctx, *dataDir, *auditLimit)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if err := json.NewEncoder(os.Stdout).Encode(report); err != nil {
+			log.Fatal(err)
+		}
+		if report.Evidence.HasIssues() {
+			os.Exit(1)
+		}
+		return
+	}
+	if *backupDir != "" {
+		details, err := createHistoryBackup(ctx, *dataDir, *backupDir)
+		if err != nil {
+			if errors.Is(err, context.Canceled) {
+				log.Fatal("Copia cancelada.")
+			}
+			if historyStorageFull(err) {
+				log.Fatal("No hay espacio suficiente en el destino para guardar la copia.")
+			}
+			log.Fatal(err)
+		}
+		fmt.Printf("Copia guardada en %s.\nSHA-256 %s\n", *backupDir, details.SHA256)
+		return
+	}
+	if *verifyBackup != "" {
+		details, err := verifyHistoryBackupFile(ctx, *verifyBackup, expectedHash, *backupEvidence)
+		if err != nil {
+			if errors.Is(err, context.Canceled) {
+				log.Fatal("Verificación cancelada.")
+			}
+			log.Fatal(err)
+		}
+		if *backupJSON {
+			document := struct {
+				SchemaVersion int `json:"schema_version"`
+				backupVerification
+			}{SchemaVersion: 1, backupVerification: details}
+			if err := json.NewEncoder(os.Stdout).Encode(document); err != nil {
+				log.Fatal(err)
+			}
+		} else {
+			fmt.Printf("Copia compatible e íntegra según SQLite.\nSHA-256 %s\nEsquema %d · %d informes · %d ejecuciones · %d perfiles · %s\n",
+				details.SHA256, details.HistorySchema, details.Reports, details.Runs, details.Profiles, details.Size())
+			if evidence := details.Evidence; evidence != nil {
+				fmt.Printf("Evidencias · %d verificadas · %d sin huella registrada · %d modificadas · %d ausentes\n",
+					evidence.Verified, evidence.Unrecorded, evidence.Changed, evidence.Missing)
+			}
+		}
+		if details.Evidence.HasIssues() {
+			os.Exit(1)
+		}
+		return
+	}
 	if *restore != "" {
-		if err := restoreHistory(ctx, *restore, *dataDir); err != nil {
+		if err := restoreHistory(ctx, *restore, *dataDir, restoreOptions{expectedHash: expectedHash, checkEvidence: *backupEvidence}); err != nil {
 			if errors.Is(err, context.Canceled) {
 				log.Fatal("Recuperación cancelada.")
 			}

@@ -68,7 +68,11 @@ type evidenceExecution struct {
 	ReadCertificate bool            `json:"read_tls_certificate,omitempty"`
 }
 
-func (store *historyStore) evidence(ctx context.Context, id string) (storedEvidence, error) {
+func (store *historyStore) evidence(ctx context.Context, id string, includeHTML bool) (storedEvidence, error) {
+	htmlColumns := "NULL, ''"
+	if includeHTML {
+		htmlColumns = "i.report_html, coalesce(i.html_sha256, '')"
+	}
 	var evidence storedEvidence
 	entry := &evidence.Entry
 	entry.ID = id
@@ -77,7 +81,7 @@ func (store *historyStore) evidence(ctx context.Context, id string) (storedEvide
 	var ports string
 	var invocation []byte
 	err := store.db.QueryRowContext(ctx, `SELECT i.source, i.version, i.imported_at, i.hosts, i.open_ports,
-		i.xml_sha256, i.original_xml, i.report_html, coalesce(i.html_sha256, ''),
+		i.xml_sha256, i.original_xml, `+htmlColumns+`,
 		coalesce(s.id, ''), coalesce(s.target, ''), coalesce(s.profile_name, ''), coalesce(s.ports, ''),
 		coalesce(s.started_at, 0), coalesce(s.finished_at, 0), coalesce(s.state, ''),
 		s.exit_code, coalesce(s.diagnostic, ''), coalesce(s.diagnostic_truncated, 0), coalesce(s.read_greeting, 0), coalesce(s.read_certificate, 0), coalesce(s.invocation, 'null'), i.greeting_services
@@ -193,10 +197,10 @@ func reportWithEvidenceLinks(report []byte, includeDiagnosticFile bool) []byte {
 	return bytes.Join([][]byte{report[:end], []byte(links), report[end:]}, nil)
 }
 
-func createEvidenceZip(evidence storedEvidence, includeDiagnostic bool) ([]byte, error) {
+func (evidence storedEvidence) normalizedJSON(includeDiagnostic bool) ([]byte, bool, error) {
 	inv, err := readReportInventory(evidence.Original, evidence.greetingData)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	entry := evidence.Entry
 	hosts := inv.Hosts
@@ -218,16 +222,31 @@ func createEvidenceZip(evidence storedEvidence, includeDiagnostic bool) ([]byte,
 	}
 	data, err := json.MarshalIndent(summary, "", "  ")
 	if err != nil {
+		return nil, false, err
+	}
+	return append(data, '\n'), summary.Diagnostic != nil && summary.Diagnostic.File != "", nil
+}
+
+func (evidence storedEvidence) reportJSON() ([]byte, error) {
+	if err := artifactFingerprint(evidence.Original, evidence.XMLSHA256).check(true); err != nil {
 		return nil, err
 	}
-	hasDiagnosticFile := summary.Diagnostic != nil && summary.Diagnostic.File != ""
+	data, _, err := evidence.normalizedJSON(false)
+	return data, err
+}
+
+func createEvidenceZip(evidence storedEvidence, includeDiagnostic bool) ([]byte, error) {
+	data, hasDiagnosticFile, err := evidence.normalizedJSON(includeDiagnostic)
+	if err != nil {
+		return nil, err
+	}
 	files := []evidenceFile{
 		{evidenceReportName, reportWithEvidenceLinks(evidence.Report, hasDiagnosticFile)},
 		{evidenceXMLName, evidence.Original},
-		{evidenceJSONName, append(data, '\n')},
+		{evidenceJSONName, data},
 	}
 	if hasDiagnosticFile {
-		files = append(files, evidenceFile{diagnosticName, []byte(diagnostic.Output + "\n")})
+		files = append(files, evidenceFile{diagnosticName, []byte(evidence.Diagnostic.Output + "\n")})
 	}
 	return zipEvidence(files)
 }

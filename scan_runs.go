@@ -41,9 +41,12 @@ func (job scanJob) CanDelete() bool {
 
 func (job scanJob) EvidenceSize() string { return formatByteSize(job.EvidenceBytes) }
 
+func (job scanJob) durationMillis() int64 {
+	return max(0, job.FinishedAt.UnixMilli()-job.StartedAt.UnixMilli())
+}
+
 func (job scanJob) Duration() string {
-	millis := max(0, job.FinishedAt.UnixMilli()-job.StartedAt.UnixMilli())
-	return (time.Duration(millis) * time.Millisecond).String()
+	return (time.Duration(job.durationMillis()) * time.Millisecond).String()
 }
 
 func (store *historyStore) beginScan(ctx context.Context, job scanJob, policy scanPolicy) error {

@@ -26,7 +26,7 @@ type profileDocument struct {
 	ReadCertificate bool   `json:"read_certificate"`
 }
 
-func downloadProfile(w http.ResponseWriter, profile scanProfile) {
+func encodeProfileDocument(profile scanProfile) ([]byte, error) {
 	doc := profileDocument{
 		Format: profileDocumentFormat, Version: profileDocumentVersion,
 		Name: profile.Name, Ports: profile.Ports, TimeoutSeconds: profile.EffectiveTimeout(),
@@ -34,10 +34,18 @@ func downloadProfile(w http.ResponseWriter, profile scanProfile) {
 	}
 	data, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
+		return nil, err
+	}
+	return append(data, '\n'), nil
+}
+
+func downloadProfile(w http.ResponseWriter, profile scanProfile) {
+	data, err := encodeProfileDocument(profile)
+	if err != nil {
 		serverError(w, err)
 		return
 	}
-	download(w, "CyberScanner-perfil.json", append(data, '\n'))
+	download(w, "CyberScanner-perfil.json", data)
 }
 
 func readProfileDocument(data []byte) (scanProfile, error) {

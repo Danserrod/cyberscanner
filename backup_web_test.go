@@ -3,8 +3,10 @@ package main
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"mime"
 	"net/http"
 	"net/http/httptest"
@@ -39,7 +41,7 @@ func TestHistoryRestoreCancellationRemovesOnlyThePendingDestination(t *testing.T
 	defer cancel()
 	input := &interruptedHistoryInput{cancel: cancel}
 	destination := filepath.Join(root, "recuperación cancelada")
-	if err := restoreHistoryFromReader(ctx, input, destination); !errors.Is(err, context.Canceled) {
+	if _, err := restoreHistoryFromReader(ctx, input, destination, restoreOptions{}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("la recuperación no informó la cancelación: %v", err)
 	}
 	if input.reads != 1 {
@@ -156,7 +158,57 @@ func TestHistoryBackupOpensInSeparateDirectory(t *testing.T) {
 	if err := os.WriteFile(backup, response.Body.Bytes(), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := restoreHistory(ctx, backup, dir); err != nil {
+	details, err := verifyHistoryBackupFile(ctx, backup, "", true)
+	if err != nil || details.SHA256 != sha256Hex(response.Body.Bytes()) ||
+		details.HistorySchema != historySchemaVersion || details.Reports != 1 || details.Runs != 1 ||
+		details.Profiles != 2 || details.Bytes != int64(response.Body.Len()) ||
+		details.Evidence == nil || details.Evidence.Verified != 3 || len(details.Evidence.Issues) != 0 {
+		t.Fatalf("resultado de la copia verificada: %+v (%v)", details, err)
+	}
+	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("verificar por archivo creó un destino de recuperación: %v", err)
+	}
+
+	alteredDir := t.TempDir()
+	alteredFile := filepath.Join(alteredDir, historyFilename)
+	if err := os.WriteFile(alteredFile, response.Body.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	altered, err := openHistory(ctx, alteredDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer altered.db.Close()
+	if _, err := altered.db.ExecContext(ctx, `UPDATE imports SET original_xml = ?, html_sha256 = NULL`, []byte("XML cambiado")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := altered.db.ExecContext(ctx, `UPDATE scan_runs SET partial_xml = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	checked, err := verifyHistoryBackupFile(ctx, alteredFile, "", true)
+	if err != nil || checked.Evidence == nil {
+		t.Fatalf("no se pudo comprobar las evidencias de la copia: %v", err)
+	}
+	expectedIssues := []backupEvidenceIssue{
+		{ID: reportID, Kind: "report_xml", Problem: "changed"},
+		{ID: job.ID, Kind: "partial_xml", Problem: "missing"},
+	}
+	if checked.Evidence.Verified != 0 || checked.Evidence.Unrecorded != 1 ||
+		checked.Evidence.Changed != 1 || checked.Evidence.Missing != 1 ||
+		!slices.Equal(checked.Evidence.Issues, expectedIssues) {
+		t.Fatalf("comprobación de evidencias inesperada: %+v", checked.Evidence)
+	}
+	badHash := strings.Repeat("0", 64)
+	if _, err := verifyHistoryBackupFile(ctx, backup, badHash, false); !errors.Is(err, errBackupHashMismatch) {
+		t.Fatalf("se aceptó una huella incorrecta al verificar: %v", err)
+	}
+	if err := restoreHistory(ctx, backup, dir, restoreOptions{expectedHash: badHash}); !errors.Is(err, errBackupHashMismatch) {
+		t.Fatalf("se aceptó una huella incorrecta al recuperar: %v", err)
+	}
+	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("una huella incorrecta dejó un destino: %v", err)
+	}
+	if err := restoreHistory(ctx, backup, dir, restoreOptions{expectedHash: sha256Hex(response.Body.Bytes())}); err != nil {
 		t.Fatal(err)
 	}
 	copied, err := openHistory(ctx, dir)
@@ -196,7 +248,7 @@ func TestHistoryBackupOpensInSeparateDirectory(t *testing.T) {
 		"<dt>HTML y XML de informes</dt><dd>0 B</dd>", "<dt>XML parciales</dt><dd>0 B</dd>", "<dt>Diagnósticos</dt><dd>0 B</dd>")
 	assertResponse(t, call(http.MethodGet, route, nil).Result(), http.StatusOK,
 		"<dt>XML parciales</dt><dd>"+formatByteSize(int64(len(partial)))+"</dd>")
-	if err := restoreHistory(ctx, backup, dir); err == nil {
+	if err := restoreHistory(ctx, backup, dir, restoreOptions{}); err == nil {
 		t.Fatal("se aceptó sobrescribir la carpeta recuperada")
 	}
 	if _, err := copied.original(ctx, reportID); err == nil {
@@ -213,7 +265,7 @@ func TestHistoryRestoreRejectsInvalidBackups(t *testing.T) {
 	if err := os.WriteFile(from, []byte("no es una base SQLite"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := restoreHistory(ctx, from, dest); err == nil {
+	if err := restoreHistory(ctx, from, dest, restoreOptions{}); err == nil {
 		t.Fatal("se aceptó un archivo que no es SQLite")
 	}
 	if _, err := os.Stat(dest); !os.IsNotExist(err) {
@@ -230,7 +282,7 @@ func TestHistoryRestoreRejectsInvalidBackups(t *testing.T) {
 	if err := source.db.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := restoreHistory(ctx, source.path, dest); err == nil || !strings.Contains(err.Error(), errHistoryObjects.Error()) {
+	if err := restoreHistory(ctx, source.path, dest, restoreOptions{}); err == nil || !strings.Contains(err.Error(), errHistoryObjects.Error()) {
 		t.Fatalf("se esperaba rechazar el esquema inesperado: %v", err)
 	}
 	if _, err := os.Stat(dest); !os.IsNotExist(err) {
@@ -303,7 +355,7 @@ func TestRestoreBackupsFromEarlierSchemas(t *testing.T) {
 				t.Fatal(err)
 			}
 			dest := filepath.Join(root, "restored")
-			if err := restoreHistory(ctx, source.path, dest); err != nil {
+			if err := restoreHistory(ctx, source.path, dest, restoreOptions{}); err != nil {
 				t.Fatal(err)
 			}
 			restored, err := openHistory(ctx, dest)
@@ -316,6 +368,400 @@ func TestRestoreBackupsFromEarlierSchemas(t *testing.T) {
 			}
 			if got, err := restored.scanRun(ctx, job.ID); err != nil || got.Spec != spec || got.State != job.State || got.Invocation != nil {
 				t.Fatalf("ejecución previa: %+v (%v)", got, err)
+			}
+		})
+	}
+}
+
+type extendedBackupWriter struct {
+	http.ResponseWriter
+	extended chan<- struct{}
+}
+
+func (writer extendedBackupWriter) SetWriteDeadline(deadline time.Time) error {
+	err := http.NewResponseController(writer.ResponseWriter).SetWriteDeadline(deadline)
+	if err == nil {
+		select {
+		case writer.extended <- struct{}{}:
+		default:
+		}
+	}
+	return err
+}
+
+func TestHistoryBackupAllowsLongerPreparationThanPageDeadline(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	history, err := openHistory(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer history.db.Close()
+
+	extended := make(chan struct{}, 1)
+	server := httptest.NewUnstartedServer(nil)
+	app := newApp(history, server.Listener.Addr().String())
+	handler := app.handler()
+	server.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		handler.ServeHTTP(extendedBackupWriter{ResponseWriter: w, extended: extended}, r)
+	})
+	const pageDeadline = 50 * time.Millisecond
+	server.Config.WriteTimeout = pageDeadline
+	server.Start()
+	defer server.Close()
+
+	// La copia espera hasta que la única conexión al historial vuelve a estar disponible.
+	held, err := history.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Rollback()
+	form := url.Values{"csrf": {app.csrfKey}}
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, server.URL+"/historial/copia", strings.NewReader(form.Encode()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.AddCookie(&http.Cookie{Name: app.cookieName, Value: app.sessionKey})
+
+	type result struct {
+		code int
+		body []byte
+		err  error
+	}
+	finished := make(chan result, 1)
+	go func() {
+		response, err := server.Client().Do(request)
+		if err != nil {
+			finished <- result{err: err}
+			return
+		}
+		defer response.Body.Close()
+		body, err := io.ReadAll(response.Body)
+		finished <- result{code: response.StatusCode, body: body, err: err}
+	}()
+	select {
+	case <-extended:
+	case got := <-finished:
+		t.Fatalf("la transferencia terminó antes de ampliar el plazo: %d %v", got.code, got.err)
+	case <-ctx.Done():
+		t.Fatal("la copia no amplió el plazo de escritura")
+	}
+	time.Sleep(3 * pageDeadline)
+	if err := held.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-finished:
+		if got.err != nil || got.code != http.StatusOK || !bytes.HasPrefix(got.body, []byte("SQLite format 3")) {
+			t.Fatalf("la copia se interrumpió durante la preparación: %d %v", got.code, got.err)
+		}
+	case <-ctx.Done():
+		t.Fatal("la transferencia no terminó")
+	}
+}
+
+func TestCreateHistoryBackupFromActiveStore(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	source := t.TempDir()
+	history, err := openHistory(ctx, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer history.db.Close()
+	app := newApp(history, "127.0.0.1:8080")
+	if _, err := app.persistReport(ctx, "Informe de la copia por terminal", exampleXML, nil); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(history.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	root := t.TempDir()
+	destination := filepath.Join(root, "respaldo portátil")
+	details, err := createHistoryBackup(ctx, source, destination)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(destination, historyFilename))
+	if err != nil {
+		t.Fatal(err)
+	}
+	line, err := os.ReadFile(filepath.Join(destination, historyBackupManifest))
+	if err != nil || string(line) != sha256Hex(data)+"  "+historyFilename+"\n" ||
+		details.SHA256 != sha256Hex(data) || details.Reports != 1 || details.Profiles != 2 {
+		t.Fatalf("la copia o su manifiesto no coincide con el historial: %+v (%v)", details, err)
+	}
+	if _, err := createHistoryBackup(ctx, source, destination); err == nil {
+		t.Fatal("se aceptó un destino que ya existe")
+	}
+	retained, err := os.ReadFile(filepath.Join(destination, historyFilename))
+	if err != nil || !bytes.Equal(retained, data) {
+		t.Fatal("la segunda solicitud cambió la copia existente")
+	}
+	after, err := os.ReadFile(history.path)
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatal("la copia modificó el historial de origen")
+	}
+
+	bad := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bad, historyFilename), []byte("SQLite inválido"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	incomplete := filepath.Join(root, "copia fallida")
+	if _, err := createHistoryBackup(ctx, bad, incomplete); err == nil {
+		t.Fatal("se aceptó una base de origen inválida")
+	}
+	if _, err := os.Stat(incomplete); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("quedó una copia incompleta: %v", err)
+	}
+}
+
+func TestHistoryBackupDirectoryVerifiesManifestBeforeRestoring(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	source := t.TempDir()
+	store, err := openHistory(ctx, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+	a := newApp(store, "127.0.0.1:8080")
+	if _, err := a.persistReport(ctx, "Informe ficticio", exampleXML, nil); err != nil {
+		t.Fatal(err)
+	}
+	directory := filepath.Join(t.TempDir(), "respaldo preparado")
+	created, err := createHistoryBackup(ctx, source, directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	verified, err := verifyHistoryBackupFile(ctx, directory, "", true)
+	if err != nil || verified.SHA256 != created.SHA256 || verified.Reports != 1 || verified.Evidence.Verified != 2 {
+		t.Fatalf("se esperaba el informe completo al verificar la carpeta: %+v (%v)", verified, err)
+	}
+	restored := filepath.Join(t.TempDir(), "restaurado")
+	if err := restoreHistory(ctx, directory, restored, restoreOptions{expectedHash: verified.SHA256, checkEvidence: true}); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(filepath.Join(restored, historyFilename)); err != nil || sha256Hex(data) != created.SHA256 {
+		t.Fatalf("la recuperación desde carpeta obtuvo otra huella: %v", err)
+	}
+	wrongHash := strings.Repeat("0", 64)
+	if _, err := verifyHistoryBackupFile(ctx, directory, wrongHash, false); !errors.Is(err, errBackupHashMismatch) {
+		t.Fatalf("la huella indicada incompatible con el manifiesto devolvió %v", err)
+	}
+
+	manifest := filepath.Join(directory, historyBackupManifest)
+	for _, entry := range []string{created.SHA256 + "  otra.db\n", strings.Repeat("x", maxHistoryBackupManifestBytes+1), "  historial.db\n"} {
+		if err := os.WriteFile(manifest, []byte(entry), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := verifyHistoryBackupFile(ctx, directory, "", false); !errors.Is(err, errInvalidBackupManifest) {
+			t.Fatalf("manifiesto inválido aceptado o error inesperado: %v", err)
+		}
+	}
+	if err := os.WriteFile(manifest, []byte(wrongHash+"  historial.db\r\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cancelled := filepath.Join(t.TempDir(), "rechazado")
+	if err := restoreHistory(ctx, directory, cancelled, restoreOptions{}); !errors.Is(err, errBackupHashMismatch) {
+		t.Fatalf("el contenido no coincide con el manifiesto: %v", err)
+	}
+	if _, err := os.Stat(cancelled); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("quedó una copia parcial en el destino: %v", err)
+	}
+	file, err := verifyHistoryBackupFile(ctx, filepath.Join(directory, historyFilename), "", false)
+	if err != nil || file.SHA256 != created.SHA256 {
+		t.Fatalf("la consulta del archivo SQLite devolvió %+v (%v)", file, err)
+	}
+}
+
+func TestBackupVerificationAndRestoreRejectLiveWAL(t *testing.T) {
+	t.Parallel()
+	ctx, directory := t.Context(), t.TempDir()
+	history, err := openHistory(ctx, directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer history.db.Close()
+	a := newApp(history, "127.0.0.1:8080")
+	if _, err := a.persistReport(ctx, "Informe anterior", exampleXML, nil); err != nil {
+		t.Fatal(err)
+	}
+	var mode string
+	if err := history.db.QueryRowContext(ctx, "PRAGMA journal_mode=WAL").Scan(&mode); err != nil || mode != "wal" {
+		t.Fatalf("activar WAL de prueba: %q (%v)", mode, err)
+	}
+	if _, err := history.db.ExecContext(ctx, "PRAGMA wal_autocheckpoint=0; PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
+		t.Fatal(err)
+	}
+	blank, err := verifyHistoryBackupFile(ctx, history.path, "", true)
+	if err != nil || blank.Reports != 1 {
+		t.Fatalf("verificar una base con WAL vacío: %+v (%v)", blank, err)
+	}
+	newID, err := a.persistReport(ctx, "Informe en WAL", exampleXML, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(history.path + "-wal"); err != nil || info.Size() == 0 {
+		t.Fatalf("la prueba no dejó datos en WAL: %v", err)
+	}
+	if _, err := verifyHistoryBackupFile(ctx, history.path, "", false); !errors.Is(err, errBackupSourceWAL) {
+		t.Fatalf("la verificación directa devolvió %v", err)
+	}
+	rejected := filepath.Join(t.TempDir(), "copia incompleta")
+	if err := restoreHistory(ctx, history.path, rejected, restoreOptions{}); !errors.Is(err, errBackupSourceWAL) {
+		t.Fatalf("la restauración directa devolvió %v", err)
+	}
+	if _, err := os.Stat(rejected); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("se creó un destino para el archivo con WAL: %v", err)
+	}
+
+	backup := filepath.Join(t.TempDir(), "instantánea completa")
+	if _, err := createHistoryBackup(ctx, directory, backup); err != nil {
+		t.Fatal(err)
+	}
+	complete, err := verifyHistoryBackupFile(ctx, backup, "", true)
+	if err != nil || complete.Reports != 2 || complete.Evidence.Verified != 4 {
+		t.Fatalf("la instantánea perdió datos del WAL: %+v (%v)", complete, err)
+	}
+	copied, err := openHistoryReadOnly(ctx, backup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer copied.db.Close()
+	if _, err := copied.entry(ctx, newID); err != nil {
+		t.Fatalf("falta el informe guardado más reciente: %v", err)
+	}
+}
+
+func TestBackupVerificationAndRestoreCheckRollbackJournal(t *testing.T) {
+	t.Parallel()
+	ctx, directory := t.Context(), t.TempDir()
+	history, err := openHistory(ctx, directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := newApp(history, "127.0.0.1:8080")
+	_, persistErr := a.persistReport(ctx, "Informe guardado", exampleXML, nil)
+	closeErr := history.db.Close()
+	if err := errors.Join(persistErr, closeErr); err != nil {
+		t.Fatal(err)
+	}
+	journal := history.path + "-journal"
+	header := []byte{0xd9, 0xd5, 0x05, 0xf9, 0x20, 0xa1, 0x63, 0xd7, 1}
+	if err := os.WriteFile(journal, header, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := verifyHistoryBackupFile(ctx, history.path, "", false); !errors.Is(err, errBackupSourceJournal) {
+		t.Fatalf("la verificación con el journal activo devolvió %v", err)
+	}
+	rejected := filepath.Join(t.TempDir(), "copia incompleta")
+	if err := restoreHistory(ctx, history.path, rejected, restoreOptions{}); !errors.Is(err, errBackupSourceJournal) {
+		t.Fatalf("la restauración con el journal activo devolvió %v", err)
+	}
+	if _, err := os.Stat(rejected); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("se creó un destino para el archivo con el journal activo: %v", err)
+	}
+	clear(header[:8])
+	if err := os.WriteFile(journal, header, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	result, err := verifyHistoryBackupFile(ctx, history.path, "", true)
+	if err != nil || result.Reports != 1 || result.Evidence.Verified != 2 {
+		t.Fatalf("verificar una base con journal inactivo: %+v (%v)", result, err)
+	}
+}
+
+func TestVerifyBackupUsesPathRelativeToWorkingDirectory(t *testing.T) {
+	ctx, root := t.Context(), t.TempDir()
+	t.Chdir(root)
+	directory := filepath.Join(root, "historial")
+	history, err := openHistory(ctx, directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := newApp(history, "127.0.0.1:8080")
+	_, persistErr := a.persistReport(ctx, "Informe local", exampleXML, nil)
+	closeErr := history.db.Close()
+	if err := errors.Join(persistErr, closeErr); err != nil {
+		t.Fatal(err)
+	}
+	const backup = "copia de prueba"
+	created, err := createHistoryBackup(ctx, directory, filepath.Join(root, backup))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, input := range []string{backup, filepath.Join(backup, historyFilename)} {
+		result, err := verifyHistoryBackupFile(ctx, input, "", true)
+		if err != nil || result.SHA256 != created.SHA256 || result.Reports != 1 || result.Evidence.Verified != 2 {
+			t.Errorf("verificar la ruta relativa %q: %+v (%v)", input, result, err)
+		}
+	}
+}
+
+func TestBackupRejectsUnreadableDatesBeforeRestore(t *testing.T) {
+	t.Parallel()
+	ctx, source := t.Context(), t.TempDir()
+	history, err := openHistory(ctx, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := newApp(history, "127.0.0.1:8080")
+	_, persistErr := app.persistReport(ctx, "Inventario ficticio", exampleXML, nil)
+	_, insertErr := history.db.ExecContext(ctx, `INSERT INTO scan_runs
+		(id, target, ports, profile_name, state, started_at)
+		VALUES ('fecha-de-prueba', '192.0.2.11', '80', '', 'cancelado', 1000)`)
+	closeErr := history.db.Close()
+	if err := errors.Join(persistErr, insertErr, closeErr); err != nil {
+		t.Fatal(err)
+	}
+	original, err := os.ReadFile(history.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, query := range []string{
+		"UPDATE imports SET imported_at = 'fecha ilegible'",
+		"UPDATE imports SET observed_at = 1.5",
+		"UPDATE scan_runs SET started_at = 'fecha ilegible'",
+		"UPDATE scan_runs SET finished_at = 2.5",
+		"UPDATE imports SET imported_at = 9223372036854775807",
+		"UPDATE scan_runs SET started_at = -9223372036854775808",
+		"UPDATE scan_profiles SET modified_at = 'fecha ilegible' WHERE id = 'web'",
+	} {
+		t.Run(query, func(t *testing.T) {
+			copy := filepath.Join(t.TempDir(), historyFilename)
+			if err := os.WriteFile(copy, original, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			db, err := sql.Open("sqlite", historyDSN(copy, "mode=rw"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, updateErr := db.ExecContext(ctx, query)
+			if err := errors.Join(updateErr, db.Close()); err != nil {
+				t.Fatal(err)
+			}
+			damaged, err := os.ReadFile(copy)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := verifyHistoryBackupFile(ctx, copy, "", true); !errors.Is(err, errInvalidHistoryBackup) ||
+				!strings.Contains(err.Error(), "fechas ilegibles") {
+				t.Fatalf("la comprobación de fechas devolvió %v", err)
+			}
+			target := filepath.Join(t.TempDir(), "recuperación rechazada")
+			if err := restoreHistory(ctx, copy, target, restoreOptions{}); !errors.Is(err, errInvalidHistoryBackup) {
+				t.Fatalf("la recuperación devolvió %v", err)
+			}
+			if _, err := os.Stat(target); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("la recuperación rechazada dejó su carpeta: %v", err)
+			}
+			if after, err := os.ReadFile(copy); err != nil || !bytes.Equal(after, damaged) {
+				t.Fatalf("cambió la copia comprobada: %v", err)
 			}
 		})
 	}

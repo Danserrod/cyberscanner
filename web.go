@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"html/template"
-	"io"
 	"log"
 	"net"
 	"net/http"
@@ -93,10 +92,16 @@ func (a *app) handler() http.Handler {
 	routes.HandleFunc("GET /evidencias/verificar", a.withSession(a.viewEvidenceZipCheck))
 	routes.HandleFunc("POST /evidencias/verificar", a.withSession(a.verifyEvidenceZip))
 	routes.HandleFunc("GET /historial/copia", a.withSession(a.viewBackup))
+	routes.HandleFunc("POST /historial/copia/revisar-evidencias", a.withSession(a.auditCurrentHistory))
+	routes.HandleFunc("GET /historial/copia/caducidad.json", a.withSession(a.downloadRetentionPreview))
+	routes.HandleFunc("POST /historial/copia/caducidad.db", a.withSession(a.downloadRetentionArchive))
+	routes.HandleFunc("GET "+retentionRemovalPath, a.withSession(a.reviewRetentionRemoval))
+	routes.HandleFunc("POST "+retentionRemovalPath, a.withSession(a.confirmRetentionRemoval))
 	routes.HandleFunc("GET /historial/equipo", a.withSession(a.viewHostHistory))
 	routes.HandleFunc("POST /historial/copia", a.withSession(a.downloadHistoryBackup))
 	if a.recovery != nil {
 		routes.HandleFunc("POST /historial/copia/recuperar", a.withSession(a.restoreBackupInBrowser))
+		routes.HandleFunc("POST /historial/copia/verificar", a.withSession(a.verifyBackupInBrowser))
 		routes.HandleFunc("POST /historial/copia/abrir", a.withSession(a.openRecoveredHistory))
 		routes.HandleFunc("POST /historial/copia/cerrar", a.withSession(a.closeRecoveredHistory))
 	}
@@ -130,6 +135,7 @@ func (a *app) handler() http.Handler {
 	routes.HandleFunc("GET /informes/{id}", a.withSession(a.viewReport))
 	routes.HandleFunc("GET /informes/{id}/descargar", a.withSession(a.downloadReport))
 	routes.HandleFunc("GET /informes/{id}/informe.pdf", a.withSession(a.downloadReportPDF))
+	routes.HandleFunc("GET /informes/{id}/inventario.json", a.withSession(a.downloadReportJSON))
 	routes.HandleFunc("GET /informes/{id}/xml", a.withSession(a.downloadOriginal))
 	routes.HandleFunc("GET /informes/{id}/evidencias", a.withSession(a.viewEvidence))
 	routes.HandleFunc("GET /informes/{id}/evidencias.zip", a.withSession(a.downloadEvidence))
@@ -197,12 +203,13 @@ func (a *app) renderHome(w http.ResponseWriter, r *http.Request, status int, mes
 		status = http.StatusUnprocessableEntity
 	}
 	view := struct {
-		History   homeHistory
-		CSRF      string
-		Error     string
-		Scan      scanJob
-		Recovered bool
-	}{History: history, CSRF: a.csrfKey, Error: message, Scan: a.scanner.current(), Recovered: a.recovered}
+		History    homeHistory
+		CSRF       string
+		MaxImports int
+		Error      string
+		Scan       scanJob
+		Recovered  bool
+	}{History: history, CSRF: a.csrfKey, MaxImports: maxImportBatch, Error: message, Scan: a.scanner.current(), Recovered: a.recovered}
 	renderPage(w, status, "home.html", view)
 }
 
@@ -235,40 +242,6 @@ func (a *app) importExample(w http.ResponseWriter, r *http.Request) {
 	a.saveImport(w, r, "nmap-ejemplo.xml", exampleXML)
 }
 
-func (a *app) importXML(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, maxXMLSize+(64<<10))
-	if err := r.ParseMultipartForm(maxXMLSize + (64 << 10)); err != nil {
-		var limit *http.MaxBytesError
-		if errors.As(err, &limit) {
-			a.renderHome(w, r, http.StatusRequestEntityTooLarge, "El archivo supera el límite de 4 MiB.")
-			return
-		}
-		a.renderHome(w, r, http.StatusBadRequest, "Selecciona un archivo XML de Nmap.")
-		return
-	}
-	defer r.MultipartForm.RemoveAll()
-	if !sameToken(r.PostForm.Get("csrf"), a.csrfKey) {
-		http.Error(w, "La solicitud de importación no es válida. Recarga la página.", http.StatusForbidden)
-		return
-	}
-	file, header, err := r.FormFile("xml")
-	if err != nil {
-		a.renderHome(w, r, http.StatusBadRequest, "Selecciona un archivo XML de Nmap.")
-		return
-	}
-	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, maxXMLSize+1))
-	if err != nil {
-		a.renderHome(w, r, http.StatusBadRequest, "No se pudo leer el archivo seleccionado.")
-		return
-	}
-	if len(data) > maxXMLSize {
-		a.renderHome(w, r, http.StatusRequestEntityTooLarge, "El archivo supera el límite de 4 MiB.")
-		return
-	}
-	a.saveImport(w, r, sourceName(header.Filename), data)
-}
-
 func sourceName(name string) string {
 	name = path.Base(strings.ReplaceAll(name, `\`, "/"))
 	name = strings.TrimSpace(strings.Map(func(r rune) rune {
@@ -288,29 +261,26 @@ func sourceName(name string) string {
 
 func (a *app) saveImport(w http.ResponseWriter, r *http.Request, source string, data []byte) {
 	id, err := a.persistReport(r.Context(), source, data, nil)
-	if errors.Is(err, errInvalidInventory) {
-		a.renderHome(w, r, http.StatusUnprocessableEntity, errInvalidInventory.Error())
-		return
-	}
-	if historyStorageFull(err) {
-		log.Printf("CyberScanner: registrar la importación: %v", err)
-		a.renderHome(w, r, http.StatusInsufficientStorage, historyWriteSpaceMessage)
-		return
-	}
 	if err != nil {
-		serverError(w, err)
+		a.renderImportError(w, r, err)
 		return
 	}
 	http.Redirect(w, r, "/informes/"+id, http.StatusSeeOther)
 }
 
-func (a *app) persistReport(ctx context.Context, source string, data []byte, job *scanJob) (string, error) {
+type compiledReport struct {
+	entry   historyEntry
+	xmlHash string
+	html    []byte
+}
+
+func compileReport(source string, data []byte, job *scanJob) (compiledReport, error) {
 	inv, err := readInventory(data)
 	if err != nil {
-		return "", errInvalidInventory
+		return compiledReport{}, errInvalidInventory
 	}
 	if job != nil && inv.Finished.Exit != "success" {
-		return "", errors.New("Nmap no confirmó que el escaneo se completara.")
+		return compiledReport{}, errors.New("Nmap no confirmó que el escaneo se completara.")
 	}
 	entry := historyEntry{
 		ID: rand.Text(), Source: source, Version: inv.Version,
@@ -321,7 +291,7 @@ func (a *app) persistReport(ctx context.Context, source string, data []byte, job
 	if job != nil && len(job.Greetings.Services) != 0 {
 		entry.greetingData, err = json.Marshal(job.Greetings)
 		if err != nil {
-			return "", err
+			return compiledReport{}, err
 		}
 		job.Greetings.apply(&inv)
 	}
@@ -343,17 +313,25 @@ func (a *app) persistReport(ctx context.Context, source string, data []byte, job
 	}
 	var report bytes.Buffer
 	if err := pages.ExecuteTemplate(&report, "report.html", view); err != nil {
+		return compiledReport{}, err
+	}
+	return compiledReport{entry: entry, xmlHash: view.XMLHash, html: report.Bytes()}, nil
+}
+
+func (a *app) persistReport(ctx context.Context, source string, data []byte, job *scanJob) (string, error) {
+	report, err := compileReport(source, data, job)
+	if err != nil {
 		return "", err
 	}
 	if job == nil {
-		err = a.history.save(ctx, entry, view.XMLHash, data, report.Bytes())
+		err = a.history.save(ctx, report.entry, report.xmlHash, data, report.html)
 	} else {
-		err = a.history.saveCompletedScan(ctx, *job, entry, view.XMLHash, data, report.Bytes())
+		err = a.history.saveCompletedScan(ctx, *job, report.entry, report.xmlHash, data, report.html)
 	}
 	if err != nil {
 		return "", err
 	}
-	return entry.ID, nil
+	return report.entry.ID, nil
 }
 
 func (a *app) viewReport(w http.ResponseWriter, r *http.Request) {

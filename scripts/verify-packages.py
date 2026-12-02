@@ -1,0 +1,463 @@
+"""Comprueba los archivos de un candidato y recorre su binario nativo con inventarios ficticios."""
+
+import argparse
+from contextlib import closing, contextmanager
+import datetime
+import hashlib
+from http.cookiejar import CookieJar
+import json
+from pathlib import Path
+import queue
+import re
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import threading
+from urllib.error import HTTPError
+from urllib.parse import urlencode, urlsplit
+from urllib.request import build_opener, HTTPCookieProcessor, ProxyHandler, Request
+import zipfile
+
+
+BINARIES = {"windows": "cyberscanner.exe", "linux": "cyberscanner-linux-amd64"}
+EXAMPLES = ("nmap-ejemplo.xml", "nmap-ejemplo-comparacion.xml")
+NOTICE_BASENAME = re.compile(r"(LICENSE|COPYING|COPYRIGHT|NOTICE|PATENTS)([.-].*)?", re.IGNORECASE)
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def sha256(path):
+    with path.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
+
+
+def package_name(version, target):
+    return f"CyberScanner-{version}-{target}-amd64.zip"
+
+
+def check_binary_target(archive, target, binary, package):
+    with archive.open(binary) as executable:
+        header = executable.read(64)
+        require(len(header) == 64, f"Cabecera incompleta en {package}")
+        if target == "windows":
+            offset = int.from_bytes(header[60:64], "little")
+            require(header[:2] == b"MZ" and 64 <= offset <= (1 << 20),
+                    f"El ejecutable de {package} no tiene una cabecera PE válida.")
+            executable.seek(offset)
+            require(executable.read(6) == b"PE\x00\x00\x64\x86",
+                    f"El ejecutable de {package} no es Windows x86-64.")
+        else:
+            require(header[:6] == b"\x7fELF\x02\x01" and header[18:20] == b"\x3e\x00",
+                    f"El ejecutable de {package} no es Linux x86-64.")
+
+
+def check_module_notices(archive, version, target, package):
+    metadata = archive.read("COMPONENTES.txt").decode("utf-8").splitlines()
+    require(len(metadata) >= 8 and metadata[:2] == [f"CyberScanner {version}", f"Objetivo {target}/amd64"]
+            and metadata[2].startswith("Compilador go") and metadata[3] == "CGO_ENABLED=0"
+            and metadata[4:6] == ["", "Módulos usados por la compilación"], f"Metadatos incorrectos en {package}")
+    try:
+        end = metadata.index("", 6)
+    except ValueError:
+        raise ValueError(f"Falta el cierre de la lista de módulos en {package}.") from None
+    modules = metadata[6:end]
+    require(bool(modules) and len(set(modules)) == len(modules) and
+            all(re.fullmatch(r"[^@\\\s]+@v[0-9][^@\\\s]*", module) for module in modules),
+            f"La lista de módulos de {package} está vacía o contiene entradas no válidas.")
+    names = archive.namelist()
+    for module in modules:
+        prefix = f"licenses/{module}/"
+        require(any(name.startswith(prefix) and NOTICE_BASENAME.fullmatch(name.rsplit("/", 1)[-1])
+                    and archive.getinfo(name).file_size > 0 for name in names),
+                f"Falta un aviso para {module} en {package}")
+        if module.startswith("golang.org/x/image@"):
+            require(prefix + "font/gofont/ttfs/README" in names,
+                    f"Falta el aviso de las fuentes Go en {package}")
+
+
+def check_and_extract(packages, version, platform, work):
+    require(re.fullmatch(r"v\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?", version),
+            f"Versión no válida {version}")
+    manifest = {}
+    for line in (packages / "SHA256SUMS").read_text(encoding="utf-8").splitlines():
+        digest, separator, name = line.partition("  ")
+        require(separator and re.fullmatch(r"[0-9a-f]{64}", digest) and name not in manifest,
+                "SHA256SUMS contiene una entrada no válida o repetida.")
+        manifest[name] = digest
+    expected = {package_name(version, target) for target in BINARIES}
+    require(set(manifest) == expected, "SHA256SUMS debe mencionar los dos ZIP del candidato indicado.")
+
+    work.mkdir()
+    for target, binary in BINARIES.items():
+        name = package_name(version, target)
+        archive_path = packages / name
+        require(sha256(archive_path) == manifest[name], f"SHA-256 distinto en {name}")
+        with zipfile.ZipFile(archive_path) as archive:
+            members = archive.namelist()
+            required = {binary, "README.md", "LICENSE", "CHANGELOG.md", "LICENCIAS.md",
+                        "licenses/Go/LICENSE", "licenses/Go/PATENTS", "COMPONENTES.txt", *(f"examples/{f}" for f in EXAMPLES)}
+            require(required <= set(members) and len(members) == len(set(members)),
+                    f"Contenido incompleto o repetido en {name}")
+            require(archive.testzip() is None, f"Error de CRC en {name}")
+            check_binary_target(archive, target, binary, name)
+            check_module_notices(archive, version, target, name)
+            if target == platform:
+                output = work / binary
+                output.write_bytes(archive.read(binary))
+                output.chmod(0o700)
+                for fixture in EXAMPLES:
+                    (work / fixture).write_bytes(archive.read(f"examples/{fixture}"))
+    return work / BINARIES[platform]
+
+
+def command(binary, *args, status=0):
+    result = subprocess.run([binary, *args], capture_output=True, timeout=20)
+    require(result.returncode == status,
+            f"{args[0]} terminó con código {result.returncode}. {result.stderr.decode('utf-8', 'replace').strip()}")
+    return result.stdout
+
+
+@contextmanager
+def web_session(binary, directory, *args):
+    options = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
+    with subprocess.Popen(
+        [binary, "-port", "0", "-data-dir", str(directory), *args],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", **options,
+    ) as process:
+        lines = queue.Queue()
+
+        def read_launch_url():
+            for line in process.stdout:
+                if line.startswith("http://127.0.0.1:"):
+                    lines.put(line.strip())
+                    return
+            lines.put("")
+
+        threading.Thread(target=read_launch_url, daemon=True).start()
+        try:
+            address = urlsplit(lines.get(timeout=12))
+            require(address.scheme == "http" and address.hostname == "127.0.0.1" and
+                    address.path.startswith("/inicio/"), "El programa no imprimió un enlace de sesión local.")
+            origin = f"http://{address.netloc}"
+            opener = build_opener(ProxyHandler({}), HTTPCookieProcessor(CookieJar()))
+            try:
+                with opener.open(address.geturl(), timeout=12) as response:
+                    require(response.status == 200, "No se pudo iniciar la sesión.")
+            except HTTPError as error:
+                error.close()
+                raise ValueError(f"No se pudo iniciar la sesión. HTTP {error.code}") from None
+
+            def fetch(path, form=None, status=200):
+                body = urlencode(form).encode() if form is not None else None
+                try:
+                    response = opener.open(Request(origin + path, data=body), timeout=15)
+                except HTTPError as error:
+                    response = error
+                with response:
+                    require(response.code == status, f"{path} devolvió HTTP {response.code}, se esperaba {status}.")
+                    return response.read()
+
+            yield fetch
+        finally:
+            process.terminate()
+            try:
+                process.communicate(timeout=8)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.communicate()
+
+
+def read_csrf(page):
+    token = re.search(rb'name="csrf" value="([^"]+)"', page)
+    require(token, "Falta el campo CSRF en el formulario.")
+    return token.group(1).decode("ascii")
+
+
+def exercise_candidate(candidate, root):
+    data = root / "historial de prueba"
+    args = ("-data-dir", str(data))
+    report_xml, comparison_xml = [candidate.parent / name for name in EXAMPLES]
+    imported = json.loads(command(candidate, *args, "-import-xml", report_xml, "-import-xml", comparison_xml, "-import-json"))
+    original, comparison = [row["id"] for row in imported["reports"]]
+    listing = json.loads(command(candidate, *args, "-list-reports"))
+    require({r["id"] for r in listing["reports"]} == {original, comparison}, "Los informes importados no aparecen en el historial.")
+    pristine_digest = sha256(data / "historial.db")
+
+    with web_session(candidate, data) as request:
+        saved_xml = request(f"/informes/{original}/xml")
+        require(saved_xml == report_xml.read_bytes(), "La descarga no conserva el XML original.")
+        prefix = "/comparar?" + urlencode({"base": original, "comparado": comparison})
+        for target, mode in (("2001:db8::20", "address"), ("archivos.example.test", "hostname")):
+            host_cli = command(candidate, *args, "-host-history", target)
+            require(host_cli == request("/historial/equipo?" + urlencode({"q": target, "formato": "json"})),
+                    "El seguimiento web y el de terminal difieren.")
+            doc = json.loads(host_cli)
+            require(doc["lookup"] == mode and doc["unreadable_reports"] == 0, "El seguimiento desvió la consulta.")
+            require(bool(doc["observations"] if mode == "address" else doc["addresses"]),
+                    "El seguimiento carece de datos observados en el ejemplo.")
+        cli_json = command(candidate, *args, "-compare-base", original, "-compare-with", comparison)
+        require(cli_json == request(prefix + "&formato=json"), "La comparación web y la de terminal difieren.")
+        pdf = request(prefix + "&formato=pdf")
+        require(pdf.startswith(b"%PDF-") and pdf.rstrip().endswith(b"%%EOF"), "La descarga no es un PDF.")
+        archive = root / "evidencias.zip"
+        command(candidate, *args, "-export-evidence", original, "-evidence-out", archive)
+        require(archive.read_bytes() == request(f"/informes/{original}/evidencias.zip"), "Los ZIP de evidencias difieren.")
+        require(json.loads(command(candidate, "-verify-evidence", archive))["valid"], "No se verificaron las huellas del ZIP.")
+        exported = command(candidate, *args, "-report-json", original)
+        require(exported == request(f"/informes/{original}/inventario.json"), "El inventario web y el de terminal difieren.")
+        with zipfile.ZipFile(archive) as bundle:
+            require(exported == bundle.read("evidencias.json"), "El inventario difiere del que conserva el ZIP.")
+        page = json.loads(command(candidate, *args, "-list-reports", "-report-page", "2"))
+        require(page["reports"] == listing["reports"] and page["pagination"] == {
+            "total": 2, "matched": 2, "page": 1, "pages": 1,
+        }, "La paginación del listado de informes difiere del historial.")
+
+        audit_bytes = command(candidate, *args, "-audit-history")
+        result = json.loads(audit_bytes)
+        require(result["evidence"] == {"verified": 4, "unrecorded": 0, "changed": 0, "missing": 0},
+                "La auditoría no verificó los cuatro archivos de los informes.")
+        page = request("/historial/copia")
+        route = "/historial/copia/revisar-evidencias"
+        request(route, form={"csrf": "incorrecto"}, status=403)
+        body = request(route, form={"csrf": read_csrf(page)})
+        require("Las huellas registradas coinciden.".encode("utf-8") in body, "La auditoría web no confirmó las huellas.")
+        downloaded = request(route + "?formato=json", form={"csrf": read_csrf(page)})
+        require(downloaded == audit_bytes, "La auditoría JSON del navegador difiere de la terminal.")
+
+    saved = root / "copia del historial"
+    command(candidate, *args, "-backup-dir", saved)
+    backup = saved / "historial.db"
+    checksum = sha256(backup)
+    require((saved / "SHA256SUMS").read_text(encoding="utf-8").strip() == checksum + "  historial.db",
+            "La copia del historial carece de manifiesto válido.")
+    preserve = json.loads(command(candidate, "-verify-backup", saved, "-backup-json", "-backup-evidence", "-backup-sha256", checksum))
+    require(preserve["reports"] == 2 and preserve["evidence"]["verified"] == 4, "La copia no conserva las cuatro evidencias.")
+
+    exercise_selection(candidate, saved, original, root)
+
+    with closing(sqlite3.connect(backup)) as db, db:
+        db.execute("UPDATE imports SET original_xml = ? WHERE id = ?", (b"XML ficticio modificado", original))
+    issues = json.loads(command(candidate, "-data-dir", saved, "-audit-history", status=1))["evidence"]
+    require(issues["issues"] == [{"id": original, "kind": "report_xml", "problem": "changed"}],
+            "La auditoría no señaló el XML ficticio modificado.")
+    rejected = root / "recuperación rechazada"
+    command(candidate, "-restore", backup, "-data-dir", rejected, "-backup-evidence", status=1)
+    command(candidate, "-verify-backup", saved, status=1)
+    require(not rejected.exists(), "La recuperación dejó un destino para la copia rechazada.")
+    with closing(sqlite3.connect(backup)) as db, db:
+        db.execute("UPDATE imports SET report_html = X'' WHERE id = ?", (comparison,))
+    limited = json.loads(command(candidate, "-data-dir", saved, "-audit-history", "-audit-limit", "1", status=1))["evidence"]
+    require(limited["missing"] == limited["changed"] == limited["omitted_issues"] == len(limited["issues"]) == 1,
+            "La auditoría limitada no conserva el recuento completo.")
+    require(sha256(data / "historial.db") == pristine_digest, "El recorrido modificó el historial de origen.")
+
+
+def exercise_selection(candidate, data, report_id, root):
+    cutoff = datetime.datetime.now(datetime.timezone.utc).date() - datetime.timedelta(days=30)
+    cutoff_ms = int(datetime.datetime.combine(cutoff, datetime.time(), datetime.timezone.utc).timestamp() * 1000)
+    database = data / "historial.db"
+    with closing(sqlite3.connect(database)) as db, db:
+        db.execute("UPDATE imports SET imported_at = ? WHERE id = ?", (cutoff_ms - 1, report_id))
+    before = sha256(database)
+    options = ("-data-dir", data, "-retention-days", "30", "-retention-cutoff", cutoff.isoformat())
+    selection = json.loads(command(candidate, *options))
+    require([row["id"] for row in selection["entries"]] == [report_id], "La vista previa seleccionó registros incorrectos.")
+    destination = root / "copia selectiva"
+    command(candidate, *options, "-retention-key", selection["preview"]["archive_key"], "-retention-archive", destination)
+    history = destination / "historial.db"
+    audit = json.loads(command(candidate, "-verify-backup", destination, "-backup-evidence", "-backup-json"))
+    require(audit["reports"] == 1 and audit["evidence"]["verified"] == 2, "La copia selectiva no conserva el informe completo.")
+    require((destination/"SHA256SUMS").read_text(encoding="utf-8").strip() == sha256(history) + "  historial.db",
+            "El manifiesto de la copia selectiva no coincide.")
+    require(sha256(database) == before, "La copia selectiva cambió su historial de origen.")
+
+
+def exercise_retention_removal(candidate, root):
+    data = root / "caducidad de prueba"
+    args = ("-data-dir", data)
+    paths = [candidate.parent / name for name in EXAMPLES]
+    imported = json.loads(command(candidate, *args, "-import-xml", paths[0], "-import-xml", paths[1], "-import-json"))
+    removed, kept = [row["id"] for row in imported["reports"]]
+    cutoff = datetime.datetime.now(datetime.timezone.utc).date() - datetime.timedelta(days=90)
+    cutoff_ms = int(datetime.datetime.combine(cutoff, datetime.time(), datetime.timezone.utc).timestamp() * 1000)
+    database = data / "historial.db"
+    with closing(sqlite3.connect(database)) as db, db:
+        db.execute("UPDATE imports SET imported_at = ?", (cutoff_ms - 1,))
+
+    query = {"antiguedad": "90", "corte": cutoff.isoformat(), "conservar": kept}
+    route = "/historial/copia/caducidad"
+    with web_session(candidate, data) as request:
+        def review():
+            selection = json.loads(request(route + ".json?" + urlencode(query)))
+            require([row["id"] for row in selection["entries"]] == [removed],
+                    "La retirada no respetó el informe protegido.")
+            search = urlencode({**query, "seleccion": selection["preview"]["archive_key"]})
+            path = route + "/retirar?" + search
+            page = request(path)
+            revision = re.search(rb'name="revision" value="([^"]+)"', page)
+            require(revision and kept.encode() in page, "Falta la revisión firmada o el informe protegido.")
+            form = {"csrf": read_csrf(page), "revision": revision.group(1).decode("ascii"), "confirmar": "si"}
+            return path, search, form
+
+        path, _, form = review()
+        request(path, form={"confirmar": "si", "revision": form["revision"]}, status=403)
+        request(path, form={"csrf": form["csrf"], "revision": form["revision"]}, status=422)
+        with closing(sqlite3.connect(database)) as db, db:
+            db.execute("UPDATE imports SET imported_at = ? WHERE id = ?", (cutoff_ms - 2, removed))
+        request(path, form=form, status=409)
+        request(f"/informes/{removed}/xml")
+
+        path, search, form = review()
+        backup = root / "selección antes de retirar.db"
+        backup.write_bytes(request(route + ".db?" + search, form={"csrf": form["csrf"]}))
+        audit = json.loads(command(candidate, "-verify-backup", backup, "-backup-json", "-backup-evidence"))
+        require(audit["reports"] == 1 and audit["evidence"]["verified"] == 2,
+                "La copia anterior a la retirada no conserva las evidencias del informe.")
+        page = request(path, form=form)
+        require(b"Se retiraron los registros de la" in page, "La interfaz no confirmó la retirada.")
+        request(path, form=form, status=409)
+        request(f"/informes/{removed}/xml", status=404)
+        require(request(f"/informes/{kept}/xml") == paths[1].read_bytes(),
+                "La retirada modificó las evidencias del informe protegido.")
+
+
+def exercise_saved_runs_and_profiles(candidate, root):
+    data = root / "perfiles y ejecuciones"
+    args = ("-data-dir", data)
+    profile_name = "Perfil ficticio de auditoría"
+    with web_session(candidate, data) as request:
+        profiles_url = "/perfiles"
+        page = request(profiles_url)
+        request(profiles_url + "/crear", form={
+            "csrf": read_csrf(page), "name": profile_name, "ports": "80,443", "timeout_seconds": "25",
+        })
+        profiles = json.loads(command(candidate, *args, "-list-profiles"))
+        saved, = [row for row in profiles["profiles"] if row["name"] == profile_name]
+        require(saved["revision"] == 1, "El perfil nuevo no conserva su revisión inicial.")
+        exported = command(candidate, *args, "-export-profile", saved["id"])
+        require(exported == request(f'/perfiles/{saved["id"]}/exportar'), "El perfil de terminal difiere del navegador.")
+        require(json.loads(exported) == {
+            "format": "cyberscanner-profile", "version": 1, "name": profile_name, "ports": "80,443",
+            "timeout_seconds": 25, "read_greeting": False, "read_certificate": False,
+        }, "El perfil exportado perdió una opción guardada.")
+        path = root / "perfil portable con espacios.json"
+        command(candidate, *args, "-export-profile", saved["id"], "-profile-out", path)
+        command(candidate, *args, "-export-profile", saved["id"], "-profile-out", path, status=1)
+        require(path.read_bytes() == exported, "La segunda exportación del perfil sustituyó el destino.")
+
+    # El historial ficticio se prepara directamente. Este recorrido no inicia Nmap.
+    database = data / "historial.db"
+    run_id, address = "QA-RECORRIDO-EJECUCION", "192.0.2.52"
+    partial_xml = b'<nmaprun scanner="nmap"><host>'
+    partial_hash = hashlib.sha256(partial_xml).hexdigest()
+    diagnostic = "Diagnóstico de ejecución ficticia"
+    with closing(sqlite3.connect(database)) as db, db:
+        db.executemany(
+            "INSERT INTO scan_runs (id, target, ports, profile_name, state, started_at, finished_at, "
+            "partial_xml, partial_xml_sha256, diagnostic, exit_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                (run_id, address, "80,443", profile_name, "cancelado", 1704067201000, 1704067203250,
+                 partial_xml, partial_hash, diagnostic, 7),
+                ("QA-RECORRIDO-OTRO", address, "80", profile_name, "fallido", 1704067225000, 1704067228000,
+                 None, "", "", None),
+            ],
+        )
+
+    before = sha256(database)
+    with web_session(candidate, data) as request:
+        filtered = command(candidate, *args, "-list-runs", "-run-target", address, "-run-profile", profile_name,
+                           "-run-state", "cancelado", "-run-from", "2024-01-01", "-run-page", "2")
+        query = urlencode({"objetivo": address, "perfil": profile_name, "estado": "cancelado",
+                           "desde": "2024-01-01", "pagina": "2", "formato": "json"})
+        require(filtered == request("/escaneos?" + query), "El listado de ejecuciones difiere del navegador.")
+        document = json.loads(filtered)
+        require({name: document[name] for name in ("total", "matched", "page", "pages")} ==
+                {"total": 2, "matched": 1, "page": 1, "pages": 1}, "La página de ejecuciones perdió un recuento.")
+        job, = document["runs"]
+        require(job["id"] == run_id and job["duration_ms"] == 2250 and job["has_partial_xml"],
+                "El listado de ejecuciones perdió datos de la prueba.")
+
+        archive = root / "evidencias de una ejecución.zip"
+        command(candidate, *args, "-export-run-evidence", run_id, "-evidence-out", archive)
+        require(archive.read_bytes() == request(f"/escaneos/{run_id}/evidencias.zip"), "El ZIP de ejecución difiere del navegador.")
+        require(json.loads(command(candidate, "-verify-evidence", archive))["valid"], "El ZIP de ejecución contiene discrepancias.")
+        with zipfile.ZipFile(archive) as bundle:
+            summary = json.loads(bundle.read("ejecucion.json"))
+            require(summary["id"] == run_id and summary["state"] == "cancelado" and summary["exit_code"] == 7 and
+                    summary["partial_xml_sha256"] == partial_hash, "El ZIP de ejecución perdió la trazabilidad.")
+            require(bundle.read("nmap/resultado-parcial.xml") == partial_xml and
+                    bundle.read("nmap/diagnostico.txt") == (diagnostic + "\n").encode("utf-8"),
+                    "El ZIP de ejecución perdió las evidencias disponibles.")
+    require(sha256(database) == before, "Consultar las ejecuciones cambió el historial ficticio.")
+
+
+def exercise_recovery(previous, candidate, root):
+    source = root / "historial anterior"
+    copy_dir = root / "copia anterior"
+    copy_dir.mkdir()
+    backup = copy_dir / "historial.db"
+    with web_session(previous, source) as request:
+        request("/importar-ejemplo", form={"csrf": read_csrf(request("/"))})
+        backup.write_bytes(request("/historial/copia", form={"csrf": read_csrf(request("/historial/copia"))}))
+    with closing(sqlite3.connect(backup)) as db:
+        report_id, = db.execute("SELECT id FROM imports").fetchone()
+    before = sha256(backup)
+    restored = root / "historial recuperado"
+    (copy_dir / "SHA256SUMS").write_text(before + "  historial.db\n", encoding="utf-8")
+    with web_session(candidate, restored, "-restore", str(copy_dir), "-backup-sha256", before, "-backup-evidence") as request:
+        require(request(f"/informes/{report_id}/xml") == (previous.parent / EXAMPLES[0]).read_bytes(),
+                "La recuperación de la copia anterior no conservó el informe.")
+    require(sha256(backup) == before, "Cambió la copia de origen durante la recuperación.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("packages", type=Path, help="carpeta con los dos ZIP y SHA256SUMS")
+    parser.add_argument("--version", required=True, help="versión del candidato")
+    parser.add_argument("--previous", type=Path, help="carpeta del candidato anterior para probar la recuperación")
+    parser.add_argument("--previous-version", help="versión del candidato anterior")
+    parser.add_argument("--retention-removal", action="store_true", help="verificar la retirada manual en el candidato")
+    args = parser.parse_args()
+    if bool(args.previous) != bool(args.previous_version):
+        parser.error("Usa --previous y --previous-version juntos.")
+    platform = "windows" if sys.platform == "win32" else "linux"
+    if sys.platform not in ("win32", "linux"):
+        parser.error("El recorrido ejecutable está disponible en Windows y Linux x86-64.")
+    try:
+        with tempfile.TemporaryDirectory(prefix="cyberscanner-qa-") as folder:
+            root = Path(folder)
+            candidate = check_and_extract(args.packages, args.version, platform, root / "candidato")
+            require(command(candidate, "-version").decode().strip() == f"CyberScanner {args.version}",
+                    "La versión del binario difiere de la anunciada.")
+            exercise_candidate(candidate, root)
+            exercise_saved_runs_and_profiles(candidate, root)
+            if args.retention_removal:
+                exercise_retention_removal(candidate, root)
+            if args.previous:
+                previous = check_and_extract(args.previous, args.previous_version, platform, root / "anterior")
+                require(command(previous, "-version").decode().strip() == f"CyberScanner {args.previous_version}",
+                        "La versión del binario anterior difiere de la anunciada.")
+                exercise_recovery(previous, candidate, root)
+    except (OSError, ValueError, KeyError, sqlite3.Error, zipfile.BadZipFile, subprocess.TimeoutExpired, queue.Empty) as error:
+        print(f"Validación fallida. {error}", file=sys.stderr)
+        return 1
+    print(json.dumps({"resultado": "PASS", "version": args.version, "copia": args.previous_version,
+                      "zip_verificados": True, "arquitecturas_verificadas": True, "avisos_de_modulos_verificados": True,
+                      "importacion_multiple": True, "comparacion_pdf_y_json": True,
+                      "evidencias_verificadas": True, "auditoria_detecta_cambio": True,
+                      "recuperacion_rechaza_evidencia_modificada": True,
+                      "copia_selectiva_verificada": True, "manifiesto_de_respaldo_verificado": True,
+                      "inventario_json_coincide": True, "informes_paginados": True, "seguimiento_json_coincide": True,
+                      "limite_auditoria_conserva_totales": True, "auditoria_json_coincide": True,
+                      "perfil_web_y_terminal_coinciden": True, "lista_y_zip_de_ejecuciones_coinciden": True,
+                      "retirada_manual": args.retention_removal,
+                      "recuperacion_anterior": bool(args.previous)}, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

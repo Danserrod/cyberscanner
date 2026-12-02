@@ -25,12 +25,12 @@
     {{if .Scan.Active}}<p class="notice"><a href="/escaneos/{{.Scan.ID}}">Ver el escaneo activo</a></p>{{end}}
     <div class="import-grid">
       <section class="panel" aria-labelledby="import-title">
-        <h2 id="import-title">Importar resultado</h2>
+        <h2 id="import-title">Importar resultados</h2>
         <form action="/importar" method="post" enctype="multipart/form-data">
           <input type="hidden" name="csrf" value="{{.CSRF}}">
-          <label for="xml">Archivo XML de Nmap</label>
-          <input id="xml" name="xml" type="file" accept=".xml,text/xml,application/xml" aria-describedby="file-hint" required>
-          <p class="hint" id="file-hint">Hasta 4 MiB.</p>
+          <label for="xml">Archivos XML de Nmap</label>
+          <input id="xml" name="xml" type="file" accept=".xml,text/xml,application/xml" aria-describedby="file-hint" multiple required>
+          <p class="hint" id="file-hint">Hasta {{.MaxImports}} archivos de 4 MiB cada uno.</p>
           <button type="submit">Importar XML</button>
         </form>
       </section>
@@ -53,6 +53,7 @@
       </div>
       {{with .History}}
       {{if .Deleted}}<p class="notice-ok" role="status">Informe eliminado del historial.</p>{{end}}
+      {{if .Imported}}<p class="notice-ok" role="status">{{.Imported}} informes importados.</p>{{end}}
       <dl class="metadata history-summary" aria-label="Uso del historial">
         <div><dt>Informes guardados</dt><dd>{{.Total}}</dd></div>
         <div><dt>HTML y XML guardados</dt><dd>{{.DataSize}}</dd></div>

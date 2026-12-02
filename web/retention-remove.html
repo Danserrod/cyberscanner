@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Revisar retirada de evidencias · CyberScanner</title>
+  <link rel="stylesheet" href="/estilos.css">
+</head>
+<body>
+  <header class="bar"><div class="wrap brand"><a href="/">CyberScanner</a></div></header>
+  <main class="wrap content">
+    <h1>Revisar retirada de evidencias</h1>
+    <section class="panel scan-panel" aria-label="Selección de caducidad">
+      {{if .Error}}
+      <p class="error" role="alert">{{.Error}}</p>
+      {{else}}
+      <p>Se eliminarán de forma permanente los registros seleccionados anteriores al <strong>{{.Day}}</strong>.</p>
+      <dl class="metadata">
+        <div><dt>Informes</dt><dd>{{.Totals.Reports}}</dd></div>
+        <div><dt>Ejecuciones</dt><dd>{{.Totals.Runs}}</dd></div>
+        <div><dt>Evidencias guardadas</dt><dd>{{.Totals.Size}}</dd></div>
+      </dl>
+      {{if .Totals.Reports}}<p>Las comparaciones que utilicen estos informes dejarán de estar disponibles.</p>{{end}}
+      {{if .Excluded}}
+      <p>Registros protegidos para esta retirada y sus evidencias vinculadas</p>
+      <ul>{{range .Excluded}}<li><code>{{.}}</code></li>{{end}}</ul>
+      {{end}}
+      <form action="{{.Archive}}" method="post">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <button class="secondary" type="submit">Descargar copia de la selección</button>
+      </form>
+      <form action="{{.Review}}" method="post">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <input type="hidden" name="revision" value="{{.Confirmation}}">
+        <label class="check"><input type="checkbox" name="confirmar" value="si" required> Confirmo la retirada permanente de esta selección.</label>
+        <button class="danger" type="submit">Retirar registros seleccionados</button>
+      </form>
+      {{end}}
+      <p><a href="{{.Back}}">Volver a la vista previa</a></p>
+    </section>
+  </main>
+</body>
+</html>

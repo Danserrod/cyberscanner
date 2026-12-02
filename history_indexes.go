@@ -24,7 +24,7 @@ var historyIndexes = [...]historyIndex{
 
 var errHistoryObjects = errors.New("el archivo no contiene las tablas e índices de una copia de CyberScanner")
 
-func validateHistoryObjects(ctx context.Context, db *sql.DB, schema int) error {
+func validateHistoryObjects(ctx context.Context, tx *sql.Tx, schema int) error {
 	tables := map[string]bool{"imports": true, "scan_profiles": true, "scan_runs": true}
 	if schema >= 12 {
 		tables["scan_settings"] = true
@@ -36,7 +36,7 @@ func validateHistoryObjects(ctx context.Context, db *sql.DB, schema int) error {
 		}
 	}
 
-	rows, err := db.QueryContext(ctx, `SELECT type, name, coalesce(sql, '') FROM sqlite_schema WHERE name NOT LIKE 'sqlite\_%' ESCAPE '\'`)
+	rows, err := tx.QueryContext(ctx, `SELECT type, name, coalesce(sql, '') FROM sqlite_schema WHERE name NOT LIKE 'sqlite\_%' ESCAPE '\'`)
 	if err != nil {
 		return err
 	}

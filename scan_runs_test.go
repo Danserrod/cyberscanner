@@ -14,6 +14,60 @@ import (
 	"time"
 )
 
+func TestScanRunJSONMatchesWebAndOmitsUnknownEndTime(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	directory := t.TempDir()
+	store, err := openHistory(ctx, directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+	spec, err := parseScan("127.0.0.1", "443")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const recent = "2026-11-14"
+	start := time.Date(2026, time.November, 14, 10, 0, 0, 0, time.UTC)
+	active := scanJob{ID: "activa", Spec: spec, State: "en curso", StartedAt: start}
+	done := scanJob{ID: "finalizada", Spec: spec, State: "en curso", StartedAt: start.Add(-time.Minute)}
+	for _, job := range []scanJob{active, done} {
+		if err := store.beginScan(ctx, job, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	done.State, done.FinishedAt = "cancelado", done.StartedAt.Add(time.Second)
+	if err := store.finishScan(ctx, done, []byte("<nmaprun>")); err != nil {
+		t.Fatal(err)
+	}
+
+	options := scanRunCLIOptions{List: true, Target: "127.0.0.1", From: recent, To: recent}
+	var output bytes.Buffer
+	if err := options.write(ctx, &output, directory); err != nil {
+		t.Fatal(err)
+	}
+	query := url.Values{"objetivo": {"127.0.0.1"}, "desde": {recent}, "hasta": {recent}, "formato": {"json"}}
+	call := localTestHandler(newApp(store, "127.0.0.1:8080"))
+	response := call(http.MethodGet, "/escaneos?"+query.Encode(), nil).Result()
+	if body := assertResponse(t, response, http.StatusOK); body != output.String() {
+		t.Fatal("la descarga web y la consulta JSON difieren")
+	}
+	var document scanRunListDocument
+	if err := json.Unmarshal(output.Bytes(), &document); err != nil {
+		t.Fatal(err)
+	}
+	if document.SchemaVersion != 1 || document.Total != 2 || document.Matched != 2 ||
+		document.Page != 1 || document.Pages != 1 || len(document.Runs) != 2 {
+		t.Fatalf("listado inesperado: %s", output.String())
+	}
+	current, finished := document.Runs[0], document.Runs[1]
+	if current.ID != active.ID || current.DurationMillis != nil || !current.FinishedAt.IsZero() ||
+		finished.ID != done.ID || finished.DurationMillis == nil || *finished.DurationMillis != 1000 ||
+		finished.EvidenceBytes != int64(len("<nmaprun>")) || !finished.HasPartialXML {
+		t.Fatalf("información de ejecución incorrecta: %s", output.String())
+	}
+}
+
 func TestScanHistoryFiltersAndEvidence(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -220,7 +274,7 @@ func TestCompletedScanKeepsEvidenceAfterItsReportIsDeleted(t *testing.T) {
 		summary.DiagnosticFile != diagnosticName || string(files[diagnosticName]) != job.Diagnostic.Output+"\n" {
 		t.Fatalf("datos de ejecución sin informe inesperados: %+v", summary)
 	}
-	check, err := checkEvidenceZip(bytes.NewReader(response.Body.Bytes()), int64(response.Body.Len()))
+	check, err := checkEvidenceZip(t.Context(), bytes.NewReader(response.Body.Bytes()), int64(response.Body.Len()))
 	if err != nil || !check.Valid {
 		t.Fatalf("la verificación del ZIP falló: %+v (%v)", check, err)
 	}

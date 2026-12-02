@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -46,12 +47,17 @@ func TestBrowserRecoverySeparatesHistoryAndReopensCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	uploadRequest := func(session bool, token, origin string, data []byte, complete bool) *http.Request {
+	uploadWithHash := func(session bool, token, origin string, data []byte, complete bool, digest string) *http.Request {
 		t.Helper()
 		var body bytes.Buffer
 		writer := multipart.NewWriter(&body)
 		if err := writer.WriteField("csrf", token); err != nil {
 			t.Fatal(err)
+		}
+		if digest != "" {
+			if err := writer.WriteField("sha256", digest); err != nil {
+				t.Fatal(err)
+			}
 		}
 		file, err := writer.CreateFormFile("copia", "respaldo.db")
 		if err != nil {
@@ -73,6 +79,9 @@ func TestBrowserRecoverySeparatesHistoryAndReopensCopy(t *testing.T) {
 		}
 		return request
 	}
+	uploadRequest := func(session bool, token, origin string, data []byte, complete bool) *http.Request {
+		return uploadWithHash(session, token, origin, data, complete, "")
+	}
 	submit := func(request *http.Request) *http.Response {
 		response := httptest.NewRecorder()
 		a.handler().ServeHTTP(response, request)
@@ -82,11 +91,44 @@ func TestBrowserRecoverySeparatesHistoryAndReopensCopy(t *testing.T) {
 		return submit(uploadRequest(session, token, origin, data, true))
 	}
 	backup := archive.Body.Bytes()
+	verify := func(request *http.Request) *http.Response {
+		request.URL.Path = path + "/verificar"
+		return submit(request)
+	}
+	assertResponse(t, call(http.MethodGet, path, nil).Result(), http.StatusOK, "Verificar copia")
+	originalBytes, err := os.ReadFile(history.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertResponse(t, verify(uploadRequest(false, a.csrfKey, "", backup, true)), http.StatusUnauthorized)
+	assertResponse(t, verify(uploadRequest(true, "token-apócrifo", "", backup, true)), http.StatusForbidden)
+	assertResponse(t, verify(uploadRequest(true, a.csrfKey, "", []byte("copia inválida"), true)),
+		http.StatusUnprocessableEntity, errInvalidHistoryBackup.Error())
+	assertResponse(t, verify(uploadRequest(true, a.csrfKey, "", backup, false)),
+		http.StatusBadRequest, "carga de la copia quedó incompleta")
+	badHash := strings.Repeat("0", 64)
+	goodHash := strings.ToUpper(sha256Hex(backup))
+	assertResponse(t, verify(uploadWithHash(true, a.csrfKey, "", backup, true, "invalida")),
+		http.StatusUnprocessableEntity, errInvalidBackupHash.Error())
+	assertResponse(t, verify(uploadWithHash(true, a.csrfKey, "", backup, true, badHash)),
+		http.StatusUnprocessableEntity, errBackupHashMismatch.Error())
+	assertResponse(t, verify(uploadWithHash(true, a.csrfKey, "", backup, true, goodHash)),
+		http.StatusOK, "La copia es compatible y SQLite confirmó su integridad.", sha256Hex(backup),
+		"<dt>Informes</dt><dd>1</dd>", "<dt>Ejecuciones</dt><dd>0</dd>", "<dt>Perfiles</dt><dd>2</dd>")
+	checkEvidence := uploadWithHash(true, a.csrfKey, "", backup, true, goodHash)
+	checkEvidence.URL.RawQuery = "evidencias=1"
+	assertResponse(t, verify(checkEvidence), http.StatusOK, "Huellas de las evidencias", "<dt>Huellas verificadas</dt><dd>2</dd>")
+	if _, err := os.Stat(a.recovery.root); !os.IsNotExist(err) || a.recovery.active != nil {
+		t.Fatalf("verificar la copia abrió un historial recuperado: %v", err)
+	}
+	if current, err := os.ReadFile(history.path); err != nil || !bytes.Equal(current, originalBytes) {
+		t.Fatalf("verificar la copia modificó el historial activo: %v", err)
+	}
 	assertResponse(t, upload(false, a.csrfKey, "", backup), http.StatusUnauthorized)
 	assertResponse(t, upload(true, "token-apócrifo", "", backup), http.StatusForbidden)
 	assertResponse(t, upload(true, a.csrfKey, "http://127.0.0.1:65535", backup), http.StatusForbidden)
 	large := uploadRequest(true, a.csrfKey, "", nil, true)
-	large.ContentLength = maxBackupUpload + 1
+	large.ContentLength = maxBackupMultipart + 1
 	assertResponse(t, submit(large), http.StatusRequestEntityTooLarge, "256 MiB")
 	if _, err := os.Stat(a.recovery.root); !os.IsNotExist(err) {
 		t.Fatalf("una petición no autorizada creó un destino: %v", err)
@@ -96,10 +138,18 @@ func TestBrowserRecoverySeparatesHistoryAndReopensCopy(t *testing.T) {
 	if entries, err := os.ReadDir(a.recovery.root); err != nil || len(entries) != 0 {
 		t.Fatalf("la validación fallida dejó archivos: %v (%v)", entries, err)
 	}
-	assertResponse(t, upload(true, a.csrfKey, "", backup), http.StatusSeeOther)
+	assertResponse(t, submit(uploadWithHash(true, a.csrfKey, "", backup, true, badHash)),
+		http.StatusUnprocessableEntity, errBackupHashMismatch.Error())
+	if entries, err := os.ReadDir(a.recovery.root); err != nil || len(entries) != 0 || a.recovery.active != nil {
+		t.Fatalf("la huella discordante dejó una recuperación: %v (%v)", entries, err)
+	}
+	assertResponse(t, submit(uploadWithHash(true, a.csrfKey, "", backup, true, goodHash)), http.StatusSeeOther)
 	active := a.recovery.active
 	if active == nil || active.app.cookieName == a.cookieName {
 		t.Fatal("el historial recuperado no tiene una sesión independiente")
+	}
+	if active.entry.Origin == nil || active.entry.Origin.Name != "respaldo.db" || active.entry.Origin.SHA256 != sha256Hex(backup) {
+		t.Fatalf("origen de la sesión recuperada: %+v", active.entry.Origin)
 	}
 	link := active.app.launchURL()
 	info, err := os.Stat(active.app.history.path)
@@ -151,7 +201,7 @@ func TestBrowserRecoverySeparatesHistoryAndReopensCopy(t *testing.T) {
 		t.Fatal("la sesión seguía activa después de cerrar")
 	}
 	assertResponse(t, call(http.MethodGet, path, nil).Result(), http.StatusOK,
-		"Copias recuperadas", active.entry.ID, "· "+size)
+		"Copias recuperadas", active.entry.ID, "· "+size, "respaldo.db", sha256Hex(backup))
 	open := url.Values{"csrf": {a.csrfKey}, "copia": {"../historial"}}
 	assertResponse(t, call(http.MethodPost, path+"/abrir", open).Result(), http.StatusNotFound)
 	open.Set("copia", active.entry.ID)
@@ -160,7 +210,156 @@ func TestBrowserRecoverySeparatesHistoryAndReopensCopy(t *testing.T) {
 		reopened.entry.Folder != active.entry.Folder || reopened.app.launchURL() == link {
 		t.Fatal("no se reabrió la misma copia con una nueva sesión")
 	}
+	if reopened := a.recovery.active; reopened == nil || reopened.entry.Origin == nil ||
+		reopened.entry.Origin.SHA256 != sha256Hex(backup) {
+		t.Fatal("el origen no se conservó al reabrir la copia")
+	}
+	if err := os.Remove(filepath.Join(active.entry.Folder, recoveryOriginFile)); err != nil {
+		t.Fatal(err)
+	}
+	assertResponse(t, call(http.MethodPost, path+"/cerrar", csrf).Result(), http.StatusSeeOther)
+	assertResponse(t, call(http.MethodPost, path+"/abrir", open).Result(), http.StatusSeeOther)
+	if a.recovery.active == nil || a.recovery.active.entry.Origin != nil {
+		t.Fatal("la reapertura de una copia antigua sin metadatos cambió")
+	}
 	if _, err := history.entry(ctx, newID); err != nil {
 		t.Fatalf("el historial original cambió: %v", err)
+	}
+}
+
+func TestRecoveryChecksEvidenceBeforeInstallingCopy(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	history, err := openHistory(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer history.db.Close()
+	a := newApp(history, "127.0.0.1:8080")
+	a.recovery = &browserRecovery{root: filepath.Join(filepath.Dir(history.path), "recuperaciones")}
+	defer a.recovery.shutdown()
+	id, err := a.persistReport(ctx, "Inventario de prueba", exampleXML, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := history.db.ExecContext(ctx, "UPDATE imports SET html_sha256 = '' WHERE id = ?", id); err != nil {
+		t.Fatal(err)
+	}
+	legacy := filepath.Join(t.TempDir(), "sin-huella")
+	if err := restoreHistory(ctx, history.path, legacy, restoreOptions{checkEvidence: true}); err != nil {
+		t.Fatalf("la comprobación rechazó una evidencia histórica sin huella: %v", err)
+	}
+	if _, err := history.db.ExecContext(ctx, "UPDATE imports SET original_xml = ? WHERE id = ?", []byte("XML ficticio cambiado"), id); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(history.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := sha256Hex(data)
+	rejected := filepath.Join(t.TempDir(), "copia rechazada")
+	var evidenceError *restoreEvidenceError
+	if err := restoreHistory(ctx, history.path, rejected, restoreOptions{expectedHash: digest, checkEvidence: true}); !errors.As(err, &evidenceError) || evidenceError.verification.Evidence.Changed != 1 {
+		t.Fatalf("resultado de recuperación inesperado: %v", err)
+	}
+	if _, err := os.Stat(rejected); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("la comprobación dejó el destino de la copia rechazada: %v", err)
+	}
+
+	submit := func(value string) *http.Response {
+		t.Helper()
+		var body bytes.Buffer
+		writer := multipart.NewWriter(&body)
+		for _, field := range []struct{ name, value string }{{"csrf", a.csrfKey}, {"sha256", digest}, {"comprobar_evidencias", value}} {
+			if err := writer.WriteField(field.name, field.value); err != nil {
+				t.Fatal(err)
+			}
+		}
+		part, err := writer.CreateFormFile("copia", "copia de prueba.db")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := part.Write(data); err != nil {
+			t.Fatal(err)
+		}
+		if err := writer.Close(); err != nil {
+			t.Fatal(err)
+		}
+		request := httptest.NewRequest(http.MethodPost, "http://"+a.host+"/historial/copia/recuperar", &body)
+		request.Header.Set("Content-Type", writer.FormDataContentType())
+		request.AddCookie(&http.Cookie{Name: a.cookieName, Value: a.sessionKey})
+		response := httptest.NewRecorder()
+		a.handler().ServeHTTP(response, request)
+		return response.Result()
+	}
+
+	assertResponse(t, submit("no"), http.StatusBadRequest, errInvalidEvidenceOption.Error())
+	assertResponse(t, submit("1"), http.StatusUnprocessableEntity,
+		"La recuperación se detuvo", "<dt>Evidencias modificadas</dt><dd>1</dd>", id, digest)
+	if entries, err := os.ReadDir(a.recovery.root); err != nil || len(entries) != 0 || a.recovery.active != nil {
+		t.Fatalf("la comprobación dejó una recuperación: %v (%v)", entries, err)
+	}
+	if after, err := os.ReadFile(history.path); err != nil || !bytes.Equal(data, after) {
+		t.Fatalf("la recuperación cambió el historial de origen: %v", err)
+	}
+}
+
+func TestBrowserRecoveryReopenUsesCommittedWAL(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	source, err := openHistory(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer source.db.Close()
+	a := newApp(source, "127.0.0.1:8080")
+	reportID, err := a.persistReport(ctx, "Informe de prueba", exampleXML, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recovery := &browserRecovery{root: t.TempDir()}
+	defer recovery.shutdown()
+	id := "20261126T145501Z_" + strings.Repeat("A", 26)
+	directory := filepath.Join(recovery.root, id)
+	if _, err := createHistoryBackup(ctx, filepath.Dir(source.path), directory); err != nil {
+		t.Fatal(err)
+	}
+	writer, err := openHistory(ctx, directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.db.Close()
+	var mode string
+	if err := writer.db.QueryRowContext(ctx, "PRAGMA journal_mode=WAL").Scan(&mode); err != nil || mode != "wal" {
+		t.Fatalf("activar WAL: %q (%v)", mode, err)
+	}
+	if _, err := writer.db.ExecContext(ctx, "PRAGMA wal_autocheckpoint=0; PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
+		t.Fatal(err)
+	}
+	original, err := os.ReadFile(writer.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := writer.db.ExecContext(ctx, "UPDATE imports SET imported_at = 'fecha ilegible'"); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := os.ReadFile(writer.path); err != nil || !bytes.Equal(original, changed) {
+		t.Fatalf("la escritura de prueba no quedó en WAL: %v", err)
+	}
+	if err := recovery.open(ctx, id); !errors.Is(err, errInvalidHistoryBackup) || !strings.Contains(err.Error(), "fechas ilegibles") {
+		t.Fatalf("la reapertura ignoró el cambio confirmado en WAL: %v", err)
+	}
+	if recovery.active != nil {
+		t.Fatal("se abrió una sesión para el historial con fechas ilegibles")
+	}
+	if _, err := writer.db.ExecContext(ctx, "UPDATE imports SET imported_at = 1000"); err != nil {
+		t.Fatal(err)
+	}
+	if err := recovery.open(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	entry, err := recovery.active.app.history.entry(ctx, reportID)
+	if err != nil || entry.ImportedAt.UnixMilli() != 1000 {
+		t.Fatalf("la sesión no abrió la revisión válida del WAL: %+v (%v)", entry, err)
 	}
 }

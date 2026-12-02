@@ -1,0 +1,108 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"io"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type hostObservationDocument struct {
+	ReportID       string    `json:"report_id"`
+	Source         string    `json:"source"`
+	ReferenceAt    time.Time `json:"reference_at"`
+	ReferenceKind  string    `json:"reference_kind"`
+	PreviousReport string    `json:"previous_report_id,omitempty"`
+	Hosts          []host    `json:"hosts"`
+}
+
+type hostHistoryDocument struct {
+	SchemaVersion int                        `json:"schema_version"`
+	Target        string                     `json:"target"`
+	Lookup        string                     `json:"lookup"`
+	Page          int                        `json:"page"`
+	Previous      int                        `json:"previous_page,omitempty"`
+	Next          int                        `json:"next_page,omitempty"`
+	Unreadable    int                        `json:"unreadable_reports"`
+	Addresses     []netip.Addr               `json:"addresses"`
+	Observations  []hostObservationDocument  `json:"observations"`
+	Changes       []comparisonDocumentChange `json:"changes"`
+}
+
+func (page hostHistoryPage) document() hostHistoryDocument {
+	doc := hostHistoryDocument{
+		SchemaVersion: 1, Target: page.Target, Lookup: "address", Page: page.Page, Previous: page.Previous, Next: page.Next,
+		Unreadable: page.Unreadable, Addresses: append([]netip.Addr{}, page.Addresses...),
+		Observations: make([]hostObservationDocument, 0, len(page.Reports)), Changes: comparisonChangesJSON(page.Changes),
+	}
+	if page.ByName {
+		doc.Lookup = "hostname"
+	}
+	for _, report := range page.Reports {
+		dateKind := "scan_started_at"
+		if report.ByImport {
+			dateKind = "recorded_at"
+		}
+		doc.Observations = append(doc.Observations, hostObservationDocument{
+			ReportID: report.ID, Source: report.Source, ReferenceAt: report.Date.UTC(), ReferenceKind: dateKind,
+			PreviousReport: report.PreviousReport, Hosts: report.Hosts,
+		})
+	}
+	return doc
+}
+
+func (page hostHistoryPage) DownloadURL() string {
+	query := url.Values{"q": {page.Target}, "formato": {"json"}}
+	if page.Page > 1 {
+		query.Set("pagina", strconv.Itoa(page.Page))
+	}
+	return "/historial/equipo?" + query.Encode()
+}
+
+func sendHostHistoryJSON(w http.ResponseWriter, page hostHistoryPage) {
+	data, err := json.Marshal(page.document())
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	downloadJSON(w, "seguimiento-equipo.json", append(data, '\n'))
+}
+
+type hostHistoryCLIOptions struct {
+	Target, Page string
+}
+
+func (options *hostHistoryCLIOptions) register(flags *flag.FlagSet) {
+	flags.StringVar(&options.Target, "host-history", "", "consultar el seguimiento por IP o nombre exacto en JSON")
+	flags.StringVar(&options.Page, "host-page", "", "número de página al consultar una IP con -host-history")
+}
+
+func (options hostHistoryCLIOptions) requested() bool {
+	return options.Target != "" || options.Page != ""
+}
+
+func (options hostHistoryCLIOptions) write(ctx context.Context, output io.Writer, directory string) error {
+	if strings.TrimSpace(options.Target) == "" {
+		return errors.New("Indica una IP o el nombre exacto con -host-history.")
+	}
+	history, err := openHistoryReadOnly(ctx, directory)
+	if err != nil {
+		return err
+	}
+	defer history.db.Close()
+	page, err := history.hostHistory(ctx, options.Target, options.Page, true)
+	if err != nil {
+		return err
+	}
+	if page.Error != "" {
+		return errors.New(page.Error)
+	}
+	return json.NewEncoder(output).Encode(page.document())
+}

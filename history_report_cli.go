@@ -1,0 +1,183 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/url"
+	"time"
+)
+
+type historyCLIOptions struct {
+	List                   bool
+	Query, From, To, Ports string
+	Page                   string
+	BySize                 bool
+	Base, Current          string
+	Address                string
+	ReportPDF, ReportJSON  string
+	ComparePDF             bool
+	OutputPath             string
+}
+
+type historyReportListItem struct {
+	ID            string    `json:"id"`
+	Source        string    `json:"source"`
+	RecordedAt    time.Time `json:"recorded_at"`
+	Hosts         int       `json:"hosts"`
+	OpenPorts     int       `json:"open_ports"`
+	EvidenceBytes int64     `json:"evidence_bytes"`
+}
+
+func (options historyCLIOptions) requested() bool {
+	return options.List || options.hasListFilters() || options.ReportPDF != "" || options.ReportJSON != "" || options.OutputPath != "" || options.comparisonRequested()
+}
+
+func (options historyCLIOptions) hasListFilters() bool {
+	return options.Query != "" || options.From != "" || options.To != "" || options.Ports != "" || options.BySize || options.Page != ""
+}
+
+func (options historyCLIOptions) comparisonRequested() bool {
+	return options.Base != "" || options.Current != "" || options.Address != "" || options.ComparePDF
+}
+
+func (options historyCLIOptions) write(ctx context.Context, output io.Writer, directory string) error {
+	exportID := options.ReportPDF
+	export := storedEvidence.reportPDF
+	if options.ReportJSON != "" {
+		if exportID != "" {
+			return errors.New("Usa -report-pdf y -report-json en comandos separados.")
+		}
+		exportID, export = options.ReportJSON, storedEvidence.reportJSON
+	}
+	if options.List && (options.comparisonRequested() || exportID != "") ||
+		exportID != "" && options.comparisonRequested() {
+		return errors.New("Usa el listado, la comparación y la exportación de un informe en comandos separados.")
+	}
+	if !options.List && options.hasListFilters() {
+		return errors.New("Usa los filtros de informes junto con -list-reports.")
+	}
+	if options.OutputPath != "" && exportID == "" && !options.ComparePDF {
+		return errors.New("Usa -report-out junto con -report-pdf, -report-json o -compare-pdf.")
+	}
+	if options.comparisonRequested() && (options.Base == "" || options.Current == "" || options.Base == options.Current) {
+		return errors.New("Indica dos informes diferentes con -compare-base y -compare-with.")
+	}
+	target, err := readComparisonTarget(options.Address)
+	if err != nil {
+		return err
+	}
+	store, err := openHistoryReadOnly(ctx, directory)
+	if err != nil {
+		return err
+	}
+	defer store.db.Close()
+
+	if options.List {
+		return options.writeReportList(ctx, output, store)
+	}
+
+	if exportID != "" {
+		evidence, err := store.evidence(ctx, exportID, false)
+		if errors.Is(err, sql.ErrNoRows) {
+			return errors.New("El informe elegido ya no está disponible en el historial.")
+		}
+		if err != nil {
+			return err
+		}
+		data, err := export(evidence)
+		if err != nil {
+			return err
+		}
+		return writeCLIExport(output, options.OutputPath, data)
+	}
+
+	comparison, err := store.compareStoredReports(ctx, options.Base, options.Current, target)
+	if errors.Is(err, sql.ErrNoRows) {
+		return errors.New("Alguno de los informes elegidos ya no está disponible en el historial.")
+	}
+	if err != nil {
+		return err
+	}
+	if options.ComparePDF {
+		data, err := comparisonPDF(comparison.Base, comparison.Current, comparison.Result, target)
+		if err != nil {
+			return err
+		}
+		return writeCLIExport(output, options.OutputPath, data)
+	}
+	data, err := comparisonJSON(comparison.Base, comparison.Current, comparison.Result, target)
+	if err != nil {
+		return err
+	}
+	_, err = output.Write(append(data, '\n'))
+	return err
+}
+
+type reportListPagination struct {
+	Total   int `json:"total"`
+	Matched int `json:"matched"`
+	Page    int `json:"page"`
+	Pages   int `json:"pages"`
+}
+
+type historyReportListDocument struct {
+	SchemaVersion int                     `json:"schema_version"`
+	Reports       []historyReportListItem `json:"reports"`
+	Pagination    *reportListPagination   `json:"pagination,omitempty"`
+}
+
+func (options historyCLIOptions) writeReportList(ctx context.Context, output io.Writer, store *historyStore) error {
+	query := url.Values{"q": {options.Query}, "desde": {options.From}, "hasta": {options.To}, "puertos": {options.Ports}}
+	if options.BySize {
+		query.Set("orden", "tamano")
+	}
+	filter, err := readHistoryFilter(query)
+	if err != nil {
+		return err
+	}
+	document := historyReportListDocument{SchemaVersion: 1, Reports: []historyReportListItem{}}
+	if options.Page != "" {
+		page, err := readHistoryPage(options.Page)
+		if err != nil {
+			return err
+		}
+		results, err := store.reportPage(ctx, filter, page)
+		if err != nil {
+			return err
+		}
+		document.Pagination = &reportListPagination{
+			Total: results.Total, Matched: results.Matched, Page: results.Page, Pages: results.Pages,
+		}
+		for _, entry := range results.Entries {
+			document.Reports = append(document.Reports, historyReportListItem{
+				ID: entry.ID, Source: entry.Source, RecordedAt: entry.ImportedAt.UTC(),
+				Hosts: entry.Hosts, OpenPorts: entry.OpenPorts, EvidenceBytes: entry.EvidenceBytes,
+			})
+		}
+		return json.NewEncoder(output).Encode(document)
+	}
+	where, args := filter.sqlConditions()
+	const selectSummary = "SELECT id, source, imported_at, hosts, open_ports, " + historyEvidenceSize + " FROM imports"
+	rows, err := store.db.QueryContext(ctx, selectSummary+where+filter.order(), args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var item historyReportListItem
+		var recordedAt int64
+		if err := rows.Scan(&item.ID, &item.Source, &recordedAt, &item.Hosts, &item.OpenPorts, &item.EvidenceBytes); err != nil {
+			return err
+		}
+		item.RecordedAt = time.UnixMilli(recordedAt).UTC()
+		document.Reports = append(document.Reports, item)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	return json.NewEncoder(output).Encode(document)
+}

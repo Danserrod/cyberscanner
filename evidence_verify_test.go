@@ -3,10 +3,15 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"context"
+	"encoding/json"
 	"errors"
+	"math/rand"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -18,7 +23,7 @@ func TestEvidenceZipVerification(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := checkEvidenceZip(bytes.NewReader(verified), int64(len(verified)))
+	result, err := checkEvidenceZip(t.Context(), bytes.NewReader(verified), int64(len(verified)))
 	if err != nil || !result.Valid || len(result.Files) != 2 {
 		t.Fatalf("verificación de un ZIP válido: %+v (%v)", result, err)
 	}
@@ -44,7 +49,7 @@ func TestEvidenceZipVerification(t *testing.T) {
 		{"otro.txt", []byte("fichero añadido")},
 	}
 	changed := makeArchive(entries)
-	result, err = checkEvidenceZip(bytes.NewReader(changed), int64(len(changed)))
+	result, err = checkEvidenceZip(t.Context(), bytes.NewReader(changed), int64(len(changed)))
 	if err != nil || result.Valid || len(result.Files) != 3 {
 		t.Fatalf("verificación de diferencias: %+v (%v)", result, err)
 	}
@@ -64,10 +69,59 @@ func TestEvidenceZipVerification(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			archive := makeArchive(test.files)
-			if _, err := checkEvidenceZip(bytes.NewReader(archive), int64(len(archive))); !errors.Is(err, test.want) {
+			if _, err := checkEvidenceZip(t.Context(), bytes.NewReader(archive), int64(len(archive))); !errors.Is(err, test.want) {
 				t.Fatalf("error inesperado: %v", err)
 			}
 		})
+	}
+}
+
+type interruptedEvidenceZip struct {
+	*bytes.Reader
+	cancel                 context.CancelFunc
+	offset                 int64
+	interrupted            bool
+	readsAfterCancellation int
+}
+
+func (archive *interruptedEvidenceZip) ReadAt(data []byte, offset int64) (int, error) {
+	if archive.interrupted {
+		archive.readsAfterCancellation++
+	}
+	n, err := archive.Reader.ReadAt(data, offset)
+	if offset == archive.offset {
+		archive.interrupted = true
+		archive.cancel()
+	}
+	return n, err
+}
+
+func TestEvidenceZipVerificationStopsDuringRead(t *testing.T) {
+	t.Parallel()
+	dummy := make([]byte, 256<<10)
+	rand.New(rand.NewSource(20261126)).Read(dummy)
+	data, err := zipEvidence([]evidenceFile{{"datos-ficticios.bin", dummy}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	size := int64(len(data))
+	raw, err := zip.NewReader(bytes.NewReader(data), size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	offset, err := raw.File[0].DataOffset()
+	if err != nil || raw.File[0].Name != "datos-ficticios.bin" {
+		t.Fatalf("ubicar los datos dentro del ZIP: %d (%v)", offset, err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	reader := &interruptedEvidenceZip{Reader: bytes.NewReader(data), cancel: cancel, offset: offset}
+	result, err := checkEvidenceZip(ctx, reader, size)
+	if !errors.Is(err, context.Canceled) || result.Valid || len(result.Files) != 0 {
+		t.Fatalf("la verificación cancelada devolvió %+v (%v)", result, err)
+	}
+	if !reader.interrupted || reader.readsAfterCancellation != 0 {
+		t.Fatalf("la verificación siguió leyendo %d veces", reader.readsAfterCancellation)
 	}
 }
 
@@ -120,5 +174,72 @@ func TestEvidenceZipVerificationInBrowser(t *testing.T) {
 		"Todos los archivos coinciden", "mis-evidencias.zip", "ejecucion.json")
 	if entries, err := history.reportPage(t.Context(), historyFilter{}, 1); err != nil || entries.Total != 0 {
 		t.Fatalf("la comprobación cambió el historial: %v (%v)", entries, err)
+	}
+}
+
+func TestEvidenceCLIUsesBrowserArchiveAndManifest(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	directory := t.TempDir()
+	history, err := openHistory(ctx, directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer history.db.Close()
+	app := newApp(history, "127.0.0.1:8080")
+	id, err := app.persistReport(ctx, "Informe de terminal", exampleXML, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "evidencias.zip")
+	export := evidenceCLIOptions{ExportID: id, OutputPath: path}
+	var output bytes.Buffer
+	if valid, err := export.write(ctx, &output, directory); err != nil || !valid {
+		t.Fatalf("no se exportaron las evidencias: %v", err)
+	}
+	created, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response := localTestHandler(app)(http.MethodGet, "/informes/"+id+"/evidencias.zip", nil)
+	if response.Code != http.StatusOK || !bytes.Equal(response.Body.Bytes(), created) {
+		t.Fatal("el ZIP desde terminal difiere del ZIP del navegador")
+	}
+	if valid, err := export.write(ctx, &output, directory); valid || !errors.Is(err, os.ErrExist) {
+		t.Fatalf("la exportación reutilizó el destino: %v", err)
+	}
+	if after, err := os.ReadFile(path); err != nil || !bytes.Equal(created, after) {
+		t.Fatal("la segunda solicitud cambió las evidencias ya exportadas")
+	}
+
+	verify := evidenceCLIOptions{VerifyPath: path}
+	if valid, err := verify.write(ctx, &output, ""); err != nil || !valid {
+		t.Fatalf("no se verificó el ZIP exportado: %v", err)
+	}
+	var report evidenceZipCheck
+	if err := json.Unmarshal(output.Bytes(), &report); err != nil || !report.Valid || len(report.Files) != 3 {
+		t.Fatalf("resultado JSON inesperado: %+v (%v)", report, err)
+	}
+
+	var modified bytes.Buffer
+	writer := zip.NewWriter(&modified)
+	if err := writeZipFile(writer, evidenceManifestName, []byte(sha256Hex(exampleXML)+"  "+evidenceXMLName+"\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeZipFile(writer, evidenceXMLName, []byte("XML de prueba modificado")); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	changed := filepath.Join(filepath.Dir(path), "modificado.zip")
+	if err := os.WriteFile(changed, modified.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	output.Reset()
+	verify.VerifyPath = changed
+	if valid, err := verify.write(ctx, &output, ""); err != nil || valid ||
+		!strings.Contains(output.String(), "Huella distinta") {
+		t.Fatalf("no se informó la huella discordante: %s (%v)", output.String(), err)
 	}
 }

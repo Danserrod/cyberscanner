@@ -8,10 +8,13 @@ Desde la carpeta del proyecto, con PowerShell 7 y Go instalados, ejecuta:
 go mod verify
 go test ./...
 go vet ./...
-pwsh -File ./scripts/package.ps1 -Version v0.1.0-rc.30
+$version = 'v0.1.0-rc.77'
+pwsh -File ./scripts/package.ps1 -Version $version -OutputDirectory "./dist/paquetes/$version"
 ```
 
-El script genera dos ZIP x86-64 y `SHA256SUMS` en `dist/paquetes`. Puedes pasar `-GoCommand` con la ruta de un compilador concreto y `-OutputDirectory` con otra carpeta. Se registra la versión de Go y la lista de módulos por plataforma dentro de cada paquete.
+El script genera dos ZIP x86-64 y `SHA256SUMS` en `dist/paquetes`. Puedes pasar `-GoCommand` con la ruta de un compilador concreto y `-OutputDirectory` con otra carpeta. Se registra la versión de Go y la lista de módulos por plataforma dentro de cada paquete. Cada compilación prepara sus propios binarios y ZIP. Los ejecutables de `dist` se guardan al final del empaquetado.
+
+Para cotejar compilaciones, usa los mismos bytes de origen. Las plantillas incrustadas conservan los finales de línea definidos en `.gitattributes`.
 
 ## Repetir la batería en Windows
 
@@ -20,6 +23,31 @@ pwsh -File ./scripts/test-windows.ps1 -Runs 6 -OutputDirectory ./qa/windows
 ```
 
 Cada tanda usa una semilla independiente. La carpeta de resultados contiene la salida completa de Go por tanda y un `resultado.json` con las semillas, los recuentos y el nombre de las pruebas que fallaron. Usa `-GoCommand` si el compilador está en una ruta distinta.
+
+## Ejecutar la batería compilada en Kali
+
+Usa Go para generar el binario de pruebas y Python 3.11 o posterior para ejecutar las tandas y conservar el acta. En Kali puedes ejecutar:
+
+```sh
+go test -c -o /tmp/cyberscanner.test .
+python3 scripts/test-suite.py /tmp/cyberscanner.test qa/kali --runs 6
+```
+
+Para compilar la batería desde Windows, establece `GOOS=linux`, `GOARCH=amd64` y `CGO_ENABLED=0` antes de `go test -c`. Traslada el binario y `scripts/test-suite.py` a Kali y da permiso de ejecución al binario con `chmod +x`. La prueba de comparación lleva su XML integrado y la batería se puede ejecutar desde otra carpeta.
+
+Si el binario viene de una carpeta compartida con VirtualBox, ejecuta las tandas y guarda sus registros en el disco de Kali antes de copiarlos al anfitrión. El acta `resultado.json` registra el sistema, la huella del binario, las semillas, los recuentos, la duración de cada tanda y los nombres de las pruebas fallidas u omitidas. Si una tanda se interrumpe, el acta registra si agotó el plazo y las pruebas que Go dejó en ejecución. Si el proceso terminó antes de emitir ese listado, el acta usa el registro parcial. También conserva `GOMAXPROCS` cuando se fija en el entorno. Puedes fijar cada semilla con `--seed` y el recuento esperado con `--expected`.
+
+## Verificar los ZIP en Windows y Linux
+
+Con Python 3.11 o posterior, pasa al verificador la carpeta que contiene ambos ZIP y su manifiesto. Ejecuta el recorrido en cada plataforma de la matriz.
+
+```sh
+python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.77 --version v0.1.0-rc.77 --previous dist/paquetes/v0.1.0-rc.75 --previous-version v0.1.0-rc.75 --retention-removal
+```
+
+Cambia las rutas por las carpetas de los paquetes que estás comprobando. Si omites `--previous` y `--previous-version`, el recorrido usa únicamente el candidato. El verificador comprueba los manifiestos, la integridad de los archivos ZIP, la arquitectura de ambos ejecutables y los avisos de cada módulo declarado. Ejecuta el binario nativo en una carpeta temporal con XML ficticios y verifica la importación, la comparación, los PDF, las evidencias y las copias. También coteja la salida del navegador y la terminal al exportar perfiles, listados de ejecuciones y evidencias parciales. Emite un acta JSON al completar las comprobaciones.
+
+Con `--retention-removal`, verifica la retirada manual en un historial ficticio. Comprueba la confirmación, el rechazo de una revisión obsoleta, la copia anterior a la retirada y la conservación de un informe protegido.
 
 ## Validar antes de publicar
 

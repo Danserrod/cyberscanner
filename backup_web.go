@@ -10,6 +10,18 @@ import (
 	"time"
 )
 
+const backupTransferTimeout = 5 * time.Minute
+
+// Las operaciones sobre una copia pueden requerir más tiempo que una respuesta HTML.
+func extendBackupTransfer(w http.ResponseWriter, upload bool) {
+	controller := http.NewResponseController(w)
+	deadline := time.Now().Add(backupTransferTimeout)
+	if upload {
+		_ = controller.SetReadDeadline(deadline)
+	}
+	_ = controller.SetWriteDeadline(deadline)
+}
+
 func (a *app) viewBackup(w http.ResponseWriter, r *http.Request) {
 	a.renderBackup(w, r, http.StatusOK, "")
 }
@@ -27,6 +39,7 @@ func (a *app) downloadHistoryBackup(w http.ResponseWriter, r *http.Request) {
 	if !a.checkForm(w, r) {
 		return
 	}
+	extendBackupTransfer(w, false)
 	temp, err := os.CreateTemp("", "cyberscanner-historial-*.db")
 	if err != nil {
 		a.backupWriteError(w, r, err)
@@ -48,6 +61,11 @@ func (a *app) downloadHistoryBackup(w http.ResponseWriter, r *http.Request) {
 		a.backupWriteError(w, r, err)
 		return
 	}
+	name := "CyberScanner-historial-" + time.Now().UTC().Format("20060102T150405Z") + ".db"
+	sendHistoryBackup(w, path, name)
+}
+
+func sendHistoryBackup(w http.ResponseWriter, path, name string) {
 	backup, err := os.Open(path)
 	if err != nil {
 		serverError(w, err)
@@ -60,7 +78,6 @@ func (a *app) downloadHistoryBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	name := "CyberScanner-historial-" + time.Now().UTC().Format("20060102T150405Z") + ".db"
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
 	w.Header().Set("Content-Length", strconv.FormatInt(info.Size(), 10))

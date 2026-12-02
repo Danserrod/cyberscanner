@@ -52,7 +52,10 @@ func (a *app) verifyEvidenceZip(w http.ResponseWriter, r *http.Request) {
 		renderPage(w, http.StatusRequestEntityTooLarge, "evidence-verify.html", page)
 		return
 	}
-	result, err := checkEvidenceZip(file, header.Size)
+	result, err := checkEvidenceZip(r.Context(), file, header.Size)
+	if r.Context().Err() != nil {
+		return
+	}
 	if err != nil {
 		page.Error = err.Error()
 		renderPage(w, http.StatusUnprocessableEntity, "evidence-verify.html", page)

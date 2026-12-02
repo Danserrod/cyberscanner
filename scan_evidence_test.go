@@ -42,6 +42,14 @@ func TestScanPartialXMLChecksSavedFingerprint(t *testing.T) {
 		if response.Code != http.StatusOK {
 			t.Fatalf("descarga de evidencias: %d %s", response.Code, response.Body)
 		}
+		var output bytes.Buffer
+		options := evidenceCLIOptions{RunID: job.ID}
+		if valid, err := options.write(ctx, &output, filepath.Dir(a.history.path)); err != nil || !valid {
+			t.Fatalf("exportación desde terminal: %t, %v", valid, err)
+		}
+		if !bytes.Equal(output.Bytes(), response.Body.Bytes()) {
+			t.Fatal("los ZIP de la ejecución difieren")
+		}
 		files := readTestZip(t, response.Body.Bytes())
 		var summary scanRunSummary
 		if err := json.Unmarshal(files[runSummaryName], &summary); err != nil {
@@ -94,7 +102,7 @@ func TestScanPartialXMLChecksSavedFingerprint(t *testing.T) {
 		t.Fatal(err)
 	}
 	restored := filepath.Join(root, "restaurado")
-	if err := restoreHistory(ctx, backup, restored); err != nil {
+	if err := restoreHistory(ctx, backup, restored, restoreOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	newStore, err := openHistory(ctx, restored)

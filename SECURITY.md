@@ -2,7 +2,7 @@
 
 ## Enviar un informe privado
 
-En la página de avisos de seguridad de CyberScanner, selecciona **Report a vulnerability** cuando el botón esté disponible. GitHub abrirá un formulario privado para comunicarte con el mantenedor. [Avisos de seguridad de CyberScanner](https://github.com/Danserrod/cyberscanner/security/advisories)
+Inicia sesión en GitHub y abre **Report a vulnerability** para enviar el informe de forma privada al mantenedor. [Formulario privado de CyberScanner](https://github.com/Danserrod/cyberscanner/security/advisories/new)
 
 Si el formulario no está disponible, abre una incidencia que solo pida un contacto privado. Reserva para ese contacto la descripción del fallo y cualquier archivo adjunto.
 

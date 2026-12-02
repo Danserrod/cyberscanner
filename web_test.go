@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -248,5 +250,127 @@ func localTestHandler(a *app) func(string, string, url.Values) *httptest.Respons
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, request)
 		return response
+	}
+}
+
+func TestImportBatchIsAtomic(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	history, err := openHistory(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer history.db.Close()
+	a := newApp(history, "127.0.0.1:8080")
+
+	type uploadFile struct {
+		name string
+		data []byte
+	}
+	importFiles := func(files ...uploadFile) *httptest.ResponseRecorder {
+		t.Helper()
+		var body bytes.Buffer
+		writer := multipart.NewWriter(&body)
+		if err := writer.WriteField("csrf", a.csrfKey); err != nil {
+			t.Fatal(err)
+		}
+		for _, file := range files {
+			part, err := writer.CreateFormFile("xml", file.name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := part.Write(file.data); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := writer.Close(); err != nil {
+			t.Fatal(err)
+		}
+		request := httptest.NewRequest(http.MethodPost, "http://"+a.host+"/importar", &body)
+		request.Header.Set("Content-Type", writer.FormDataContentType())
+		request.AddCookie(&http.Cookie{Name: a.cookieName, Value: a.sessionKey})
+		response := httptest.NewRecorder()
+		a.handler().ServeHTTP(response, request)
+		return response
+	}
+
+	first := uploadFile{name: "primero.xml", data: exampleXML}
+	second := uploadFile{name: "segundo.xml", data: exampleXML}
+	assertResponse(t, importFiles(first, uploadFile{name: "incompleto.xml", data: []byte("<nmaprun>")}).Result(),
+		http.StatusUnprocessableEntity, "incompleto.xml")
+	var count int
+	if err := history.db.QueryRowContext(ctx, "SELECT count(*) FROM imports").Scan(&count); err != nil || count != 0 {
+		t.Fatalf("un lote inválido guardó %d informes (%v)", count, err)
+	}
+	response := importFiles(first, second).Result()
+	if response.Header.Get("Location") != "/?importados=2#historial" {
+		t.Fatalf("destino de la importación: %v", response.Header)
+	}
+	assertResponse(t, response, http.StatusSeeOther)
+	assertResponse(t, localTestHandler(a)(http.MethodGet, "/?importados=2", nil).Result(),
+		http.StatusOK, "2 informes importados.", first.name, second.name, "multiple")
+
+	for _, file := range []uploadFile{first, second} {
+		var id string
+		if err := history.db.QueryRowContext(ctx, "SELECT id FROM imports WHERE source = ?", file.name).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		original, err := history.original(ctx, id)
+		if err != nil || !bytes.Equal(original, file.data) {
+			t.Fatalf("el XML original de %s cambió: %v", file.name, err)
+		}
+	}
+	if _, err := history.db.ExecContext(ctx, `CREATE TRIGGER test_import_failure BEFORE INSERT ON imports
+		WHEN NEW.source = 'rechazado.xml' BEGIN SELECT RAISE(ABORT, 'fallo de prueba'); END`); err != nil {
+		t.Fatal(err)
+	}
+	assertResponse(t, importFiles(first, uploadFile{name: "rechazado.xml", data: exampleXML}).Result(),
+		http.StatusInternalServerError)
+	if err := history.db.QueryRowContext(ctx, "SELECT count(*) FROM imports").Scan(&count); err != nil || count != 2 {
+		t.Fatalf("un fallo de escritura dejó %d informes (%v)", count, err)
+	}
+	tooMany := make([]uploadFile, maxImportBatch+1)
+	for i := range tooMany {
+		tooMany[i] = first
+	}
+	assertResponse(t, importFiles(tooMany...).Result(), http.StatusRequestEntityTooLarge, "Selecciona hasta 8 archivos")
+}
+
+func TestImportXMLPathsUsesSameAtomicHistory(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	root := t.TempDir()
+	first := filepath.Join(root, "primer XML.xml")
+	second := filepath.Join(root, "segundo XML.xml")
+	truncated := filepath.Join(root, "truncado.xml")
+	data := bytes.Replace(exampleXML, []byte("web.example.test"), []byte("segundo.example.test"), 1)
+	for name, contents := range map[string][]byte{first: exampleXML, second: data, truncated: []byte("<nmaprun>")} {
+		if err := os.WriteFile(name, contents, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	directory := filepath.Join(root, "historial importado")
+	entries, err := importXMLPaths(ctx, directory, xmlPaths{first, second})
+	if err != nil || len(entries) != 2 || entries[0].ID == entries[1].ID ||
+		entries[0].Source != filepath.Base(first) || entries[1].Source != filepath.Base(second) {
+		t.Fatalf("lote por terminal inesperado: %+v (%v)", entries, err)
+	}
+	if _, err := importXMLPaths(ctx, directory, xmlPaths{first, truncated}); !errors.Is(err, errInvalidInventory) {
+		t.Fatalf("se aceptó un lote con un informe truncado: %v", err)
+	}
+	history, err := openHistory(ctx, directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer history.db.Close()
+	var count int
+	if err := history.db.QueryRowContext(ctx, "SELECT count(*) FROM imports").Scan(&count); err != nil || count != 2 {
+		t.Fatalf("el lote inválido alteró el historial: %d informes (%v)", count, err)
+	}
+	for i, want := range [][]byte{exampleXML, data} {
+		stored, err := history.original(ctx, entries[i].ID)
+		if err != nil || !bytes.Equal(stored, want) {
+			t.Fatalf("el resultado %d no conservó su XML original: %v", i, err)
+		}
 	}
 }

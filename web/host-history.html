@@ -25,6 +25,7 @@
       <button type="submit">Ver observaciones</button>
     </form>
     {{if and .Target (not .Error)}}
+    <p><a href="{{.DownloadURL}}">Descargar seguimiento en JSON</a></p>
     {{if .Unreadable}}<p class="hint">Informes que no se pudieron leer o verificar: {{.Unreadable}}.</p>{{end}}
     {{if .ByName}}
       {{if .Addresses}}

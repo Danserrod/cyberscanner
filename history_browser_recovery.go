@@ -35,6 +35,7 @@ type browserRecovery struct {
 type recoveryEntry struct {
 	ID, Folder string
 	DBBytes    int64
+	Origin     *recoveryOrigin
 }
 
 func (entry recoveryEntry) DBSize() string { return formatByteSize(entry.DBBytes) }
@@ -79,14 +80,16 @@ func (recovery *browserRecovery) entries() ([]recoveryEntry, error) {
 		}
 		folder := filepath.Join(recovery.root, file.Name())
 		if info, err := os.Lstat(filepath.Join(folder, historyFilename)); err == nil && info.Mode().IsRegular() {
-			entries = append(entries, recoveryEntry{ID: file.Name(), Folder: folder, DBBytes: info.Size()})
+			entries = append(entries, recoveryEntry{
+				ID: file.Name(), Folder: folder, DBBytes: info.Size(), Origin: readRecoveryOrigin(folder),
+			})
 		}
 	}
 	slices.Reverse(entries)
 	return entries, nil
 }
 
-func (recovery *browserRecovery) restore(ctx context.Context, input io.Reader) error {
+func (recovery *browserRecovery) restore(ctx context.Context, input io.Reader, filename string, options restoreOptions) error {
 	if !recovery.mu.TryLock() {
 		return errRecoveryBusy
 	}
@@ -109,8 +112,17 @@ func (recovery *browserRecovery) restore(ctx context.Context, input io.Reader) e
 	}
 	id := time.Now().UTC().Format(recoveryDate) + "_" + rand.Text()
 	entry := recoveryEntry{ID: id, Folder: filepath.Join(recovery.root, id)}
-	if err := restoreHistoryFromReader(ctx, input, entry.Folder); err != nil {
+	digest, err := restoreHistoryFromReader(ctx, input, entry.Folder, options)
+	if err != nil {
 		return err
+	}
+	origin := recoveryOrigin{SchemaVersion: 1, Name: recoveryOriginName(filename), SHA256: digest}
+	if origin.Name != "" {
+		if err := saveRecoveryOrigin(entry.Folder, origin); err != nil {
+			log.Printf("CyberScanner: guardar el origen de la copia recuperada: %v", err)
+		} else {
+			entry.Origin = &origin
+		}
 	}
 	recovery.active, err = startRecoveredSession(ctx, entry)
 	if err != nil {

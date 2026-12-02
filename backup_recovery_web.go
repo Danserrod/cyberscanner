@@ -4,13 +4,26 @@ import (
 	"errors"
 	"io"
 	"log"
+	"mime/multipart"
 	"net/http"
 )
 
-const maxBackupUpload = 256 << 20
+const (
+	maxBackupUpload    = 256 << 20
+	maxBackupMultipart = maxBackupUpload + (64 << 10)
+)
+
+var errInvalidEvidenceOption = errors.New("La opción de comprobar evidencias no es válida.")
+
+type backupUpload struct {
+	data     io.Reader
+	filename string
+	options  restoreOptions
+}
 
 type backupPage struct {
 	CSRF, Error      string
+	Verified         *backupVerification
 	RestoreAvailable bool
 	Busy             bool
 	Entries          []recoveryEntry
@@ -18,11 +31,22 @@ type backupPage struct {
 	OpenURL          string
 	RecoveredDBSize  string
 	Storage          *historyStorage
+	Retention        retentionPage
 }
 
 func (a *app) renderBackup(w http.ResponseWriter, r *http.Request, status int, message string) {
-	page := backupPage{CSRF: a.csrfKey, Error: message, RestoreAvailable: a.recovery != nil}
+	a.renderBackupResult(w, r, status, message, nil)
+}
+
+func (a *app) renderBackupResult(w http.ResponseWriter, r *http.Request, status int, message string, verified *backupVerification) {
+	page := backupPage{
+		CSRF: a.csrfKey, Error: message, Verified: verified, RestoreAvailable: a.recovery != nil,
+		Retention: retentionPage{Days: defaultRetentionDays, MaxDays: maxRetentionDays},
+	}
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
+		if status == http.StatusOK {
+			status = a.viewRetention(r, &page.Retention)
+		}
 		storage, err := a.history.storage(r.Context())
 		if err == nil {
 			page.Storage = &storage
@@ -60,41 +84,116 @@ func (a *app) renderBackup(w http.ResponseWriter, r *http.Request, status int, m
 }
 
 func (a *app) restoreBackupInBrowser(w http.ResponseWriter, r *http.Request) {
-	if r.ContentLength > maxBackupUpload {
-		a.recoveryResult(w, r, &http.MaxBytesError{Limit: maxBackupUpload})
+	if upload := a.readBackupUpload(w, r); upload != nil {
+		upload.options.issueLimit = webEvidenceIssueLimit
+		a.recoveryResult(w, r, a.recovery.restore(r.Context(), upload.data, upload.filename, upload.options))
+	}
+}
+
+func (a *app) verifyBackupInBrowser(w http.ResponseWriter, r *http.Request) {
+	upload := a.readBackupUpload(w, r)
+	if upload == nil {
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, maxBackupUpload)
+	details, err := verifyHistoryBackupFromReader(r.Context(), upload.data, upload.options.expectedHash, upload.options.checkEvidence || r.URL.Query().Get("evidencias") == "1")
+	switch {
+	case err == nil:
+		status := http.StatusOK
+		if details.Evidence.HasIssues() {
+			status = http.StatusUnprocessableEntity
+		}
+		a.renderBackupResult(w, r, status, "", &details)
+	case historyStorageFull(err):
+		log.Printf("CyberScanner: preparar la copia para verificar: %v", err)
+		a.renderBackup(w, r, http.StatusInsufficientStorage, "No hay espacio suficiente en el volumen de la carpeta temporal para verificar la copia.")
+	default:
+		var limit *http.MaxBytesError
+		if errors.As(err, &limit) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, errInvalidHistoryBackup) || errors.Is(err, errBackupHashMismatch) {
+			a.recoveryResult(w, r, err)
+			return
+		}
+		log.Printf("CyberScanner: verificar la copia: %v", err)
+		a.renderBackup(w, r, http.StatusInternalServerError, "No se pudo verificar la copia. Consulta la terminal.")
+	}
+}
+
+func (a *app) readBackupUpload(w http.ResponseWriter, r *http.Request) *backupUpload {
+	if r.ContentLength > maxBackupMultipart {
+		a.recoveryResult(w, r, &http.MaxBytesError{Limit: maxBackupUpload})
+		return nil
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxBackupMultipart)
 	parts, err := r.MultipartReader()
 	if err != nil {
 		a.renderBackup(w, r, http.StatusBadRequest, "Selecciona un archivo de copia del historial.")
-		return
+		return nil
 	}
 	csrf, err := parts.NextPart()
 	if err != nil || csrf.FormName() != "csrf" {
 		http.Error(w, "La solicitud no es válida. Recarga la página.", http.StatusForbidden)
-		return
+		return nil
 	}
 	token, err := io.ReadAll(io.LimitReader(csrf, 128))
 	if err != nil || !sameToken(string(token), a.csrfKey) {
 		http.Error(w, "La solicitud no es válida. Recarga la página.", http.StatusForbidden)
-		return
+		return nil
 	}
-	file, err := parts.NextPart()
+	extendBackupTransfer(w, true)
+	file, options, err := backupFilePart(parts)
 	if err != nil {
 		var limit *http.MaxBytesError
-		if errors.As(err, &limit) || errors.Is(err, io.ErrUnexpectedEOF) {
+		if errors.As(err, &limit) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, errInvalidBackupHash) ||
+			errors.Is(err, errInvalidEvidenceOption) {
 			a.recoveryResult(w, r, err)
-			return
+			return nil
 		}
 		a.renderBackup(w, r, http.StatusBadRequest, "Selecciona un archivo de copia del historial.")
-		return
+		return nil
 	}
 	if file.FormName() != "copia" || file.FileName() == "" {
 		a.renderBackup(w, r, http.StatusBadRequest, "Selecciona un archivo de copia del historial.")
-		return
+		return nil
 	}
-	a.recoveryResult(w, r, a.recovery.restore(r.Context(), file))
+	return &backupUpload{
+		data: http.MaxBytesReader(w, file, maxBackupUpload), filename: file.FileName(), options: options,
+	}
+}
+
+func backupFilePart(parts *multipart.Reader) (*multipart.Part, restoreOptions, error) {
+	var options restoreOptions
+	part, err := parts.NextPart()
+	if err != nil {
+		return nil, options, err
+	}
+	if part.FormName() == "sha256" {
+		raw, err := io.ReadAll(io.LimitReader(part, 65))
+		if err != nil {
+			return nil, options, err
+		}
+		if len(raw) > 64 {
+			return nil, options, errInvalidBackupHash
+		}
+		options.expectedHash, err = parseBackupHash(string(raw))
+		if err != nil {
+			return nil, options, err
+		}
+		part, err = parts.NextPart()
+		if err != nil {
+			return nil, options, err
+		}
+	}
+	if part.FormName() == "comprobar_evidencias" {
+		raw, err := io.ReadAll(io.LimitReader(part, 2))
+		if err != nil {
+			return nil, options, err
+		}
+		if string(raw) != "1" || part.FileName() != "" {
+			return nil, options, errInvalidEvidenceOption
+		}
+		options.checkEvidence = true
+		part, err = parts.NextPart()
+	}
+	return part, options, err
 }
 
 func (a *app) openRecoveredHistory(w http.ResponseWriter, r *http.Request) {
@@ -111,6 +210,7 @@ func (a *app) closeRecoveredHistory(w http.ResponseWriter, r *http.Request) {
 
 func (a *app) recoveryResult(w http.ResponseWriter, r *http.Request, err error) {
 	var limit *http.MaxBytesError
+	var evidenceError *restoreEvidenceError
 	switch {
 	case err == nil:
 		http.Redirect(w, r, "/historial/copia", http.StatusSeeOther)
@@ -118,7 +218,11 @@ func (a *app) recoveryResult(w http.ResponseWriter, r *http.Request, err error) 
 		a.renderBackup(w, r, http.StatusRequestEntityTooLarge, "La carga supera 256 MiB. Usa la opción de terminal para abrir esta copia.")
 	case errors.Is(err, io.ErrUnexpectedEOF):
 		a.renderBackup(w, r, http.StatusBadRequest, "La carga de la copia quedó incompleta. Selecciona el archivo y vuelve a intentarlo.")
-	case errors.Is(err, errInvalidHistoryBackup):
+	case errors.Is(err, errInvalidEvidenceOption):
+		a.renderBackup(w, r, http.StatusBadRequest, err.Error())
+	case errors.As(err, &evidenceError):
+		a.renderBackupResult(w, r, http.StatusUnprocessableEntity, err.Error(), &evidenceError.verification)
+	case errors.Is(err, errInvalidHistoryBackup), errors.Is(err, errInvalidBackupHash), errors.Is(err, errBackupHashMismatch):
 		a.renderBackup(w, r, http.StatusUnprocessableEntity, err.Error())
 	case errors.Is(err, errRecoveryBusy), errors.Is(err, errRecoveryOpen):
 		a.renderBackup(w, r, http.StatusConflict, err.Error())

@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -30,12 +31,15 @@ var (
 )
 
 type evidenceZipCheck struct {
-	Files []evidenceZipFileCheck
-	Valid bool
+	Files []evidenceZipFileCheck `json:"files"`
+	Valid bool                   `json:"valid"`
 }
 
 type evidenceZipFileCheck struct {
-	Name, Expected, Actual, Status string
+	Name     string `json:"name"`
+	Expected string `json:"expected_sha256,omitempty"`
+	Actual   string `json:"actual_sha256,omitempty"`
+	Status   string `json:"status"`
 }
 
 func safeEvidenceName(name string) bool {
@@ -43,8 +47,31 @@ func safeEvidenceName(name string) bool {
 		!strings.ContainsFunc(name, func(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) })
 }
 
-func checkEvidenceZip(input io.ReaderAt, size int64) (evidenceZipCheck, error) {
-	archive, err := zip.NewReader(input, size)
+type cancellableEvidenceReader struct {
+	ctx   context.Context
+	input io.ReaderAt
+}
+
+func (reader cancellableEvidenceReader) ReadAt(buffer []byte, offset int64) (int, error) {
+	if err := reader.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return reader.input.ReadAt(buffer, offset)
+}
+
+func checkEvidenceZip(ctx context.Context, input io.ReaderAt, size int64) (evidenceZipCheck, error) {
+	if err := ctx.Err(); err != nil {
+		return evidenceZipCheck{}, err
+	}
+	result, err := inspectEvidenceZip(ctx, input, size)
+	if cancelled := ctx.Err(); cancelled != nil {
+		return evidenceZipCheck{}, cancelled
+	}
+	return result, err
+}
+
+func inspectEvidenceZip(ctx context.Context, input io.ReaderAt, size int64) (evidenceZipCheck, error) {
+	archive, err := zip.NewReader(cancellableEvidenceReader{ctx: ctx, input: input}, size)
 	if err != nil {
 		return evidenceZipCheck{}, errEvidenceNotZip
 	}
@@ -94,7 +121,7 @@ func checkEvidenceZip(input io.ReaderAt, size int64) (evidenceZipCheck, error) {
 		case check.Expected == "":
 			check.Status = "Sin huella en el manifiesto"
 		default:
-			actual, read, err := evidenceZipHash(files[name], remaining)
+			actual, read, err := evidenceZipHash(ctx, files[name], remaining)
 			remaining -= read
 			switch {
 			case remaining < 0:
@@ -143,13 +170,13 @@ func readEvidenceManifest(file *zip.File) (map[string]string, error) {
 	return expected, nil
 }
 
-func evidenceZipHash(file *zip.File, limit int64) (string, int64, error) {
+func evidenceZipHash(ctx context.Context, file *zip.File, limit int64) (string, int64, error) {
 	content, err := file.Open()
 	if err != nil {
 		return "", 0, err
 	}
 	defer content.Close()
 	hash := sha256.New()
-	read, err := io.Copy(hash, io.LimitReader(content, limit+1))
+	read, err := io.Copy(hash, io.LimitReader(contextReader{ctx: ctx, input: content}, limit+1))
 	return hex.EncodeToString(hash.Sum(nil)), read, err
 }

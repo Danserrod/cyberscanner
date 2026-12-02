@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -53,6 +54,10 @@ func formatByteSize(n int64) string {
 }
 
 func openHistory(ctx context.Context, dir string) (*historyStore, error) {
+	return openHistoryDatabase(ctx, dir, historyFilename, "immediate")
+}
+
+func openHistoryDatabase(ctx context.Context, dir, name, transactionLock string) (*historyStore, error) {
 	dir, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, err
@@ -60,7 +65,7 @@ func openHistory(ctx context.Context, dir string) (*historyStore, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("crear la carpeta del historial: %w", err)
 	}
-	path := filepath.Join(dir, historyFilename)
+	path := filepath.Join(dir, name)
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("abrir el archivo del historial: %w", err)
@@ -68,7 +73,7 @@ func openHistory(ctx context.Context, dir string) (*historyStore, error) {
 	if err := file.Close(); err != nil {
 		return nil, err
 	}
-	db, err := sql.Open("sqlite", historyDSN(path, "_pragma=busy_timeout%285000%29&_pragma=foreign_keys%281%29&_pragma=trusted_schema%280%29&_txlock=immediate"))
+	db, err := sql.Open("sqlite", historyDSN(path, "_pragma=busy_timeout%285000%29&_pragma=foreign_keys%281%29&_pragma=trusted_schema%280%29&_txlock="+transactionLock))
 	if err != nil {
 		return nil, err
 	}
@@ -78,6 +83,27 @@ func openHistory(ctx context.Context, dir string) (*historyStore, error) {
 		return nil, fmt.Errorf("preparar el historial SQLite: %w", err)
 	}
 	return &historyStore{db: db, path: path}, nil
+}
+
+func openHistoryReadOnly(ctx context.Context, directory string) (*historyStore, error) {
+	file, err := filepath.Abs(filepath.Join(directory, historyFilename))
+	if err != nil {
+		return nil, err
+	}
+	db, err := sql.Open("sqlite", historyDSN(file, "mode=ro&_pragma=busy_timeout%285000%29&_pragma=trusted_schema%280%29"))
+	if err != nil {
+		return nil, err
+	}
+	var schema int
+	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&schema); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("abrir el historial para consulta: %w", err)
+	}
+	if schema != historySchemaVersion {
+		db.Close()
+		return nil, errors.New("Abre el historial con esta versión de CyberScanner para actualizarlo antes de consultarlo.")
+	}
+	return &historyStore{db: db, path: file}, nil
 }
 
 func historyDSN(path, query string) string {

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/netip"
@@ -34,11 +35,59 @@ type scanRunList struct {
 	Total, Matched, Page, Pages int
 }
 
+type scanRunListItem struct {
+	ID             string    `json:"id"`
+	Target         string    `json:"target"`
+	TargetName     string    `json:"target_name,omitempty"`
+	State          string    `json:"state"`
+	Profile        string    `json:"profile,omitempty"`
+	StartedAt      time.Time `json:"started_at"`
+	FinishedAt     time.Time `json:"finished_at,omitzero"`
+	DurationMillis *int64    `json:"duration_ms,omitempty"`
+	ReportID       string    `json:"report_id,omitempty"`
+	HasPartialXML  bool      `json:"has_partial_xml"`
+	EvidenceBytes  int64     `json:"evidence_bytes"`
+}
+
+type scanRunListDocument struct {
+	SchemaVersion int               `json:"schema_version"`
+	Total         int               `json:"total"`
+	Matched       int               `json:"matched"`
+	Page          int               `json:"page"`
+	Pages         int               `json:"pages"`
+	Runs          []scanRunListItem `json:"runs"`
+}
+
+func (list scanRunList) document() scanRunListDocument {
+	document := scanRunListDocument{
+		SchemaVersion: 1, Total: list.Total, Matched: list.Matched, Page: list.Page, Pages: list.Pages,
+		Runs: make([]scanRunListItem, 0, len(list.Jobs)),
+	}
+	for _, job := range list.Jobs {
+		item := scanRunListItem{
+			ID: job.ID, Target: job.Spec.Target.String(), State: job.State, Profile: job.Spec.ProfileName,
+			StartedAt: job.StartedAt.UTC(), ReportID: job.ReportID, HasPartialXML: job.HasPartialXML,
+			EvidenceBytes: job.EvidenceBytes,
+		}
+		if job.Invocation != nil {
+			item.TargetName = job.Invocation.TargetName
+		}
+		if !job.FinishedAt.IsZero() {
+			item.FinishedAt = job.FinishedAt.UTC()
+			millis := job.durationMillis()
+			item.DurationMillis = &millis
+		}
+		document.Runs = append(document.Runs, item)
+	}
+	return document
+}
+
 type scanRunPage struct {
 	scanRunList
 	Filter                scanRunFilter
 	States                []string
 	Error, Previous, Next string
+	JSON                  string
 	Deleted               bool
 }
 
@@ -140,7 +189,7 @@ func (store *historyStore) scanRuns(ctx context.Context, filter scanRunFilter, p
 	return list, tx.Commit()
 }
 
-func (filter scanRunFilter) pageLink(page int) string {
+func (filter scanRunFilter) urlQuery(page int) url.Values {
 	query := url.Values{"pagina": {strconv.Itoa(page)}}
 	for name, value := range map[string]string{
 		"objetivo": filter.Target, "estado": filter.State, "desde": filter.From, "hasta": filter.To, "perfil": filter.Profile,
@@ -149,7 +198,11 @@ func (filter scanRunFilter) pageLink(page int) string {
 			query.Set(name, value)
 		}
 	}
-	return "/escaneos?" + query.Encode()
+	return query
+}
+
+func (filter scanRunFilter) pageLink(page int) string {
+	return "/escaneos?" + filter.urlQuery(page).Encode()
 }
 
 func (a *app) listScans(w http.ResponseWriter, r *http.Request) {
@@ -174,6 +227,18 @@ func (a *app) listScans(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
+	if query.Get("formato") == "json" {
+		data, err := json.Marshal(view.document())
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		download(w, "ejecuciones.json", append(data, '\n'))
+		return
+	}
+	export := view.Filter.urlQuery(view.Page)
+	export.Set("formato", "json")
+	view.JSON = "/escaneos?" + export.Encode()
 	if view.Page > 1 {
 		view.Previous = view.Filter.pageLink(view.Page - 1)
 	}

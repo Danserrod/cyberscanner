@@ -2,7 +2,11 @@ package main
 
 import (
 	"bytes"
+	_ "embed"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -11,13 +15,11 @@ import (
 	"testing"
 )
 
-func comparisonExample(t *testing.T) []byte {
-	t.Helper()
-	data, err := os.ReadFile("examples/nmap-ejemplo-comparacion.xml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return data
+//go:embed examples/nmap-ejemplo-comparacion.xml
+var comparisonFixture string
+
+func comparisonExample() []byte {
+	return []byte(comparisonFixture)
 }
 
 func TestCompareInventories(t *testing.T) {
@@ -26,7 +28,7 @@ func TestCompareInventories(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	current, err := readInventory(comparisonExample(t))
+	current, err := readInventory(comparisonExample())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +125,7 @@ func TestCompareReportsFromHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	current, err := a.persistReport(t.Context(), "Ejemplo nuevo.xml", comparisonExample(t), nil)
+	current, err := a.persistReport(t.Context(), "Ejemplo nuevo.xml", comparisonExample(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -238,5 +240,94 @@ func TestCompareObservedTLSFingerprintsFromHistory(t *testing.T) {
 	pdf := call(http.MethodGet, path+"&formato=pdf", nil)
 	if pdf.Code != http.StatusOK || !bytes.HasPrefix(pdf.Body.Bytes(), []byte("%PDF-")) {
 		t.Fatalf("no se pudo descargar la comparación TLS en PDF: %d", pdf.Code)
+	}
+}
+
+func TestHistoryCLIComparisonMatchesBrowser(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	directory := t.TempDir()
+	history, err := openHistory(ctx, directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer history.db.Close()
+	app := newApp(history, "127.0.0.1:8080")
+	base, err := app.persistReport(ctx, "Inventario base", exampleXML, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := app.persistReport(ctx, "Inventario actual", comparisonExample(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(history.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	query := historyCLIOptions{List: true, Query: "base"}
+	var data bytes.Buffer
+	if err := query.write(ctx, &data, directory); err != nil {
+		t.Fatal(err)
+	}
+	var listing struct {
+		SchemaVersion int                     `json:"schema_version"`
+		Reports       []historyReportListItem `json:"reports"`
+	}
+	if err := json.Unmarshal(data.Bytes(), &listing); err != nil || listing.SchemaVersion != 1 ||
+		len(listing.Reports) != 1 || listing.Reports[0].ID != base {
+		t.Fatalf("listado inesperado: %s (%v)", data.String(), err)
+	}
+
+	data.Reset()
+	comparison := historyCLIOptions{Base: base, Current: current}
+	if err := comparison.write(ctx, &data, directory); err != nil {
+		t.Fatal(err)
+	}
+	response := localTestHandler(app)(http.MethodGet, "/comparar?base="+base+"&comparado="+current+"&formato=json", nil).Result()
+	if body := assertResponse(t, response, http.StatusOK); body != data.String() {
+		t.Fatal("la comparación por terminal difiere de la descarga del navegador")
+	}
+	comparison.Address = "192.0.2.250"
+	if err := comparison.write(ctx, io.Discard, directory); !errors.Is(err, errComparisonNoObservations) {
+		t.Fatalf("la comparación sin observaciones devolvió %v", err)
+	}
+	if after, err := os.ReadFile(history.path); err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("la consulta modificó el historial: %v", err)
+	}
+}
+
+func TestComparisonDownloadsReadOnlySelectedReports(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	history, err := openHistory(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer history.db.Close()
+	a := newApp(history, "127.0.0.1:8080")
+	base, err := a.persistReport(ctx, "Inventario anterior", exampleXML, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := a.persistReport(ctx, "Inventario actual", comparisonExample(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unrelated, err := a.persistReport(ctx, "Informe de otra comparación", exampleXML, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := history.db.ExecContext(ctx, "UPDATE imports SET imported_at = ? WHERE id = ?", "fecha no convertible", unrelated); err != nil {
+		t.Fatal(err)
+	}
+	call := localTestHandler(a)
+	for format, contentType := range map[string]string{"json": "application/octet-stream", "pdf": "application/pdf"} {
+		path := "/comparar?" + url.Values{"base": {base}, "comparado": {current}, "formato": {format}}.Encode()
+		response := call(http.MethodGet, path, nil)
+		if response.Code != http.StatusOK || response.Header().Get("Content-Type") != contentType {
+			t.Errorf("la descarga %s devolvió %d (%s)", format, response.Code, response.Header().Get("Content-Type"))
+		}
 	}
 }

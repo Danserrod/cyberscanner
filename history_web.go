@@ -140,6 +140,7 @@ type homeHistory struct {
 	Filter           historyFilter
 	FilterError      string
 	Deleted          bool
+	Imported         int
 }
 
 func (a *app) homeHistory(r *http.Request) (homeHistory, error) {
@@ -149,6 +150,9 @@ func (a *app) homeHistory(r *http.Request) (homeHistory, error) {
 	page := 1
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		view.Deleted = query.Get("eliminado") == "1"
+		if value, err := strconv.Atoi(query.Get("importados")); err == nil && value > 1 && value <= maxImportBatch {
+			view.Imported = value
+		}
 		filter, err := readHistoryFilter(query)
 		view.Filter = filter
 		if err == nil {

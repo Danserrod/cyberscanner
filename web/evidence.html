@@ -56,7 +56,7 @@
         <ul class="evidence-files">
           <li>Informe HTML</li>
           <li>XML original de Nmap</li>
-          <li>Inventario normalizado en JSON</li>
+          <li>{{if .CanDownloadJSON}}<a href="/informes/{{.Entry.ID}}/inventario.json">Descargar inventario JSON</a>{{else}}Inventario normalizado en JSON{{end}}</li>
           <li>Manifiesto SHA-256</li>
         </ul>
         {{if and .CanDownload .HasDiagnostic}}

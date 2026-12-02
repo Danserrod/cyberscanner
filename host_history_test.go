@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"strings"
 	"testing"
@@ -19,8 +20,8 @@ func TestHostHistoryFindsExactNameAndPaginatesObservationDates(t *testing.T) {
 	}
 	defer store.db.Close()
 	a := newApp(store, "127.0.0.1:8080")
-	var first, last string
-	for index := 0; index <= hostHistoryLimit; index++ {
+	var first, second, third, last string
+	for index := 0; index <= hostHistoryLimit+1; index++ {
 		xml := fmt.Sprintf(`<nmaprun scanner="nmap" start="%d">
 			<host><address addr="192.0.2.30" addrtype="ipv4"/>
 			<address addr="2001:db8::30" addrtype="ipv6"/>
@@ -36,6 +37,10 @@ func TestHostHistoryFindsExactNameAndPaginatesObservationDates(t *testing.T) {
 		}
 		if index == 0 {
 			first = id
+		} else if index == 1 {
+			second = id
+		} else if index == 2 {
+			third = id
 		}
 		last = id
 	}
@@ -62,17 +67,69 @@ func TestHostHistoryFindsExactNameAndPaginatesObservationDates(t *testing.T) {
 		t.Fatal("se mostró la dirección de otro equipo del mismo informe")
 	}
 	body = assertResponse(t, call(http.MethodGet, route+"?q=192.0.2.30", nil).Result(), http.StatusOK,
-		"Informes anteriores", "/informes/"+last)
-	if strings.Contains(body, "/informes/"+first) {
+		"Informes anteriores", "/informes/"+last,
+		strings.ReplaceAll(comparisonLink(second, third, netip.MustParseAddr("192.0.2.30")), "&", "&amp;"))
+	if strings.Contains(body, "/informes/"+first) || strings.Contains(body, "/informes/"+second) {
 		t.Fatal("el informe más antiguo apareció en la primera página")
 	}
 	body = assertResponse(t, call(http.MethodGet, route+"?ip=192.0.2.30&pagina=2", nil).Result(), http.StatusOK,
-		"Informes más recientes", "/informes/"+first)
+		"Informes más recientes", "/informes/"+first, "/informes/"+second)
 	if strings.Contains(body, "/informes/"+last) || strings.Contains(body, "Informes anteriores") {
 		t.Fatal("la última página contiene informes de la anterior o anuncia otra página")
 	}
 	assertResponse(t, call(http.MethodGet, route+"?ip=192.0.2.30&pagina=-1", nil).Result(),
 		http.StatusUnprocessableEntity, "número de página válido")
+
+	var output strings.Builder
+	for _, options := range []hostHistoryCLIOptions{
+		{Target: "ESTACIÓN.example.test"}, {Target: "192.0.2.30"}, {Target: "192.0.2.30", Page: "2"},
+	} {
+		output.Reset()
+		if err := options.write(ctx, &output, dir); err != nil {
+			t.Fatal(err)
+		}
+		query := url.Values{"q": {options.Target}, "pagina": {options.Page}, "formato": {"json"}}
+		response := call(http.MethodGet, route+"?"+query.Encode(), nil)
+		if response.Code != http.StatusOK || response.Header().Get("Content-Type") != "application/json" ||
+			response.Body.String() != output.String() {
+			t.Fatalf("la descarga web y la terminal difieren para %s: %d", options.Target, response.Code)
+		}
+		var doc hostHistoryDocument
+		if err := json.Unmarshal(response.Body.Bytes(), &doc); err != nil {
+			t.Fatal(err)
+		}
+		if options.Page == "2" {
+			if doc.Page != 2 || doc.Previous != 1 || doc.Next != 0 || len(doc.Observations) != 2 ||
+				doc.Observations[0].ReportID != second || doc.Observations[1].ReportID != first || doc.Observations[0].ReferenceKind != "scan_started_at" {
+				t.Fatalf("la segunda página perdió la observación más antigua: %+v", doc)
+			}
+		} else if options.Target == "192.0.2.30" {
+			if doc.Page != 1 || doc.Previous != 0 || doc.Next != 2 || len(doc.Observations) != hostHistoryLimit {
+				t.Fatalf("la primera página cambió sus límites: %+v", doc)
+			}
+			oldest := doc.Observations[len(doc.Observations)-1]
+			if oldest.ReportID != third || oldest.PreviousReport != second {
+				t.Fatalf("falta la referencia a la observación de la siguiente página: %+v", oldest)
+			}
+		} else if doc.Lookup != "hostname" || len(doc.Addresses) != 2 ||
+			doc.Addresses[0].String() != "192.0.2.30" || doc.Addresses[1].String() != "2001:db8::30" {
+			t.Fatalf("las direcciones exportadas para el nombre son incorrectas: %+v", doc)
+		}
+	}
+	if _, err := upgraded.db.ExecContext(ctx, "UPDATE imports SET original_xml = ? WHERE id = ?", []byte("XML ficticio modificado"), second); err != nil {
+		t.Fatal(err)
+	}
+	pageOne, err := upgraded.hostHistory(ctx, "192.0.2.30", "", true)
+	if err != nil || pageOne.Unreadable != 0 || pageOne.Next != 2 || len(pageOne.Reports) != hostHistoryLimit {
+		t.Fatalf("la evidencia modificada se atribuyó a la página incorrecta: %+v (%v)", pageOne, err)
+	}
+	if pageOne.Reports[hostHistoryLimit-1].PreviousReport != first {
+		t.Fatal("la primera página debe enlazar la primera observación válida de la siguiente")
+	}
+	pageTwo, err := upgraded.hostHistory(ctx, "192.0.2.30", "2", true)
+	if err != nil || pageTwo.Unreadable != 1 || len(pageTwo.Reports) != 1 || pageTwo.Reports[0].ID != first {
+		t.Fatalf("la segunda página no señala la evidencia modificada: %+v (%v)", pageTwo, err)
+	}
 }
 
 func TestHostHistoryTracksSecondaryIPv6AndOrdersByObservation(t *testing.T) {
@@ -124,6 +181,20 @@ func TestHostHistoryTracksSecondaryIPv6AndOrdersByObservation(t *testing.T) {
 		"ip=2001%3Adb8%3A%3A20&amp;formato=pdf", "ip=2001%3Adb8%3A%3A20&amp;formato=json")
 	if strings.Contains(result, "192.0.2.55") || strings.Contains(result, "2001:db8::200") {
 		t.Fatal("la comparación con una IP incluyó otras direcciones")
+	}
+	selection := url.Values{"ip": {"2001:db8::20"}, "formato": {"json"}}
+	track := call(http.MethodGet, route+"?"+selection.Encode(), nil)
+	if track.Code != http.StatusOK {
+		t.Fatalf("seguimiento en JSON: %d", track.Code)
+	}
+	var trace hostHistoryDocument
+	if err := json.Unmarshal(track.Body.Bytes(), &trace); err != nil {
+		t.Fatal(err)
+	}
+	if trace.Target != "2001:db8::20" || len(trace.Observations) != 2 ||
+		trace.Observations[0].ReportID != newID || trace.Observations[0].PreviousReport != oldID ||
+		len(trace.Changes) != 2 || trace.Changes[0].Address.String() != trace.Target || trace.Changes[0].Port != 445 {
+		t.Fatalf("el seguimiento exportado perdió los informes o los cambios: %+v", trace)
 	}
 	pdf := call(http.MethodGet, comparison+"&formato=pdf", nil)
 	if pdf.Code != http.StatusOK || pdf.Header().Get("Content-Type") != "application/pdf" ||

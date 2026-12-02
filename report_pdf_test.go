@@ -5,6 +5,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -23,7 +26,7 @@ func TestPDFDownloadsInventoryAndComparison(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	current, err := a.persistReport(ctx, "Inventario actualizado", comparisonExample(t), nil)
+	current, err := a.persistReport(ctx, "Inventario actualizado", comparisonExample(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,6 +52,61 @@ func TestPDFDownloadsInventoryAndComparison(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertResponse(t, call(http.MethodGet, route, nil).Result(), http.StatusConflict, "huella original")
+}
+
+func TestPDFCLIExportsTheWebReport(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	directory := t.TempDir()
+	history, err := openHistory(ctx, directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer history.db.Close()
+	a := newApp(history, "127.0.0.1:8080")
+	base, err := a.persistReport(ctx, "Inventario base", exampleXML, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := a.persistReport(ctx, "Inventario actual", comparisonExample(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := "192.0.2.10"
+	date := regexp.MustCompile("/(CreationDate|ModDate) \\(D:[0-9]{14}\\)")
+	call := localTestHandler(a)
+
+	cases := []struct {
+		name    string
+		route   string
+		options historyCLIOptions
+	}{
+		{"inventario", "/informes/" + base + "/informe.pdf", historyCLIOptions{ReportPDF: base}},
+		{"comparación", "/comparar?" + url.Values{"base": {base}, "comparado": {current}, "ip": {address}, "formato": {"pdf"}}.Encode(),
+			historyCLIOptions{Base: base, Current: current, Address: address, ComparePDF: true}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			response := call(http.MethodGet, tc.route, nil)
+			assertResponse(t, response.Result(), http.StatusOK)
+			tc.options.OutputPath = filepath.Join(directory, tc.name+".pdf")
+			var stdout bytes.Buffer
+			if err := tc.options.write(ctx, &stdout, directory); err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile(tc.options.OutputPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if stdout.Len() != 0 || !bytes.HasPrefix(data, []byte("%PDF-")) ||
+				!bytes.Equal(date.ReplaceAll(data, nil), date.ReplaceAll(response.Body.Bytes(), nil)) {
+				t.Fatal("el PDF de terminal difiere del PDF web")
+			}
+			if err := tc.options.write(ctx, &stdout, directory); !os.IsExist(err) {
+				t.Fatalf("una segunda exportación devolvió %v", err)
+			}
+		})
+	}
 }
 
 func TestInventoryPDFPaginatesLongReports(t *testing.T) {

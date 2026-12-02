@@ -26,6 +26,10 @@ func (page evidencePage) CanDownload() bool {
 	return page.problem() == nil
 }
 
+func (page evidencePage) CanDownloadJSON() bool {
+	return page.XML.check(true) == nil
+}
+
 func (page evidencePage) CanOpenHTML() bool {
 	return page.HTML.check(false) == nil
 }
@@ -47,7 +51,7 @@ func (evidence storedEvidence) verification() evidencePage {
 }
 
 func (a *app) viewEvidence(w http.ResponseWriter, r *http.Request) {
-	evidence, err := a.history.evidence(r.Context(), r.PathValue("id"))
+	evidence, err := a.history.evidence(r.Context(), r.PathValue("id"), true)
 	if respondLookupError(w, r, err) {
 		return
 	}
@@ -55,7 +59,7 @@ func (a *app) viewEvidence(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *app) downloadEvidence(w http.ResponseWriter, r *http.Request) {
-	evidence, err := a.history.evidence(r.Context(), r.PathValue("id"))
+	evidence, err := a.history.evidence(r.Context(), r.PathValue("id"), true)
 	if respondLookupError(w, r, err) {
 		return
 	}
@@ -72,6 +76,30 @@ func (a *app) downloadEvidence(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	downloadZip(w, "evidencias-"+evidence.Entry.ID+".zip", archive)
+}
+
+func (a *app) downloadReportJSON(w http.ResponseWriter, r *http.Request) {
+	evidence, err := a.history.evidence(r.Context(), r.PathValue("id"), false)
+	if respondLookupError(w, r, err) {
+		return
+	}
+	data, err := evidence.reportJSON()
+	switch {
+	case isArtifactError(err):
+		respondArtifactError(w, r, err)
+	case errors.Is(err, errInvalidInventory):
+		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+	case err != nil:
+		serverError(w, err)
+	default:
+		downloadJSON(w, "inventario-"+evidence.Entry.ID+".json", data)
+	}
+}
+
+func downloadJSON(w http.ResponseWriter, filename string, data []byte) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": filename}))
+	w.Write(data)
 }
 
 func downloadZip(w http.ResponseWriter, filename string, archive []byte) {

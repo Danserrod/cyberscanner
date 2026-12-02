@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -37,7 +38,7 @@ type scanRunEvidence struct {
 }
 
 func (store *historyStore) scanRunEvidence(ctx context.Context, id string) (scanRunEvidence, error) {
-	tx, err := store.db.BeginTx(ctx, nil)
+	tx, err := store.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return scanRunEvidence{}, err
 	}
@@ -72,7 +73,7 @@ func createScanRunZip(evidence scanRunEvidence) ([]byte, error) {
 		evidenceExecution: evidenceExecution{
 			ID: job.ID, Target: job.Spec.Target.String(), Profile: job.Spec.ProfileName, TCPPorts: ports,
 			StartedAt: job.StartedAt.UTC(), FinishedAt: job.FinishedAt.UTC(), State: job.State,
-			DurationMillis:  max(0, job.FinishedAt.UnixMilli()-job.StartedAt.UnixMilli()),
+			DurationMillis:  job.durationMillis(),
 			ReadGreeting:    job.Spec.ReadGreeting,
 			ReadCertificate: job.Spec.ReadCertificate,
 			Invocation:      job.Invocation,

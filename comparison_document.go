@@ -47,9 +47,14 @@ func comparisonJSON(base, current comparisonReport, result inventoryComparison, 
 		CertificatesCompared: result.ComparedCertificates, CertificatesChanged: result.ChangedCertificates, Unchanged: result.Same,
 		AddressesOnlyInBase:     append([]netip.Addr{}, result.AddressesOnlyBase...),
 		AddressesOnlyInCompared: append([]netip.Addr{}, result.AddressesOnlyCurrent...),
-		Changes:                 make([]comparisonDocumentChange, 0, len(result.Differences)),
+		Changes:                 comparisonChangesJSON(result.Differences),
 	}
-	for _, difference := range result.Differences {
+	return json.MarshalIndent(doc, "", "  ")
+}
+
+func comparisonChangesJSON(differences []portDifference) []comparisonDocumentChange {
+	changes := make([]comparisonDocumentChange, 0, len(differences))
+	for _, difference := range differences {
 		change := comparisonDocumentChange{
 			Address: difference.Endpoint.IP, Port: difference.Endpoint.Port, Protocol: difference.Endpoint.Protocol,
 			Description: difference.Label, CertificateChanged: difference.CertificateChanged,
@@ -60,9 +65,9 @@ func comparisonJSON(base, current comparisonReport, result inventoryComparison, 
 		if difference.Current.Protocol != "" {
 			change.Compared = &difference.Current
 		}
-		doc.Changes = append(doc.Changes, change)
+		changes = append(changes, change)
 	}
-	return json.MarshalIndent(doc, "", "  ")
+	return changes
 }
 
 func comparisonReportJSON(report comparisonReport) comparisonDocumentReport {

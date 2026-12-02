@@ -35,6 +35,8 @@ En **Crear perfil → Plantillas de perfiles**, elige **TCP rápido** o **Saludo
 
 Usa **Exportar** para descargar un perfil en JSON y **Importar perfil** para abrirlo como borrador en otra instalación. Puedes editar el nombre, los puertos, la duración y las comprobaciones de inventario antes de seleccionar **Guardar perfil**. Si ya existe un perfil con ese nombre, puedes cambiar el nombre del borrador. CyberScanner comprueba la disponibilidad de la lectura de certificados al guardar.
 
+Desde terminal, `-list-profiles` muestra los identificadores y las revisiones de los perfiles guardados. `-export-profile ID -profile-out "perfil.json"` guarda el mismo JSON que **Exportar**. Puedes abrirlo como borrador en **Importar perfil** en otra instalación.
+
 La tabla indica el último guardado en UTC. Si un perfil cambió después de abrir el editor, el formulario conserva el borrador y ofrece abrir el perfil actual. Si el perfil se eliminó mientras estaba abierto, puedes guardar el borrador como un perfil nuevo. Si se editó un perfil mientras estaba abierta la confirmación de eliminación, la interfaz vuelve a mostrar los datos actuales. Las ejecuciones nuevas registran la revisión del perfil que se utilizó.
 
 Selecciona el perfil en **Nuevo escaneo** e indica la IP para esa ejecución. La revisión muestra el nombre, la versión detectada de Nmap y los puertos que se aplicarán. CyberScanner comprueba la instalación al revisar y de nuevo al confirmar. Si la versión, la ruta o la plataforma de Nmap cambian, debe prepararse una nueva revisión. El informe conserva esos datos aunque el perfil se edite o se elimine después.
@@ -70,7 +72,9 @@ La opción requiere una instalación de Nmap con la copia revisada de `ssl-cert.
 
 ## Consultar ejecuciones y recuperar estados
 
-En **Ejecuciones** puedes combinar la IP o el nombre DNS exacto con el estado y las fechas de inicio en UTC. Cada página muestra hasta 25 ejecuciones.
+En **Ejecuciones** puedes combinar la IP o el nombre DNS exacto con el estado y las fechas de inicio en UTC. Cada página muestra hasta 25 ejecuciones. Usa **Descargar página en JSON** para guardar las filas que ves y los recuentos de la consulta.
+
+Desde terminal, `-list-runs` genera el mismo JSON con una página de hasta 25 filas. Usa `-run-page` para recorrer las páginas. Puedes combinar `-run-target`, `-run-state`, `-run-profile`, `-run-from` y `-run-to`. Las fechas son inclusivas, se refieren al inicio de la ejecución en UTC y usan el formato `AAAA-MM-DD`.
 
 Desde **Historial → Ejecuciones** puedes volver al estado de un escaneo tras reiniciar CyberScanner. Se guardan la IP, los puertos revisados, el perfil, la fecha y el resultado. Los completados enlazan con su informe. En cancelaciones, errores y tiempos agotados puedes descargar el XML parcial si Nmap llegó a producir salida y CyberScanner pudo guardarla.
 
@@ -84,6 +88,8 @@ Abre **Ver estado** para consultar el código de salida registrado y los primero
 
 Para una ejecución fallida, cancelada, interrumpida o con tiempo agotado, pulsa **Descargar evidencias ZIP** en su página de estado. El ZIP incluye `ejecucion.json` con el resultado y los datos de la ejecución, más `hashes.sha256`. Si hay salida guardada, añade `nmap/diagnostico.txt` o `nmap/resultado-parcial.xml`. Las ejecuciones nuevas guardan el SHA-256 del XML parcial. La página de estado y la descarga comprueban esa huella. Si el archivo falta o difiere, el ZIP conserva el diagnóstico disponible y `ejecucion.json` describe el problema. Las ejecuciones anteriores permiten descargar el XML parcial y muestran que se guardó sin huella original.
 
+Desde terminal, `-export-run-evidence ID -evidence-out "ejecucion.zip"` genera el ZIP de una ejecución guardada que terminó sin informe asociado. Consulta los identificadores con `-list-runs` y verifica el manifiesto con `-verify-evidence`. Los problemas que afectaron al XML parcial en origen figuran en `ejecucion.json`.
+
 Al iniciar, CyberScanner marca como **interrumpidas** las ejecuciones que quedaron activas de una instancia que ya no está en ejecución. Los escaneos siempre empiezan con una revisión y confirmación manual. La migración añade el registro de ejecuciones al historial existente. Los informes anteriores siguen disponibles desde **Historial**.
 
 En Windows, CyberScanner usa un objeto de trabajo para que Windows termine sus procesos de Nmap al cerrar la aplicación. En Linux, un proceso supervisor espera el cierre de un canal privado de CyberScanner y termina el grupo de la ejecución. Esto cubre Nmap instalado con capacidades de archivo, como en la instalación probada de Kali. Nmap conserva un límite adicional por objetivo de 75 segundos. [Objetos de trabajo de Windows](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects) · [Señales a grupos de procesos en Linux](https://www.man7.org/linux/man-pages/man2/kill.2.html) · [Límite por objetivo de Nmap](https://nmap.org/book/man-performance.html)
@@ -93,12 +99,14 @@ Para comprobar la instalación en Linux, abre **Diagnóstico de Nmap** y verific
 ## Probar la importación y el historial
 
 1. Abre en el navegador el enlace de sesión que imprime la terminal. El servidor escucha únicamente en `127.0.0.1`.
-2. Pulsa **Cargar ejemplo** o selecciona `examples/nmap-ejemplo.xml` en **Importar resultado**. El límite por archivo es de 4 MiB.
+2. Pulsa **Cargar ejemplo** o selecciona `examples/nmap-ejemplo.xml` en **Importar resultado**. Puedes seleccionar hasta ocho XML de 4 MiB cada uno. Un lote válido se guarda en una sola operación y abre el historial con los informes importados.
 3. Comprueba que el informe muestra `web.example.test`, `archivos.example.test` y tres puertos abiertos. Se distingue un servicio identificado por sondeo de uno estimado por el número de puerto.
 4. Regresa al historial para descargar el informe HTML y el XML original. El HTML descargado se puede abrir sin conexión.
 5. Cierra con `Ctrl+C`, vuelve a arrancar con la misma carpeta de datos y abre el nuevo enlace de sesión. El informe debe aparecer en el historial.
 
 Si el puerto está ocupado, usa `go run . -port 0` para elegir uno libre. El historial se guarda por defecto en `%LOCALAPPDATA%\CyberScanner\historial.db` en Windows y en `$XDG_DATA_HOME/cyberscanner/historial.db` o `~/.local/share/cyberscanner/historial.db` en Linux. Puedes usar `-data-dir` para probar con una carpeta separada. El XML original y el HTML se guardan en una sola operación de SQLite junto con el resumen y las huellas SHA-256. El enlace de sesión da acceso a ese historial mientras se ejecuta la aplicación.
+
+Desde terminal, usa `-import-xml "ruta-del-informe.xml"` y repite la opción para incluir varios archivos. Añade `-import-json` para obtener los identificadores y nombres guardados. El lote usa el historial indicado en `-data-dir` o el historial local por defecto.
 
 ## Buscar y gestionar el historial
 
@@ -112,9 +120,25 @@ El resumen muestra el número de informes guardados, cuánto ocupan sus HTML y X
 
 En **Historial → Copia del historial**, pulsa **Descargar copia del historial**. El archivo SQLite incluye los informes, las ejecuciones y los perfiles guardados hasta ese momento. Si hay un escaneo activo, espera a que cierre para que su resultado entre en la copia.
 
-En esa pantalla, selecciona un archivo y pulsa **Recuperar copia**. CyberScanner verifica la base SQLite y guarda los datos en una carpeta nueva dentro de `recuperaciones`, en la carpeta del historial. Pulsa **Abrir historial recuperado** para abrir esa sesión en otra pestaña. Puedes cerrar la sesión y volver a abrir la carpeta desde **Copias recuperadas**. El historial recuperado tiene sus propios informes y perfiles. La página indica cuánto ocupan los archivos SQLite de las copias recuperadas en conjunto y cuánto ocupa cada uno.
+Desde la terminal puedes crear la copia con `-backup-dir "ruta-de-la-carpeta-nueva"`. Usa `-data-dir` para indicar el historial de origen. La carpeta nueva contiene `historial.db` y `SHA256SUMS`.
+
+En esa pantalla, **Verificar copia** comprueba la compatibilidad, la estructura y la integridad de un archivo SQLite y muestra su huella SHA-256, el esquema y los recuentos de informes, ejecuciones y perfiles. **Verificar copia y evidencias** también contrasta las huellas guardadas de los informes y los XML parciales. Usa **Recuperar copia** cuando quieras abrir la base en una sesión separada. CyberScanner verifica la base SQLite y guarda los datos en una carpeta nueva dentro de `recuperaciones`, en la carpeta del historial. Pulsa **Abrir historial recuperado** para abrir esa sesión en otra pestaña. Puedes cerrar la sesión y volver a abrir la carpeta desde **Copias recuperadas**. Las copias nuevas muestran el nombre y el SHA-256 del archivo que se cargó. El historial recuperado tiene sus propios informes y perfiles. La página indica cuánto ocupan los archivos SQLite de las copias recuperadas en conjunto y cuánto ocupa cada uno.
+
+Para verificar una copia desde la terminal, ejecuta CyberScanner con `-verify-backup "ruta-del-archivo.db"`. Esta opción lee la copia y muestra su SHA-256. Puedes usarla con archivos de más de 256 MiB. Añade `-backup-json` para obtener el resultado en JSON. Con `-backup-evidence` también se verifican las huellas guardadas del XML original, el HTML y los XML parciales. Las huellas que faltan en copias antiguas se contabilizan y el comando devuelve un estado de error si encuentra una evidencia ausente o modificada. Si conservas la huella original, añade `-backup-sha256 HUELLA` a `-verify-backup` o `-restore`. En el navegador, escribe la huella en **SHA-256 esperado** antes de verificar o recuperar.
+
+Activa **Comprobar las huellas de las evidencias antes de abrir** o añade `-backup-evidence` a `-restore` para detener la recuperación si faltan evidencias o alguna huella guardada difiere. La comprobación también contabiliza las evidencias antiguas sin huella. La recuperación instala la copia después de completar las comprobaciones seleccionadas.
+
+Puedes pasar a `-verify-backup` o `-restore` la carpeta creada con `-backup-dir` o `-retention-archive`. CyberScanner comprueba `historial.db` contra el `SHA256SUMS` de esa carpeta. Si indicas además `-backup-sha256`, ambas huellas deben coincidir. La verificación incluye las fechas de los informes, ejecuciones y perfiles. Cuando el archivo indicado tiene un registro WAL con datos o un journal de reversión activo, genera primero una instantánea con `-backup-dir` para conservar el estado confirmado.
 
 Para cargas de más de 256 MiB, o para elegir otra ubicación, arranca CyberScanner con `-port 0 -restore "ruta-del-archivo.db" -data-dir "ruta-de-la-carpeta-nueva"`. La carpeta de destino debe ser nueva y su carpeta superior debe existir. Durante la recuperación por terminal, pulsa Ctrl+C para cancelarla y retirar la copia temporal. Para volver a abrirla desde la terminal, usa `-port 0 -data-dir "ruta-de-la-carpeta-nueva"`.
+
+En **Copia del historial → Vista previa de caducidad**, el plazo sugerido es de **90 días**. Ajusta la antigüedad para consultar los registros anteriores a la medianoche UTC de la fecha calculada. Como referencia, puedes usar 30 días en laboratorio, 90 para inventario operativo y 180 o más para auditorías según la política de tu organización. La lista incluye los informes importados por su fecha de importación y las ejecuciones cerradas junto a sus informes por la fecha de finalización. Muestra qué informes dejarían de estar disponibles para comparar y desglosa el tamaño de los informes, los XML parciales y los diagnósticos afectados. La fecha de corte se mantiene al pasar de página y se vuelve a calcular al enviar el formulario. Introduce un segundo plazo para comparar sus totales con la misma fecha de referencia. El JSON incluye los totales del plazo comparado cuando lo solicitas. La vista es de solo lectura. SQLite contabiliza por separado las páginas reutilizables de la base. **Descargar vista previa en JSON** guarda el corte UTC, los totales en bytes y el listado completo de registros con sus identificadores y fechas de referencia. Puedes ordenar por antigüedad o por tamaño. La descarga conserva el corte y el orden de la vista e incluye todas las páginas. **Descargar copia de estos registros** genera una base SQLite restaurable con los informes y las ejecuciones del corte, los perfiles y los ajustes. La preparación escribe los registros seleccionados en una base temporal. El espacio necesario depende del tamaño de la selección y de sus índices. Si los registros o los tamaños de la selección cambiaron desde la vista previa, vuelve a cargarla antes de descargar.
+
+Para conservar evidencias de un incidente, copia los identificadores de los informes o ejecuciones y vuelve a calcular la vista previa. Se conservan también sus registros vinculados. Usa **Revisar retirada** para comprobar el corte y los totales. Puedes descargar una copia y confirmar la retirada de forma explícita. Si cambió la selección, vuelve a revisarla. La caducidad se aplica mediante confirmación manual.
+
+Desde terminal, `-retention-days 90` genera la misma vista previa en JSON. Añade `-retention-exclude ID1,ID2` para excluir esos registros y sus vínculos de la consulta o de la copia selectiva. Usa `-retention-compare 60` para incluir otro plazo y `-retention-sort-size` para ordenar por tamaño. Con `-retention-cutoff AAAA-MM-DD` puedes repetir la consulta con la fecha de corte UTC de una vista previa guardada.
+
+Para guardar una copia de esa selección desde terminal, ejecuta `-retention-days 30 -retention-cutoff AAAA-MM-DD -retention-key CLAVE -retention-archive "carpeta-nueva"`. Usa la antigüedad, la fecha de corte y el valor `archive_key` del JSON. La carpeta contiene `historial.db` y `SHA256SUMS`. Puedes comprobar la copia con `-verify-backup` y abrirla en otra carpeta con `-restore`.
 
 ## Seguir una dirección IP en el historial
 
@@ -130,17 +154,25 @@ En **Historial**, abre **Comparar informes**, elige un informe base y otro para 
 
 Para probarlo con datos ficticios, pulsa **Cargar ejemplo** e importa `examples/nmap-ejemplo-comparacion.xml`. Compara `nmap-ejemplo.xml` como base con el segundo archivo. En el segundo informe figura abierto el puerto 8080/TCP, el 445/TCP figura cerrado y OpenSSH cambia de 9.6 a 9.7. El 443/TCP coincide.
 
-Puedes limitar la comparación a una IP concreta, incluida una dirección secundaria. En **Seguimiento de equipos**, abre una observación y elige **Comparar con la observación anterior** para rellenar la dirección y los dos informes. La vista, el PDF y el JSON identifican la dirección comparada. Usa **Descargar comparación en JSON** para conservar los dos informes de origen, los recuentos y las observaciones que cambiaron.
+Puedes limitar la comparación a una IP concreta, incluida una dirección secundaria. En **Seguimiento de equipos**, abre una observación y elige **Comparar con la observación anterior** para rellenar la dirección y los dos informes. Si la observación anterior queda en la siguiente página, el enlace usa la primera que supera las comprobaciones de integridad. Puedes descargar la vista de seguimiento en JSON desde el navegador o con `-host-history DIRECCIÓN_O_NOMBRE`. La consulta por nombre muestra direcciones observadas en los informes guardados. Usa `-host-page N` para consultar una página del historial de una IP. La vista, el PDF y el JSON identifican la dirección comparada. Usa **Descargar comparación en JSON** para conservar los dos informes de origen, los recuentos y las observaciones que cambiaron.
 
 En una comparación completa, CyberScanner usa la dirección IPv4 de menor valor de cada equipo o, si solo tiene IPv6, la IPv6 de menor valor. Así, reordenar las direcciones en el XML conserva la comparación de puertos. Las diferencias de direcciones incluyen todas las IP válidas del inventario. Los puertos comparados son los TCP, UDP o SCTP que el XML enumera individualmente. Un puerto ausente puede haberse omitido del alcance o estar agrupado por Nmap. Si el XML indica un estado individual, la comparación lo muestra.
+
+Desde terminal, `-list-reports` lista los identificadores y nombres en JSON. Añade `-report-query` para buscar con los mismos términos del historial. Combina `-report-from` y `-report-to` con fechas de registro UTC en formato `AAAA-MM-DD`, `-report-ports abiertos` o `-report-ports sin-abiertos` para filtrar por puertos y `-report-sort-size` para ordenar por tamaño. Cada fila incluye `evidence_bytes` con la suma del XML y el HTML guardados. Añade `-report-page N` para obtener la página del historial y los recuentos del filtro en `pagination`. `-compare-base ID -compare-with ID` genera la comparación JSON y `-compare-ip DIRECCIÓN` acota su alcance. Las consultas leen el historial indicado en `-data-dir` o el historial local por defecto.
 
 ## Compartir informes en PDF
 
 En **Historial**, pulsa **PDF** en la fila de un informe para descargar el inventario de equipos, puertos y servicios. En **Comparar informes**, elige los dos informes y pulsa **Descargar comparación en PDF** para compartir el resumen de diferencias. CyberScanner genera ambos archivos localmente. En informes de escaneos, el PDF incluye el nombre DNS revisado, las direcciones resueltas, la versión de Nmap comprobada y la revisión del perfil cuando se registraron.
 
+Desde terminal, usa `-report-pdf ID -report-out "inventario.pdf"` para exportar un inventario. Añade `-compare-pdf -report-out "comparacion.pdf"` a `-compare-base ID -compare-with ID` para exportar la comparación. `-compare-ip` conserva el alcance por dirección. El destino debe ser un archivo nuevo. Si omites `-report-out`, CyberScanner escribe el PDF en la salida estándar.
+
 ## Descargar y verificar evidencias
 
+En **Copia del historial**, pulsa **Comprobar evidencias del historial actual** para verificar de una vez el XML original, el HTML y los XML parciales guardados. La comprobación trabaja sobre una vista consistente del historial y enlaza las evidencias con discrepancias. Usa **Descargar auditoría en JSON** para guardar sus recuentos. La vista web y su JSON conservan las primeras 100 discrepancias e indican cuántas quedan fuera del listado. La verificación de copias en el navegador usa el mismo límite. Desde terminal, `-audit-history` devuelve el resultado completo en JSON y termina con estado de error si detecta evidencias modificadas o ausentes. Añade `-audit-limit N` para limitar el detalle a N discrepancias y conservar los recuentos totales.
+
 En **Historial**, pulsa **Evidencias** en la fila del informe. CyberScanner compara el SHA-256 del XML y del HTML con las huellas registradas al guardar el informe. Si un archivo falta o alguna huella guardada difiere, **Evidencias** indica qué archivo está afectado y bloquea la descarga del ZIP. CyberScanner aplica la comprobación al abrir o descargar un archivo y usa XML verificables para el PDF, la comparación y el seguimiento por equipo. Los informes creados antes de `v0.1.0-rc.3` conservan su huella original del XML. En esos informes, la del HTML se calcula al exportar.
+
+Usa **Descargar inventario JSON** en la página de evidencias o `-report-json ID -report-out "inventario.json"` para guardar el inventario normalizado directamente. La exportación comprueba la huella del XML y genera el mismo `evidencias.json` que el ZIP sin diagnóstico.
 
 **Descargar ZIP** entrega `informe.html`, `nmap/resultado.xml`, `evidencias.json` y `hashes.sha256`. El JSON incluye la versión del formato, las fechas disponibles y las observaciones de equipos, puertos y servicios. El manifiesto contiene las huellas de los archivos exportados. En **Historial → Verificar ZIP** puedes comprobar un paquete de hasta 20 MiB y consultar el resultado por archivo.
 
@@ -149,6 +181,8 @@ Si el escaneo completado tiene diagnóstico guardado, puedes marcar **Incluir di
 Extrae el ZIP completo y abre `informe.html` para acceder sin conexión al XML, al JSON y al manifiesto desde **Archivos de evidencias**. Esa sección se añade a la copia del ZIP, por lo que su huella HTML corresponde al archivo exportado.
 
 Para escaneos iniciados en CyberScanner, el JSON añade el campo opcional `execution` con la IP revisada, los puertos TCP solicitados, el perfil si se usó uno y los tiempos registrados por la aplicación. Las ejecuciones nuevas guardan también `invocation`, que reúne el instante UTC en que el usuario declaró tener permiso, la plataforma de ejecución, el identificador del perfil cuando se usó uno y los argumentos que CyberScanner entrega al lanzador instalado de Nmap. Estos datos aparecen en el detalle de la ejecución, el informe HTML y el PDF. En las ejecuciones incompletas, `ejecucion.json` conserva la información registrada antes de arrancar Nmap. El XML original refleja lo que registró Nmap, incluidas las opciones que pueda añadir el lanzador de la distribución. El historial conserva las copias HTML anteriores y sus huellas originales.
+
+Desde terminal, `-export-evidence ID -evidence-out "archivo-nuevo.zip"` exporta las evidencias. Añade `-include-diagnostic` si quieres incluir el diagnóstico disponible. `-verify-evidence "archivo.zip"` devuelve el resultado por archivo en JSON y señala con su estado de salida las huellas discordantes.
 
 Para comprobar la copia extraída en Linux, abre una terminal en la carpeta extraída y ejecuta:
 
@@ -179,6 +213,8 @@ Las pruebas cubren la importación y reapertura del historial, los perfiles, el 
 |---|---|
 | Windows 11 Pro 26H2 x64 | El 19 de noviembre de 2026, el ZIP de `v0.1.0-rc.16` pasó en el equipo principal (compilación `26300.9974`). Nmap 7.991 detectó un servicio temporal en `127.0.0.1` y el resultado persistió tras reiniciar. Pasaron la importación, los PDF de informe y comparación, la verificación del ZIP de evidencias y la restauración de una copia de `rc.12`. En validaciones anteriores pasaron las pruebas automatizadas, `go vet` y el cierre forzado con un proceso simulado. |
 | Kali GNU/Linux Rolling x86-64 | El 14 de noviembre de 2026, `v0.1.0-rc.16` pasó las 30 pruebas automatizadas en VirtualBox. Se verificaron la restauración de una copia de `rc.12`, la importación, el seguimiento, las evidencias y la persistencia tras reiniciar. Nmap 7.991 detectó un servicio temporal en el bucle local. El 15 de noviembre, con el kernel `7.2.15+kali-amd64`, pasaron tres pruebas de cierre forzado del paquete del commit `46965a0`. En cada prueba, SIGKILL detuvo CyberScanner y el proceso hijo simulado. Al reiniciar se recuperó la ejecución como interrumpida, se pudo iniciar otra y se comprobó su cancelación. |
+
+El candidato local `v0.1.0-rc.75` se valida en Windows 11 Pro 26H2 x64 y Kali Rolling x86-64. La [guía de publicación](docs/PUBLICACION.md) describe la batería de pruebas y la verificación del paquete.
 
 La referencia de validación para Windows es Windows 11 Pro 26H2 x64 en el equipo principal. Como antecedente, el 15 de noviembre de 2026, Windows 11 Pro 25H2 x64 (compilación `26200.6584`) pasó 30 pruebas automatizadas, el arranque desde el ZIP, la importación del ejemplo y el aviso de que faltaba Nmap.
 

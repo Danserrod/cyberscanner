@@ -15,6 +15,7 @@ $noticePattern = '^(LICENSE|COPYING|COPYRIGHT|NOTICE|PATENTS)([.-]|$)'
 $fixedDate = [DateTimeOffset]::new(2000, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
 $invocation = [guid]::NewGuid().ToString('N')
 $staged = [ordered]@{}
+$binaries = [ordered]@{}
 
 function Invoke-Go([string[]] $GoArguments) {
     & $GoCommand @GoArguments
@@ -26,6 +27,69 @@ function Write-ZipEntry($Archive, [string] $EntryName, [IO.Stream] $Source) {
     $entry.LastWriteTime = $fixedDate
     $destination = $entry.Open()
     try { $Source.CopyTo($destination) } finally { $destination.Dispose() }
+}
+
+function Publish-PackageFiles([string] $Directory, [Collections.IDictionary] $Files) {
+    $normalized = [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($Directory))
+    if ($IsWindows) { $normalized = $normalized.ToUpperInvariant() }
+    $hash = [Security.Cryptography.SHA256]::Create()
+    try {
+        $key = [BitConverter]::ToString($hash.ComputeHash([Text.Encoding]::UTF8.GetBytes($normalized))).Replace('-', '')
+    } finally {
+        $hash.Dispose()
+    }
+
+    $mutex = [Threading.Mutex]::new($false, "CyberScanner-Package-$key")
+    $locked = $false
+    try {
+        try {
+            $locked = $mutex.WaitOne([TimeSpan]::FromSeconds(20))
+        } catch [Threading.AbandonedMutexException] {
+            $locked = $true
+        }
+        if (-not $locked) { throw "Otra compilación está guardando archivos en $Directory." }
+
+        foreach ($path in $Files.Keys) {
+            if ([IO.Directory]::Exists($path)) { throw "Se esperaba un archivo en $path." }
+        }
+        $published = [Collections.Generic.List[object]]::new()
+        try {
+            foreach ($path in $Files.Keys) {
+                $previous = $null
+                if ([IO.File]::Exists($path)) {
+                    $previous = "$path.$invocation.previous"
+                    [IO.File]::Replace($Files[$path], $path, $previous)
+                } else {
+                    [IO.File]::Move($Files[$path], $path)
+                }
+                $published.Add(@{Path = $path; Previous = $previous})
+            }
+        } catch {
+            $failure = $_
+            for ($index = $published.Count - 1; $index -ge 0; $index--) {
+                $item = $published[$index]
+                try {
+                    if ($item.Previous) {
+                        [IO.File]::Move($item.Previous, $item.Path, $true)
+                    } else {
+                        [IO.File]::Delete($item.Path)
+                    }
+                } catch {
+                    Write-Warning "No se pudo recuperar el archivo anterior en $($item.Path). $($_.Exception.Message)"
+                }
+            }
+            throw $failure
+        }
+
+        foreach ($item in $published) {
+            if ($item.Previous) {
+                Remove-Item -LiteralPath $item.Previous
+            }
+        }
+    } finally {
+        if ($locked) { $mutex.ReleaseMutex() }
+        $mutex.Dispose()
+    }
 }
 
 New-Item -ItemType Directory -Force -Path $outputRoot, $binRoot | Out-Null
@@ -44,7 +108,9 @@ try {
     $checksumLines = foreach ($target in 'windows', 'linux') {
         $env:GOOS = $target
         $binary = if ($target -eq 'windows') { 'cyberscanner.exe' } else { 'cyberscanner-linux-amd64' }
-        $binaryPath = Join-Path $binRoot $binary
+        $standalonePath = Join-Path $binRoot $binary
+        $binaryPath = "$standalonePath.$invocation.partial"
+        $binaries[$standalonePath] = $binaryPath
         Invoke-Go @('build', '-mod=readonly', '-trimpath', '-buildvcs=false', '-ldflags', "-X main.version=$Version", '-o', $binaryPath, '.') | Out-Host
         $files = @{
             $binary = $binaryPath
@@ -116,13 +182,12 @@ try {
     $manifestPath = Join-Path $outputRoot 'SHA256SUMS'
     $staged[$manifestPath] = "$manifestPath.$invocation.partial"
     [IO.File]::WriteAllText($staged[$manifestPath], ($checksumLines -join [char]10) + [char]10)
-    foreach ($finalPath in $staged.Keys) {
-        Move-Item -LiteralPath $staged[$finalPath] -Destination $finalPath -Force
-    }
+    Publish-PackageFiles $outputRoot $staged
+    Publish-PackageFiles $binRoot $binaries
     Write-Host "Paquetes y sumas SHA-256 en $outputRoot"
 } finally {
     Pop-Location
-    foreach ($partialPath in $staged.Values) {
+    foreach ($partialPath in @($staged.Values) + @($binaries.Values)) {
         if (Test-Path -LiteralPath $partialPath -PathType Leaf) { Remove-Item -LiteralPath $partialPath }
     }
     foreach ($key in $savedEnvironment.Keys) {

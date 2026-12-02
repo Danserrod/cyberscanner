@@ -1,5 +1,199 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.77 · 2026-12-02
+
+- La vista previa de caducidad sugiere 90 días. Permite conservar registros por identificador y retirar la selección mediante una confirmación manual que comprueba que siga vigente.
+
+## v0.1.0-rc.76 · 2026-11-26
+
+- La comprobación de compilación coteja los binarios de los ZIP con una compilación directa de la fuente y conserva los finales de línea de las plantillas incrustadas.
+
+## v0.1.0-rc.75 · 2026-11-26
+
+- El acta de la batería compilada registra la duración, las pruebas omitidas y las que quedaron sin finalizar al interrumpirse una tanda.
+
+## v0.1.0-rc.74 · 2026-11-26
+
+- Reabrir un historial recuperado tiene en cuenta las transacciones confirmadas en WAL. Las comprobaciones de SQLite usan una misma instantánea.
+
+## v0.1.0-rc.73 · 2026-11-26
+
+- El verificador de paquetes confirma la arquitectura de los dos ejecutables y comprueba que se incluyan avisos para cada módulo declarado y para las fuentes integradas.
+
+## v0.1.0-rc.72 · 2026-11-26
+
+- La verificación y la recuperación rechazan fechas ilegibles en los informes, las ejecuciones y los perfiles antes de instalar una copia SQLite.
+
+## v0.1.0-rc.71 · 2026-11-26
+
+- Copia del historial puede descargar la auditoría en JSON. Conserva todos los recuentos y el detalle de hasta 100 discrepancias.
+
+## v0.1.0-rc.70 · 2026-11-26
+
+- El seguimiento por IP enlaza la primera observación legible de la página siguiente. Ordena los candidatos con sus metadatos y lee el XML individual al comprobar cada observación.
+
+## v0.1.0-rc.69 · 2026-11-26
+
+- Descargar una comparación PDF o JSON consulta los dos informes elegidos. El selector y sus recuentos se consultan al navegar por el historial.
+
+## v0.1.0-rc.68 · 2026-11-26
+
+- El verificador de paquetes comprueba que el navegador y la terminal exportan el mismo perfil, la misma página de ejecuciones y el mismo ZIP de una ejecución guardada con evidencias parciales.
+
+## v0.1.0-rc.67 · 2026-11-26
+
+- La verificación web de evidencias ZIP deja de leer el archivo cuando se cancela la solicitud. La terminal y el navegador comparten la misma comprobación de cancelación.
+
+## v0.1.0-rc.66 · 2026-11-26
+
+- Los inventarios PDF y JSON se generan con el XML guardado y los metadatos del informe. La consulta evita cargar el HTML al exportar estos formatos.
+
+## v0.1.0-rc.65 · 2026-11-26
+
+- La terminal verifica archivos y carpetas de respaldo indicados con rutas relativas. Al seguir un enlace simbólico también comprueba los registros SQLite asociados al archivo de destino.
+
+## v0.1.0-rc.64 · 2026-11-26
+
+- El último informe visible en Seguimiento de equipos enlaza la comparación con la observación anterior cuando esta abre la siguiente página y su XML supera las comprobaciones de integridad.
+
+## v0.1.0-rc.63 · 2026-11-26
+
+- La terminal detecta un registro WAL con datos o un journal de reversión activo antes de verificar o recuperar el archivo principal de SQLite y remite a la creación de una instantánea completa.
+
+## v0.1.0-rc.62 · 2026-11-26
+
+- Las auditorías de evidencias del navegador conservan todos los recuentos y acotan el listado de discrepancias. La terminal admite un límite explícito para su JSON.
+
+## v0.1.0-rc.61 · 2026-11-26
+
+- La batería de pruebas de Go se puede ejecutar fuera del repositorio. El repositorio incluye un comando portable para repetir tandas con semillas y conservar un acta de la validación.
+
+## v0.1.0-rc.60 · 2026-11-26
+
+- El seguimiento por IP o nombre guardado se exporta en JSON desde el navegador o desde terminal. Incluye referencias a los informes, cambios observados y recuentos de informes con evidencias que requieren revisión.
+
+## v0.1.0-rc.59 · 2026-11-26
+
+- El inventario normalizado se descarga directamente en JSON desde Evidencias o desde terminal.
+- El listado de informes de terminal permite consultar una página con los mismos filtros, recuentos y orden que el historial web.
+
+## v0.1.0-rc.58 · 2026-11-26
+
+- Las compilaciones en paralelo usan archivos temporales independientes. El empaquetado conserva los artefactos anteriores si falla su sustitución.
+
+## v0.1.0-rc.57 · 2026-11-26
+
+- La terminal verifica y recupera carpetas de respaldo comprobando el manifiesto SHA-256 que generó CyberScanner.
+
+## v0.1.0-rc.56 · 2026-11-26
+
+- La copia selectiva se construye con los registros elegidos en una lectura consistente de SQLite y usa espacio temporal proporcional al archivo seleccionado.
+
+## v0.1.0-rc.55 · 2026-11-26
+
+- La recuperación permite verificar las huellas de las evidencias antes de instalar la copia. El navegador indica los registros afectados cuando detecta discrepancias.
+
+## v0.1.0-rc.54 · 2026-11-26
+
+- El repositorio incluye un verificador de los paquetes de Windows y Linux con acta JSON y recuperación reproducible de una versión anterior.
+
+## v0.1.0-rc.53 · 2026-11-26
+
+- El historial abierto admite comprobar todas las huellas guardadas desde el navegador o con `-audit-history`. El resultado indica qué evidencias faltan o difieren.
+
+## v0.1.0-rc.52 · 2026-11-25
+
+- La terminal puede listar los perfiles guardados y exportar un perfil en el mismo formato JSON que el navegador.
+
+## v0.1.0-rc.51 · 2026-11-25
+
+- El listado de informes desde terminal usa los filtros de fechas y puertos del historial. Incluye el tamaño de cada informe y permite ordenar por tamaño.
+
+## v0.1.0-rc.50 · 2026-11-25
+
+- La terminal comprueba las combinaciones de operaciones antes de abrir el historial y rechaza argumentos sueltos. La guía de instalación reúne ejemplos de consulta y exportación.
+
+## v0.1.0-rc.49 · 2026-11-25
+
+- La terminal permite guardar una selección de la vista previa de caducidad como SQLite con un manifiesto SHA-256.
+
+## v0.1.0-rc.48 · 2026-11-25
+
+- La vista previa de caducidad con sus filtros y el plazo comparado también está disponible como JSON desde terminal.
+
+## v0.1.0-rc.47 · 2026-11-25
+
+- La copia selectiva comprueba qué registros se revisaron. Si la selección cambió aunque coincidan los recuentos, solicita actualizar la vista previa.
+
+## v0.1.0-rc.46 · 2026-11-25
+
+- La terminal permite exportar el ZIP de una ejecución guardada sin informe asociado.
+
+## v0.1.0-rc.45 · 2026-11-25
+
+- La lista paginada de ejecuciones admite descarga JSON con los filtros aplicados desde el navegador y desde terminal.
+
+## v0.1.0-rc.44 · 2026-11-25
+
+- Los PDF de inventario y comparación se pueden generar desde terminal en un archivo nuevo.
+
+## v0.1.0-rc.43 · 2026-11-25
+
+- Desde terminal se pueden exportar las evidencias de un informe y verificar un ZIP contra su manifiesto SHA-256.
+
+## v0.1.0-rc.42 · 2026-11-25
+
+- La terminal puede listar informes y comparar dos identificadores en JSON. La comparación usa la misma validación de huellas y los mismos resultados que el navegador.
+
+## v0.1.0-rc.41 · 2026-11-25
+
+- Se pueden importar XML de Nmap en lote desde la terminal y obtener los identificadores guardados en JSON.
+
+## v0.1.0-rc.40 · 2026-11-25
+
+- Se pueden importar hasta ocho XML de Nmap en una sola operación. Un lote con un archivo inválido se rechaza completo.
+
+## v0.1.0-rc.39 · 2026-11-25
+
+- La lista de copias recuperadas muestra el nombre y el SHA-256 del archivo de origen.
+- La terminal permite crear una copia SQLite con su manifiesto SHA-256 en una carpeta nueva.
+
+## v0.1.0-rc.38 · 2026-11-25
+
+- La verificación desde el navegador y la terminal puede contrastar las huellas guardadas del XML, el HTML y el XML parcial dentro de una copia.
+
+## v0.1.0-rc.37 · 2026-11-25
+
+- Al verificar una copia se pueden consultar el esquema, el tamaño y los recuentos de informes, ejecuciones y perfiles. La verificación por terminal admite salida JSON.
+- Si cambian los recuentos tras mostrar la vista previa, la descarga de la copia de registros pide actualizarla.
+
+## v0.1.0-rc.36 · 2026-11-25
+
+- La vista previa compara dos plazos de conservación con la misma fecha de referencia y conserva ambos totales en el JSON.
+- La carga, la verificación y la preparación de copias disponen de un plazo específico para transferencias largas.
+
+## v0.1.0-rc.35 · 2026-11-25
+
+- La vista previa de caducidad permite descargar una copia SQLite restaurable con los registros del corte.
+
+## v0.1.0-rc.34 · 2026-11-25
+
+- Al verificar o recuperar una copia, puedes indicar su SHA-256 esperado. Una diferencia impide instalar la copia.
+
+## v0.1.0-rc.33 · 2026-11-25
+
+- La verificación de copias del historial muestra el SHA-256 del archivo. La opción `-verify-backup` permite comprobar copias desde terminal, incluidas las de más de 256 MiB.
+- La vista previa de caducidad permite ordenar por tamaño y conserva el orden en el JSON descargado.
+
+## v0.1.0-rc.32 · 2026-11-25
+
+- La vista previa de caducidad se puede descargar como JSON versionado con el corte UTC, el desglose del tamaño y el listado completo de registros afectados.
+- Copia del historial permite verificar la compatibilidad y la integridad de una copia antes de abrir una recuperación.
+
+## v0.1.0-rc.31 · 2026-11-25
+
+- En Copia del historial, la vista previa de caducidad lista los informes y las ejecuciones afectados y desglosa los tamaños del HTML y el XML de informes, los XML parciales y los diagnósticos. La fecha de corte se conserva al paginar.
+
 ## v0.1.0-rc.30 · 2026-11-23
 
 - Al importar un XML o guardar un escaneo, CyberScanner indica cuándo el volumen del historial carece de espacio.

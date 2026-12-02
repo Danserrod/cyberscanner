@@ -32,11 +32,23 @@ El historial se guarda en los datos locales del usuario. Puedes seleccionar otra
 
 En **Perfiles**, usa **Exportar** para descargar un perfil en JSON e **Importar perfil** para editarlo y guardarlo en otra instalación. En **Historial → Comparar informes**, puedes limitar los resultados a una IP y descargar la comparación en PDF o JSON.
 
+Puedes importar XML desde la terminal con `-import-xml "ruta-del-informe.xml"`. Repite la opción para un lote de hasta ocho archivos. `-import-json` muestra sus identificadores cuando se guarda el lote.
+
+`-list-reports` lista los informes guardados. Usa `-compare-base ID -compare-with ID` para comparar dos informes en JSON. Añade `-compare-pdf -report-out "comparacion.pdf"` si quieres guardar el PDF. Para guardar un solo informe, usa `-report-pdf ID -report-out "inventario.pdf"` o `-report-json ID -report-out "inventario.json"`. Añade `-report-page N` al listado para consultar una página.
+
+`-list-runs` muestra una página de ejecuciones en JSON. Puedes combinar filtros como `-run-state cancelado` y `-run-target 127.0.0.1`. `-retention-days 90` consulta una selección de caducidad. En el navegador, el plazo sugerido es de 90 días. Usa los identificadores de los registros para conservarlos y **Revisar retirada** para confirmar manualmente la selección. Cada operación se ejecuta en un comando separado. `-help` muestra las opciones disponibles.
+
 ## Actualizar desde una versión anterior
 
 Cierra CyberScanner y guarda una copia de `historial.db` antes de arrancar la versión nueva con la misma carpeta de datos. La aplicación actualiza la base al iniciar y conserva los informes. Para volver a ejecutar la versión anterior con ese historial, usa la copia de la base guardada antes de actualizar.
 
-En **Historial → Copia del historial** puedes descargar un respaldo o elegir **Recuperar copia** para abrirlo desde el navegador en una sesión separada. Para elegir la carpeta nueva desde la terminal, añade `-port 0 -restore "ruta-del-archivo.db" -data-dir "ruta-de-la-carpeta-nueva"` al comando de arranque. Pulsa Ctrl+C si quieres cancelar la recuperación mientras se copia o valida el archivo. En arranques posteriores, indica la carpeta recuperada únicamente con `-data-dir`.
+En **Historial → Copia del historial** puedes descargar un respaldo, comprobarlo con **Verificar copia** o elegir **Recuperar copia** para abrirlo desde el navegador en una sesión separada. Para elegir la carpeta nueva desde la terminal, añade `-port 0 -restore "ruta-del-archivo.db" -data-dir "ruta-de-la-carpeta-nueva"` al comando de arranque. Activa **Comprobar las huellas de las evidencias antes de abrir** o añade `-backup-evidence` al comando de recuperación para exigir la verificación de las evidencias guardadas. Pulsa Ctrl+C si quieres cancelar la recuperación mientras se copia o valida el archivo. En arranques posteriores, indica la carpeta recuperada únicamente con `-data-dir`.
+
+Para crear una copia SQLite desde la terminal, ejecuta CyberScanner con `-backup-dir "ruta-de-la-carpeta-nueva"`. Añade `-data-dir` si el historial de origen está en otra carpeta. La copia se guarda con su manifiesto SHA-256. Pasa esa carpeta a `-verify-backup` o `-restore` para que CyberScanner compruebe automáticamente el archivo con su manifiesto. La comprobación valida también que el historial pueda leer las fechas guardadas. Usa también `-backup-dir` si el SQLite de origen tiene un registro WAL con datos o un journal de reversión activo.
+
+Para verificar una copia SQLite desde la terminal, ejecuta CyberScanner con `-verify-backup "ruta-del-archivo.db"`. La comprobación muestra el SHA-256, el esquema y los recuentos de la copia. Añade `-backup-json` para obtener el resultado en JSON y `-backup-evidence` para comprobar las huellas de las evidencias dentro de la copia. Si tienes la huella original, añádela con `-backup-sha256 HUELLA` al verificar o recuperar, o escríbela en **SHA-256 esperado** en el navegador.
+
+Usa `-export-evidence ID -evidence-out "archivo-nuevo.zip"` para exportar las evidencias de un informe y `-export-run-evidence ID -evidence-out "ejecucion.zip"` para exportar una ejecución guardada sin informe. Usa `-verify-evidence "archivo.zip"` para comprobar el manifiesto desde terminal.
 
 ## Verificar el ZIP descargado
 

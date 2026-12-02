@@ -37,15 +37,21 @@ func (a *app) compareReports(w http.ResponseWriter, r *http.Request) {
 		Query: filter.Query, Target: strings.TrimSpace(query.Get("ip")),
 		BaseID: query.Get("base"), CurrentID: query.Get("comparado"),
 	}
-	var target netip.Addr
-	var targetErr error
-	if page.Target != "" {
-		target, targetErr = netip.ParseAddr(page.Target)
-		if targetErr != nil || target.Zone() != "" {
-			targetErr = errors.New("Introduce una dirección IPv4 o IPv6 individual para la comparación.")
-		} else {
-			target = target.Unmap()
-			page.Target = target.String()
+	target, targetErr := readComparisonTarget(page.Target)
+	if target.IsValid() {
+		page.Target = target.String()
+	}
+	requestErr := errors.Join(filterErr, numberErr, targetErr)
+	format := query.Get("formato")
+	canCompare := page.BaseID != "" && page.CurrentID != "" && page.BaseID != page.CurrentID
+	isDownload := canCompare && requestErr == nil && !query.Has("pagina") && (format == "pdf" || format == "json")
+	var comparison storedComparison
+	var compareErr error
+	if isDownload {
+		comparison, compareErr = a.history.compareStoredReports(ctx, page.BaseID, page.CurrentID, target)
+		if compareErr == nil {
+			downloadComparison(w, comparison, target, format)
+			return
 		}
 	}
 	if filterErr != nil {
@@ -72,8 +78,8 @@ func (a *app) compareReports(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	if err := errors.Join(filterErr, numberErr, targetErr); err != nil {
-		page.Error = err.Error()
+	if requestErr != nil {
+		page.Error = requestErr.Error()
 		renderPage(w, http.StatusUnprocessableEntity, "compare.html", page)
 		return
 	}
@@ -81,7 +87,7 @@ func (a *app) compareReports(w http.ResponseWriter, r *http.Request) {
 		renderPage(w, http.StatusOK, "compare.html", page)
 		return
 	}
-	if page.BaseID == "" || page.CurrentID == "" || page.BaseID == page.CurrentID {
+	if !canCompare {
 		page.Error = "Selecciona dos informes diferentes."
 		renderPage(w, http.StatusUnprocessableEntity, "compare.html", page)
 		return
@@ -90,52 +96,39 @@ func (a *app) compareReports(w http.ResponseWriter, r *http.Request) {
 		a.renderCompareError(w, page, sql.ErrNoRows)
 		return
 	}
-	baseInventory, err := a.comparisonInventory(ctx, base.ID)
-	if a.renderCompareError(w, page, err) {
+	if !isDownload {
+		comparison, compareErr = a.history.compareStoredReports(ctx, base.ID, current.ID, target)
+	}
+	if a.renderCompareError(w, page, compareErr) {
 		return
 	}
-	currentInventory, err := a.comparisonInventory(ctx, current.ID)
-	if a.renderCompareError(w, page, err) {
-		return
-	}
-	if target.IsValid() {
-		baseInventory.Hosts = hostsAtAddress(baseInventory, target)
-		currentInventory.Hosts = hostsAtAddress(currentInventory, target)
-		if len(baseInventory.Hosts) == 0 && len(currentInventory.Hosts) == 0 {
-			page.Error = "Los informes elegidos carecen de observaciones para esa dirección."
-			renderPage(w, http.StatusUnprocessableEntity, "compare.html", page)
-			return
-		}
-	}
-	page.BaseReport = describeComparisonReport(base, baseInventory)
-	page.CurrentReport = describeComparisonReport(current, currentInventory)
-	result := compareInventories(baseInventory, currentInventory)
-	name := "comparacion-" + base.ID + "-" + current.ID
+	page.BaseReport, page.CurrentReport = comparison.Base, comparison.Current
+	page.Result = &comparison.Result
+	link := comparisonLink(base.ID, current.ID, target)
+	page.PDFURL, page.JSONURL = link+"&formato=pdf", link+"&formato=json"
+	renderPage(w, http.StatusOK, "compare.html", page)
+}
+
+func downloadComparison(w http.ResponseWriter, comparison storedComparison, target netip.Addr, format string) {
+	name := "comparacion-" + comparison.Base.Entry.ID + "-" + comparison.Current.Entry.ID
 	if target.IsValid() {
 		name += "-" + strings.ReplaceAll(target.String(), ":", "-")
 	}
-	switch query.Get("formato") {
-	case "pdf":
-		data, err := comparisonPDF(page.BaseReport, page.CurrentReport, result, target)
+	if format == "pdf" {
+		data, err := comparisonPDF(comparison.Base, comparison.Current, comparison.Result, target)
 		if err != nil {
 			serverError(w, err)
 			return
 		}
 		downloadPDF(w, name+".pdf", data)
 		return
-	case "json":
-		data, err := comparisonJSON(page.BaseReport, page.CurrentReport, result, target)
-		if err != nil {
-			serverError(w, err)
-			return
-		}
-		download(w, name+".json", append(data, '\n'))
+	}
+	data, err := comparisonJSON(comparison.Base, comparison.Current, comparison.Result, target)
+	if err != nil {
+		serverError(w, err)
 		return
 	}
-	page.Result = &result
-	link := comparisonLink(base.ID, current.ID, target)
-	page.PDFURL, page.JSONURL = link+"&formato=pdf", link+"&formato=json"
-	renderPage(w, http.StatusOK, "compare.html", page)
+	download(w, name+".json", append(data, '\n'))
 }
 
 func comparisonLink(base, current string, target netip.Addr) string {
@@ -172,16 +165,6 @@ func (a *app) comparisonChoices(ctx context.Context, page *comparisonPage) (base
 	return base, current, nil
 }
 
-func (a *app) comparisonInventory(ctx context.Context, id string) (inventory, error) {
-	var xml, greetingData []byte
-	var hash string
-	err := a.history.db.QueryRowContext(ctx, `SELECT original_xml, greeting_services, xml_sha256 FROM imports WHERE id = ?`, id).Scan(&xml, &greetingData, &hash)
-	if err != nil {
-		return inventory{}, err
-	}
-	return verifiedReportInventory(xml, greetingData, hash)
-}
-
 func (a *app) renderCompareError(w http.ResponseWriter, page comparisonPage, err error) bool {
 	switch {
 	case err == nil:
@@ -192,6 +175,9 @@ func (a *app) renderCompareError(w http.ResponseWriter, page comparisonPage, err
 	case isArtifactError(err):
 		page.Error = err.Error()
 		renderPage(w, http.StatusConflict, "compare.html", page)
+	case errors.Is(err, errComparisonNoObservations):
+		page.Error = err.Error()
+		renderPage(w, http.StatusUnprocessableEntity, "compare.html", page)
 	case errors.Is(err, errInvalidInventory):
 		page.Error = "No se pudo interpretar el XML original de uno de los informes."
 		renderPage(w, http.StatusUnprocessableEntity, "compare.html", page)

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Comprobación del historial · CyberScanner</title>
+  <link rel="stylesheet" href="/estilos.css">
+</head>
+<body>
+  <header class="bar"><div class="wrap brand"><a href="/">CyberScanner</a></div></header>
+  <main class="wrap content">
+    <div class="page-heading">
+      <h1>Comprobación del historial actual</h1>
+      <a href="/historial/copia">Volver a Copia del historial</a>
+    </div>
+    <section class="panel scan-panel" aria-labelledby="history-audit-title">
+      <h2 id="history-audit-title">Huellas de las evidencias</h2>
+      <dl class="metadata">
+        <div><dt>Huellas verificadas</dt><dd>{{.Verified}}</dd></div>
+        <div><dt>Sin huella registrada</dt><dd>{{.Unrecorded}}</dd></div>
+        <div><dt>Evidencias modificadas</dt><dd>{{.Changed}}</dd></div>
+        <div><dt>Evidencias ausentes</dt><dd>{{.Missing}}</dd></div>
+      </dl>
+      {{if .Issues}}
+      <ul class="address-list">
+        {{range .Issues}}
+        <li>{{.KindLabel}} · <a href="{{.RecordURL}}"><code>{{.ID}}</code></a> · {{.ProblemLabel}}</li>
+        {{end}}
+      </ul>
+      {{if .Omitted}}
+      <p class="hint">Se muestran las primeras {{len .Issues}} discrepancias y se omiten {{.Omitted}} del listado. Usa <code>-audit-history</code> para consultar la lista completa.</p>
+      {{end}}
+      {{else if .Verified}}
+      <p>Las huellas registradas coinciden.</p>
+      {{else}}
+      <p>El historial no contiene evidencias con huellas registradas.</p>
+      {{end}}
+    </section>
+  </main>
+</body>
+</html>

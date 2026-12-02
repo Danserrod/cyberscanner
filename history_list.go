@@ -51,11 +51,7 @@ func (store *historyStore) reportPage(ctx context.Context, filter historyFilter,
 	}
 	list.Pages = max(1, (list.Matched+reportsPerPage-1)/reportsPerPage)
 	list.Page = min(max(1, page), list.Pages)
-	order := historyOrder
-	if filter.BySize {
-		order = " ORDER BY (" + historyEvidenceSize + ") DESC, imported_at DESC, rowid DESC"
-	}
-	rows, err := tx.QueryContext(ctx, selectHistoryEntry+where+order+" LIMIT ? OFFSET ?",
+	rows, err := tx.QueryContext(ctx, selectHistoryEntry+where+filter.order()+" LIMIT ? OFFSET ?",
 		append(args, reportsPerPage, (list.Page-1)*reportsPerPage)...)
 	if err != nil {
 		return reportList{}, err
@@ -65,4 +61,11 @@ func (store *historyStore) reportPage(ctx context.Context, filter historyFilter,
 		return reportList{}, err
 	}
 	return list, tx.Commit()
+}
+
+func (filter historyFilter) order() string {
+	if filter.BySize {
+		return " ORDER BY (" + historyEvidenceSize + ") DESC, imported_at DESC, rowid DESC"
+	}
+	return historyOrder
 }

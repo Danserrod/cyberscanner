@@ -2,7 +2,7 @@
 
 ## Estado del proyecto
 
-Actualizado el 23 de noviembre de 2026.
+Actualizado el 2 de diciembre de 2026.
 
 - **Versión previa publicada.** `v0.1.0-rc.30` está disponible en GitHub desde el 23 de noviembre de 2026 con los ZIP x86-64 de Windows y Linux y el manifiesto `SHA256SUMS`. Se descargaron los tres archivos públicos y se verificaron sus huellas. [Versión previa en GitHub](https://github.com/Danserrod/cyberscanner/releases/tag/v0.1.0-rc.30)
 - **Fuente y compilación.** La etiqueta `v0.1.0-rc.30` apunta a `c1ac394`, el commit usado para compilar los ZIP en `codex/consolidar-rc16`. Dos compilaciones independientes coincidieron. Los paquetes locales están en `dist/paquetes/v0.1.0-rc.30` del espacio de entregas.
@@ -13,6 +13,269 @@ Actualizado el 23 de noviembre de 2026.
 - **Historial y comparación.** Los informes y las ejecuciones tienen búsqueda, filtros y paginación. Los informes se pueden ordenar por el tamaño del HTML y el XML. El seguimiento por IP o nombre exacto enlaza observaciones consecutivas. La comparación conserva la selección al cambiar de página, puede limitarse a una IP secundaria y detecta certificados TLS distintos cuando hay dos huellas SHA-256 para el mismo puerto abierto.
 - **Informes y evidencias.** Los informes se descargan en HTML, XML original, PDF y ZIP con JSON y manifiesto SHA-256. La interfaz verifica el ZIP y la comparación se descarga en PDF o JSON. El PDF del inventario incluye los datos disponibles de la ejecución. Si una ejecución termina sin informe asociado, el ZIP conserva su estado, diagnóstico y XML parcial disponible. Ante un fallo de escritura, la última ejecución puede ofrecer los datos temporales que queden en memoria.
 - **Copias y almacenamiento.** El historial se descarga como una instantánea de SQLite. La recuperación desde el navegador abre un historial separado en `recuperaciones`. Por terminal, `-restore` abre la copia en un directorio nuevo indicado mediante `-data-dir`. Puedes cancelar la operación con Ctrl+C. La interfaz indica el espacio disponible y distingue la falta de espacio al crear o recuperar copias, importar o guardar resultados.
+
+### Caducidad y reportes privados
+
+- La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
+- GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
+
+### Candidato local rc.77
+
+- Los ZIP de Windows y Linux incluyen la retirada manual de evidencias con el plazo de 90 días sugerido. El verificador de paquetes comprueba la confirmación, el rechazo de una revisión obsoleta, la copia previa y la conservación de un informe protegido sobre datos ficticios.
+- Pasaron seis tandas de 92 pruebas en Windows y seis de 91 en Kali. Ambos paquetes recuperaron una copia de `rc.76` y los ejecutables coincidieron con una compilación directa del repositorio. Paquetes y actas en `dist/paquetes/v0.1.0-rc.77` y `qa/rc77` del espacio de entregas.
+
+### Candidato local rc.76
+
+- El cotejo confirmó que los ejecutables en los ZIP son idénticos a los compilados directamente desde la fuente, con los mismos finales de línea en las plantillas incrustadas.
+
+### Candidato local rc.75
+
+- El acta de la batería registra duración, pruebas omitidas, interrupciones y `GOMAXPROCS` cuando se fija. Distingue el plazo agotado en Go del límite del proceso y usa la lista de Go cuando está disponible. Se verificaron ambos casos, una omisión y un subtest fallido en Windows y Kali.
+- Pasaron seis tandas de 91 pruebas en Windows y 90 en Kali. Ambos paquetes recuperaron copias generadas por seis versiones desde `rc.16`, con esquemas 7, 11, 13 y 15. Se comprobaron el límite web de 256 MiB, la consistencia durante escrituras concurrentes y los dos ZIP reproducidos con caché vacía.
+
+### Candidato local rc.74
+
+- Al reabrir una recuperación desde el navegador, las comprobaciones leen el historial en modo de solo lectura con sus cambios confirmados en WAL. La estructura, las fechas, la integridad y los recuentos se consultan en la misma instantánea.
+- Pasaron seis tandas de 91 pruebas en Windows y 90 en Kali. Los paquetes rechazaron una fecha dañada que solo estaba en el WAL y reabrieron el historial tras corregirla. Se verificaron el archivo principal y la copia de origen durante la prueba.
+
+### Candidato local rc.73
+
+- El verificador de paquetes revisa las cabeceras de Windows y Linux y exige los avisos de cada módulo declarado y el de las fuentes Go. Conserva la comprobación del manifiesto y el CRC.
+- Pasaron seis tandas de 90 pruebas en Windows y 89 en Kali. En ambos sistemas el verificador rechazó tres copias ficticias de la distribución con un aviso de módulo ausente, el aviso de fuentes ausente o una arquitectura distinta. Windows recuperó también una copia de `rc.30`.
+
+### Candidato local rc.72
+
+- La verificación de copias exige fechas SQLite legibles y exportables en los registros de informes, ejecuciones y perfiles. Comprueba el tipo y el intervalo UTC que admite JSON. Las fechas opcionales pueden estar ausentes.
+- Pasaron seis tandas de 90 pruebas en Windows y 89 en Kali. Los paquetes de ambos sistemas rechazaron siete casos con texto, fracciones o fechas fuera del intervalo, conservaron las copias de origen y retiraron el destino incompleto. Se guardaron las actas del candidato anterior que aceptaba los mismos casos.
+
+### Candidato local rc.71
+
+- Copia del historial descarga la auditoría en JSON. Conserva los recuentos completos y hasta 100 discrepancias, con un contador para las omitidas. Aplica las mismas comprobaciones de sesión y token que la vista.
+- Pasaron seis tandas de 89 pruebas en Windows y 88 en Kali. El JSON de la auditoría de una copia ficticia coincidió byte a byte con el de terminal en los paquetes. La prueba automatizada conserva 234 discrepancias en los recuentos.
+
+### Candidato local rc.70
+
+- El seguimiento por IP enlaza con la primera observación válida de la página siguiente y cuenta las evidencias dañadas en su propia página. Selecciona y ordena los metadatos antes de leer cada XML en la misma instantánea SQLite.
+- Pasaron seis tandas de 89 pruebas en Windows y 88 en Kali. En 30 informes con XML de 2 MiB, ambas plataformas conservaron el JSON original con evidencias válidas y saltaron el XML dañado en el límite de página. El pico mediano pasó de 76 a 42 MiB en Windows y de 60 a 52 MiB en Kali.
+
+### Candidato local rc.69
+
+- Las descargas PDF y JSON consultan los dos informes elegidos. En la prueba con 110.000 filas adicionales, la mediana del JSON en Windows pasó de 191 ms a menos de 1 ms. La respuesta fue idéntica y la descarga funcionó aun cuando un informe ajeno tenía una fecha ilegible.
+- Pasaron seis tandas de 89 pruebas en Windows y 88 en Kali, `go vet` y la validación de ambos paquetes. Se conservó el registro de un primer intento de medición en Kali que agotó el plazo con el candidato anterior.
+
+### Candidato local rc.68
+
+- La validación de paquetes coteja el perfil exportado, el listado filtrado de ejecuciones y el ZIP de una ejecución ficticia cancelada entre navegador y terminal. Verifica la revisión del perfil, el diagnóstico y la huella del XML parcial.
+- Windows pasó seis tandas de 88 pruebas. Una tanda inicial de Kali agotó el plazo y se conservó en las actas. La matriz repetida con `GOMAXPROCS=2` pasó las seis tandas de 87 pruebas. La guía indica dónde guardar los registros del huésped antes de copiarlos a Windows.
+
+### Candidato local rc.67
+
+- La comprobación de ZIP de evidencias cancela las lecturas y el cálculo de huellas si se cierra la solicitud web. La terminal emplea la misma comprobación.
+- Windows completó seis tandas de 88 pruebas. Una tanda inicial en Kali agotó el plazo en una prueba de PDF mientras escribía el registro en la carpeta compartida. En disco local pasaron seis tandas de 87 pruebas y ocho repeticiones adicionales de la semilla anterior. Se guardaron los dos intentos y se verificaron ambos ZIP.
+
+### Candidato local rc.66
+
+- La descarga del inventario en JSON o PDF consulta el XML y los metadatos sin cargar el HTML guardado. El ZIP y la vista de evidencias mantienen el acceso al HTML y la comprobación de su huella.
+- Windows y Kali completaron seis tandas de 87 y 86 pruebas. Con 96 MiB de HTML ficticio, el pico mediano del JSON pasó de unos 305 MiB a 13 MiB en ambos sistemas, con salida idéntica. El PDF pasó de 310 a 21 MiB en Windows y de 314 a 26 MiB en Kali. Paquetes y actas en `dist/paquetes/v0.1.0-rc.66` y `qa/rc66`.
+
+### Candidato local rc.65
+
+- `-verify-backup` resuelve las rutas relativas de archivos y carpetas. La verificación y la recuperación por archivo comprueban los registros SQLite también al seguir enlaces simbólicos.
+- Windows principal y Kali Rolling completaron seis tandas de 87 y 86 pruebas, respectivamente. Los paquetes comprobaron las rutas relativas, la recuperación de una copia de `rc.30`, el rechazo de WAL y journals activos y la consistencia de las instantáneas mientras se escribía en el historial. Kali comprobó los enlaces simbólicos con WAL activo.
+
+### Candidato local rc.64
+
+- La última observación visible de Seguimiento de equipos puede enlazar con la primera observación válida de la siguiente página. El enlace web y la referencia JSON usan las mismas comprobaciones, y una evidencia modificada se cuenta en su página.
+- Pasaron seis tandas de 86 pruebas en Windows y 85 en Kali. Las pruebas de rc.63 con escrituras concurrentes comprobaron 32 auditorías, 16 copias selectivas y 16 copias completas por sistema. Cada copia conservó en la misma revisión el informe, el perfil y la política del historial.
+
+### Estado local v0.1.0-rc.63 (2026-11-26)
+
+- La verificación y la restauración por archivo comprueban el origen y los registros SQLite asociados antes y después de la lectura. Se rechaza un WAL con datos o un journal de reversión activo y se propone una instantánea con `-backup-dir`. Una cabecera de journal invalidada por SQLite y un WAL vacío permiten seguir verificando el archivo.
+- Windows principal y Kali Rolling completaron seis tandas de 86 y 85 pruebas, respectivamente. En los dos paquetes se reprodujeron y comprobaron los casos de WAL y journal de reversión con transacciones reales sobre datos ficticios. Se validaron SHA-256, ZIP, las copias anteriores y la ausencia de destino tras rechazar el archivo.
+
+### Candidato local rc.62
+
+- Las comprobaciones web conservan todos los recuentos de evidencias y guardan el detalle de las primeras 100 discrepancias. `-audit-limit` permite fijar el máximo de detalles del JSON y comunica los omitidos.
+- Pasaron seis tandas de 84 pruebas en Windows 11 y 83 en Kali Rolling, `go vet` y el verificador de ZIP. Se comprobaron 234 discrepancias con recuentos completos y un HTML ficticio que ocupa más de un fragmento de lectura. Paquetes y actas en `dist/paquetes/v0.1.0-rc.62` y `qa/rc62` del espacio de entrega.
+
+### Candidato local rc.61
+
+- La batería compilada incluye el XML de comparación y puede ejecutarse desde otra carpeta. `scripts/test-suite.py` guarda el sistema, SHA-256 del binario, semilla, recuentos y nombres de las pruebas fallidas.
+- Pasaron seis tandas de 83 pruebas en Windows 11 y 82 en Kali Rolling, `go vet` y el verificador de ZIP. Se usó el nuevo corredor en Kali, se probaron dos tandas adicionales desde una carpeta vacía de Windows y se comprobó el acta de un fallo simulado. Paquetes y actas ampliadas en `dist/paquetes/v0.1.0-rc.61` y `qa/rc61` del espacio de entrega.
+
+### Candidato local rc.60
+
+- El seguimiento de equipos puede descargarse en JSON o consultarse con `-host-history`. La búsqueda usa las direcciones y nombres de los informes guardados. La exportación por IP conserva la página, las fechas de referencia y los cambios observados.
+- Pasaron seis tandas de 83 pruebas en Windows 11 y 82 en Kali Rolling, `go vet` y el verificador de ZIP. Las consultas por IPv6 y por nombre coincidieron byte a byte entre navegador y terminal. Paquetes y actas en `dist/paquetes/v0.1.0-rc.60` y `qa/rc60` del espacio de entrega.
+
+### Candidato local rc.59
+
+- El inventario normalizado puede descargarse en Evidencias o con `-report-json`. Se comprueba el XML original y el contenido coincide con `evidencias.json` del ZIP sin diagnóstico.
+- `-report-page` aplica la misma página, filtros y orden que el historial web y conserva el formato del listado completo cuando se omite.
+- Pasaron seis tandas de 83 pruebas en Windows 11 y 82 en Kali Rolling, `go vet` y el verificador de ZIP. El inventario JSON de las tres rutas fue idéntico byte a byte. Paquetes y actas en `dist/paquetes/v0.1.0-rc.59` y `qa/rc59` del espacio de entrega.
+
+### Candidato local rc.58
+
+- Las compilaciones preparan binarios independientes. El script coordina la sustitución de los archivos finales y repone los artefactos anteriores si una sustitución falla.
+- Se reprodujo un ZIP con el binario de otra versión antes del cambio. Tras el cambio, dos compilaciones simultáneas conservaron sus versiones. Se bloqueó un ZIP ficticio, se comprobaron las tres huellas anteriores y el reintento produjo manifiestos válidos.
+- Pasaron seis tandas de 81 pruebas en Windows 11 y 80 en Kali Rolling, `go vet` y el verificador de ZIP. Paquetes y actas ampliadas en `dist/paquetes/v0.1.0-rc.58` y `qa/rc58` del espacio de entrega.
+
+### Candidato local rc.57
+
+- `-verify-backup` y `-restore` aceptan carpetas de respaldo con `historial.db` y `SHA256SUMS`. El archivo debe coincidir con el manifiesto y con la huella indicada por el usuario cuando la aporta.
+- Pasaron seis tandas de 81 pruebas en Windows 11 y 80 en Kali Rolling, `go vet` y el verificador de ZIP. Se recuperó una carpeta del candidato anterior, se rechazó una copia alterada y se comprobó que la discrepancia no dejara un destino a medio preparar. Paquetes y actas en `dist/paquetes/v0.1.0-rc.57` y `qa/rc57` del espacio de entrega.
+
+### Candidato local rc.56
+
+- La copia selectiva inserta en SQLite los informes y ejecuciones de la selección, junto con sus perfiles y ajustes. El origen se adjunta en modo de solo lectura y la comprobación de la selección comparte su instantánea. Se conservan los desempates, las revisiones y los diagnósticos.
+- Pasaron seis tandas de 80 pruebas en Windows 11 y 79 en Kali Rolling, `go vet` y el verificador de ZIP. La primera ejecución de Kali agotó el plazo de VirtualBox. Las seis tandas con límite individual completaron la misma semilla inicial y el resto de la serie.
+- Con un historial ficticio de 134.422.528 bytes en ambos sistemas, el máximo observado en la carpeta de preparación pasó de 134.574.888 bytes en rc.55 a 65.615 bytes en rc.56. Ambas copias finales midieron 65.536 bytes y conservaron el informe seleccionado. Paquetes y actas en `dist/paquetes/v0.1.0-rc.56` y `qa/rc56` del espacio de entrega.
+
+### Candidato local rc.55
+
+- Recuperar una copia permite exigir la comprobación de evidencias con la casilla de la interfaz o con `-restore -backup-evidence`. Las discrepancias detienen la instalación y el navegador indica los registros afectados. Se contabilizan las evidencias históricas sin huella.
+- Pasaron seis tandas de 79 pruebas en Windows 11 y 78 en Kali Rolling, `go vet` y el verificador de ZIP. Se recuperó una copia de rc.54 con la opción activada y se rechazó otra con un XML ficticio modificado sin dejar un destino parcial. Paquetes y actas en `dist/paquetes/v0.1.0-rc.55` y `qa/rc55` del espacio de entrega.
+
+### Candidato local rc.54
+
+- `scripts/verify-packages.py` comprueba los manifiestos, miembros y metadatos de ambos ZIP. Ejecuta el binario nativo con inventarios ficticios, comprueba la comparación, el PDF, el ZIP de evidencias, la auditoría y la recuperación de una versión anterior. La guía de publicación recoge el comando.
+- Pasaron seis tandas de 78 pruebas en Windows 11 y 77 en Kali Rolling, `go vet` y el verificador nuevo en ambos sistemas, con recuperación directa de rc.30. Una alteración ficticia del ZIP de Linux se rechazó por su SHA-256. Paquetes y actas en `dist/paquetes/v0.1.0-rc.54` y `qa/rc54` del espacio de entrega.
+
+### Candidato local rc.53
+
+- **Comprobar evidencias del historial actual** y `-audit-history` verifican las huellas guardadas del XML, HTML y XML parcial sin crear una copia. La vista web enlaza los registros afectados. La terminal devuelve también la lista completa en JSON.
+- Pasaron seis tandas de 78 pruebas en Windows 11 y 77 en Kali Rolling, además de `go vet`. Los ZIP verificaron dos huellas válidas de una copia de rc.52, señalaron una huella distinta, una evidencia ausente y un archivo histórico sin huella, y conservaron el SQLite intacto. Paquetes y actas en `dist/paquetes/v0.1.0-rc.53` y `qa/rc53` del espacio de entrega.
+
+### Candidato local rc.52
+
+- `-list-profiles` muestra los perfiles guardados y sus revisiones. `-export-profile` genera el mismo JSON portable que la descarga del navegador.
+- Pasaron seis tandas de 77 pruebas en Windows 11 Pro 26H2 y 76 en Kali Rolling, además de `go vet`. Se comprobó la exportación de perfiles sin sobrescribir un destino existente.
+- Las importaciones simultáneas de tres lotes conservaron la atomicidad en las copias completas y la copia selectiva. La verificación y recuperación web funcionaron con una copia de exactamente 256 MiB. La verificación rechazó un byte adicional en ambos sistemas. Con caché nueva se obtuvieron ZIP idénticos y los binarios coincidieron con una compilación directa del repositorio. Paquetes y actas ampliadas en `dist/paquetes/v0.1.0-rc.52` y `qa/rc52` del espacio de entrega.
+
+
+### Candidato local rc.51
+
+- `-list-reports` admite fechas de registro UTC, resultado de puertos y orden por tamaño. Comparte los filtros y el orden del historial web e incluye el tamaño del XML y el HTML guardados.
+- Pasaron seis tandas de 77 pruebas en Windows 11 Pro 26H2 y 76 en Kali Rolling, además de `go vet`. Se cotejaron el orden de los identificadores y los filtros de ambos sistemas con la vista web. Paquetes y actas en `dist/paquetes/v0.1.0-rc.51` y `qa/rc51` del espacio de entrega.
+
+
+### Candidato local rc.50
+
+- La terminal valida las operaciones incompatibles y los argumentos sueltos antes de abrir el historial. El registro de cambios y la guía de instalación incluyen las opciones añadidas en los candidatos locales.
+- Pasaron seis tandas de 77 pruebas en Windows 11 Pro 26H2 y 76 en Kali Rolling, `go vet` y `go mod verify`. Los dos ZIP coincidieron al recompilar con caché nueva.
+- Ambos sistemas recuperaron directamente una copia de rc.30 en una ruta con espacios y caracteres especiales. Con 24.000 informes ficticios, archivaron los 12.000 anteriores al corte y verificaron 24.001 huellas. Paquetes y actas ampliadas en `dist/paquetes/v0.1.0-rc.50` y `qa/rc50` del espacio de entrega.
+
+
+### Candidato local rc.49
+
+- `-retention-archive` guarda en una carpeta nueva la selección revisada de caducidad con su `SHA256SUMS`. Usa el corte y el valor `archive_key` del JSON. Si la selección cambió, retira la preparación temporal y conserva el historial.
+- Pasaron seis tandas de 77 pruebas en Windows 11 Pro 26H2 y 76 en Kali Rolling, además de `go vet`. Los paquetes archivaron los registros correctos en una ruta con espacios y acentos y rechazaron una clave obsoleta sin dejar una copia parcial. Paquetes y actas en `dist/paquetes/v0.1.0-rc.49` y `qa/rc49` del espacio de entrega.
+
+
+### Candidato local rc.48
+
+- `-retention-days` genera la vista previa de caducidad en JSON desde terminal. Admite un segundo plazo, fecha de corte UTC y orden por tamaño. La vista web y la terminal publican `archive_key` para identificar los registros y tamaños de la selección.
+- Pasaron seis tandas de 77 pruebas en Windows 11 Pro 26H2 y 76 en Kali Rolling, además de `go vet`. Los paquetes produjeron el mismo JSON byte por byte desde el navegador y terminal y conservaron el historial. Paquetes y actas en `dist/paquetes/v0.1.0-rc.48` y `qa/rc48` del espacio de entrega.
+
+
+### Candidato local rc.47
+
+- La descarga de una copia de caducidad comprueba la huella de los identificadores, fechas y tamaños de los registros de la vista previa. Si se reemplaza un registro por otro con los mismos recuentos, pide volver a cargar la vista.
+- Pasaron seis tandas de 77 pruebas en Windows 11 Pro 26H2 y 76 en Kali Rolling, además de `go vet`. Se verificó el rechazo de una selección obsoleta y la recuperación de la copia actualizada. Paquetes y actas en `dist/paquetes/v0.1.0-rc.47` y `qa/rc47` del espacio de entrega.
+
+
+### Candidato local rc.46
+
+- `-export-run-evidence` genera el ZIP de una ejecución guardada que terminó sin informe asociado. Conserva el diagnóstico disponible y documenta los problemas detectados al verificar el XML parcial. El manifiesto se verifica con el comando existente `-verify-evidence`.
+- Pasaron seis tandas de 76 pruebas en Windows 11 Pro 26H2 y 75 en Kali Rolling, además de `go vet`. Los paquetes generaron un ZIP idéntico al del navegador y verificaron las huellas. Paquetes y actas en `dist/paquetes/v0.1.0-rc.46` y `qa/rc46` del espacio de entrega.
+
+
+### Candidato local rc.45
+
+- La lista de ejecuciones puede descargar la página visible como JSON. `-list-runs` usa la misma lista, los mismos filtros y la misma paginación de 25 filas desde terminal.
+- El JSON registra duración y fin cuando están disponibles, tamaño de evidencias, informe asociado y presencia de XML parcial. Las fechas se expresan en UTC.
+- Pasaron seis tandas de 76 pruebas en Windows 11 Pro 26H2 y 75 en Kali Rolling, además de `go vet`. Los paquetes generaron el mismo JSON desde el navegador y terminal. Paquetes y actas en `dist/paquetes/v0.1.0-rc.45` y `qa/rc45` del espacio de entrega.
+
+
+### Candidato local rc.44
+
+- La exportación PDF desde terminal usa las mismas comprobaciones de las evidencias y el mismo generador que la descarga web. El inventario usa `-report-pdf` y la comparación usa `-compare-pdf` con los dos identificadores y, opcionalmente, una IP.
+- `-report-out` escribe en un archivo nuevo. Se ordenan los recursos PDF de forma estable para poder comparar el contenido ignorando la fecha de generación.
+- Pasaron seis tandas de 75 pruebas en Windows 11 Pro 26H2 y 74 en Kali Rolling, además de `go vet`. La validación de paquetes cotejó los dos PDF con el navegador y comprobó que un destino existente conserva su contenido. Paquetes y actas en `dist/paquetes/v0.1.0-rc.44` y `qa/rc44` del espacio de entrega.
+
+
+### Candidato local rc.43
+
+- La terminal exporta el mismo ZIP que el navegador con `-export-evidence`. El modificador `-include-diagnostic` incluye el diagnóstico disponible y `-evidence-out` crea un archivo nuevo.
+- `-verify-evidence` muestra la verificación de cada archivo en JSON y devuelve un estado de error si falla alguna comprobación.
+- Se ejecutaron seis tandas aleatorias de 74 pruebas en Windows 11 Pro 26H2 y 73 en Kali Rolling, además de `go vet`. Los paquetes coincidieron con la descarga web y detectaron un XML ficticio alterado. Paquetes y actas en `dist/paquetes/v0.1.0-rc.43` y `qa/rc43` del espacio de entrega.
+
+
+### Candidato local rc.42
+
+- `-list-reports` lista los informes en JSON y `-report-query` aplica la búsqueda del historial. `-compare-base` y `-compare-with` comparan dos informes con la misma salida JSON del navegador.
+- Pasaron seis tandas con 73 pruebas en Windows 11 26H2 y 72 en Kali Rolling por tanda. Los ZIP produjeron la misma comparación por navegador y terminal y conservaron intacta la base. Los registros están en `qa/rc42`.
+
+### Candidato local rc.41
+
+- Desde terminal, `-import-xml` admite varios archivos y `-import-json` identifica los informes guardados. La importación comparte la transacción del navegador.
+- Pasaron seis tandas con 72 pruebas en Windows 11 26H2 y 71 en Kali Rolling por tanda. Los ZIP importaron por terminal con el historial abierto y rechazaron un lote truncado sin añadir informes. Se recuperó una copia de rc.40 en ambos sistemas. Los registros están en `qa/rc41`.
+
+### Candidato local rc.40
+
+- Importar resultados admite hasta ocho archivos XML de Nmap de 4 MiB cada uno. Los informes se guardan juntos y conservan el XML original.
+- Pasaron seis tandas con 71 pruebas en Windows 11 26H2 y 70 en Kali Rolling por tanda. Los ZIP importaron un lote de dos informes y rechazaron otro con un XML truncado sin guardar datos parciales. Se comprobó también la recuperación de una copia de rc.39. Los registros están en `qa/rc40`.
+
+### Candidato local rc.39
+
+- La lista de recuperaciones muestra el nombre y la huella SHA-256 del archivo de origen. Las copias anteriores se pueden abrir con sus datos de fecha y tamaño.
+- `-backup-dir` crea una instantánea SQLite y `SHA256SUMS` en una carpeta nueva. El historial de origen puede estar abierto.
+- Pasaron seis tandas con 70 pruebas en Windows 11 26H2 y 69 en Kali Rolling por tanda. Los ZIP crearon copias con el historial abierto, verificaron sus manifiestos y conservaron la huella de origen al reabrir una recuperación. Los registros están en `qa/rc39`.
+
+### Candidato local rc.38
+
+- La verificación de una copia puede contrastar las huellas SHA-256 guardadas del XML original, del HTML y de los XML parciales. Indica los archivos modificados, los ausentes y los que carecen de huella registrada.
+- Pasaron seis tandas con 69 pruebas en Windows 11 26H2 y 68 en Kali Rolling por tanda. Los ZIP comprobaron 57 huellas de una copia de rc.37 y localizaron un XML modificado en una copia sintética, tanto en terminal como en navegador. Los registros están en `qa/rc38`.
+
+### Candidato local rc.37
+
+- Al verificar una copia, el navegador muestra su esquema, tamaño, recuentos y SHA-256. Desde terminal, `-backup-json` entrega el resultado en JSON versionado.
+- En la vista de caducidad, el archivo SQLite de la selección comprueba que los recuentos coincidan con los mostrados al revisar el corte.
+- Pasaron seis tandas con 69 pruebas en Windows 11 26H2 y 68 en Kali Rolling por tanda. Los ZIP verificaron en ambos sistemas el resumen JSON de una copia de rc.36, la recuperación y el rechazo de un recuento obsoleto antes de archivar. Los registros están en `qa/rc37`.
+
+### Candidato local rc.36
+
+- La vista previa compara dos plazos con la misma fecha de referencia. El JSON conserva ambos totales y la lista de registros del plazo principal.
+- Las operaciones de carga, verificación y descarga de copias disponen de un plazo de cinco minutos. Una prueba comprueba que una copia puede terminar aunque la preparación supere el plazo habitual de escritura del servidor.
+- Pasaron seis tandas con 69 pruebas en Windows 11 26H2 y 68 en Kali Rolling por tanda. Los ZIP recuperaron una copia de rc.35 y comprobaron ambos plazos y los tamaños del JSON en cada plataforma. Los registros están en `qa/rc36`.
+
+### Candidato local rc.35
+
+- La vista previa permite descargar una copia SQLite restaurable con los informes y ejecuciones seleccionados por el corte. La copia conserva los perfiles y los ajustes de alcance.
+- Pasaron seis tandas con 68 pruebas en Windows 11 26H2 y 67 en Kali Rolling por tanda. Los ZIP restauraron una copia de rc.34 y generaron una base de la selección. Ambos recorridos comprobaron que la base de origen conservó su huella. Los registros están en `qa/rc35`.
+
+### Candidato local rc.34
+
+- Se puede indicar el SHA-256 esperado al verificar o recuperar una copia, tanto en la terminal como en el navegador. Si la huella difiere, CyberScanner descarta la copia preparada.
+- Pasaron seis tandas con 68 pruebas en Windows 11 26H2 y 67 en Kali Rolling por tanda. Ambos ZIP verificaron una copia sintética de 261 MiB por terminal y recuperaron una copia de rc.33 con su huella correcta. Las huellas incorrectas se rechazaron sin instalar la recuperación. Los registros están en `qa/rc34`.
+
+### Candidato local rc.33
+
+- La verificación muestra la huella SHA-256 tanto en navegador como con `-verify-backup` en terminal. La comprobación por terminal admite copias de más de 256 MiB.
+- La vista previa de caducidad puede ordenar por tamaño y conserva ese orden al paginar y exportar el JSON.
+- Pasaron seis tandas con 68 pruebas en Windows 11 26H2 y 67 en Kali Rolling por tanda. Los ZIP verificaron por terminal una copia sintética de 273350656 bytes y recuperaron una copia de rc.32 en ambos sistemas. Los registros están en `qa/rc33`.
+
+### Candidato local rc.32
+
+- La vista previa de caducidad exporta un JSON versionado con todas las páginas, los totales en bytes y el corte UTC.
+- En Copia del historial, Verificar copia comprueba la compatibilidad, la estructura y la integridad SQLite antes de restaurar.
+- Pasaron seis tandas con 68 pruebas en Windows 11 26H2 y 67 en Kali Rolling por tanda. Ambos ZIP verificaron y restauraron por navegador y terminal una copia de rc.31. Los registros están en `qa/rc32` y los paquetes en `dist/paquetes/v0.1.0-rc.32` del espacio de entregas.
+
+### Candidato local rc.31
+
+- **Vista previa de caducidad.** En Copia del historial se puede indicar una antigüedad y consultar los informes y las ejecuciones afectados. La fecha de corte UTC se conserva al paginar. La vista desglosa los bytes de informes, XML parciales y diagnósticos y señala los informes que dejarían de poder compararse. Es una consulta de solo lectura.
+- Pasaron seis tandas en Windows 11 Pro 26H2 x64 y Kali Rolling x86-64, con 68 y 67 pruebas aprobadas por tanda, respectivamente. En ambas plataformas, los ZIP extraídos restauraron una copia de rc.30 por terminal y navegador. Las huellas de la copia y de las bases se conservaron tras consultar la vista.
+- La prueba con 3001 informes y 3000 ejecuciones sintéticos comprobó el orden, los registros y los totales de las 96 páginas en ambos sistemas. Una reconstrucción desde el repositorio con una caché vacía reprodujo las huellas de los ZIP. La prueba de concurrencia comprobó 500 consultas por plataforma durante escrituras desde otra instancia SQLite. Los ZIP están en `dist/paquetes/v0.1.0-rc.31` y los registros en `qa/rc31` del espacio de entregas.
 
 ### Validación de rc.30
 
@@ -151,8 +414,6 @@ Actualizado el 23 de noviembre de 2026.
 
 ## Tareas pendientes
 
-1. **Habilitar los reportes privados antes de la primera versión estable.** GitHub confirmó que están desactivados al publicar `rc.30`. Tras habilitarlos, comprueba que el formulario esté disponible. El canal actual está descrito en la [política de seguridad](SECURITY.md).
-2. **Definir la caducidad automática de evidencias.** El `PRD-revisado.md` deja pendiente esta política. El historial permite consultar el tamaño de los datos y eliminar registros individualmente.
-3. **Confirmar si se necesita ampliar el inventario NSE.** El PRD condiciona la ampliación a que los usuarios confirmen la necesidad. Las opciones de inventario disponibles se describen en el [README](README.md).
+1. **Confirmar si se necesita ampliar el inventario NSE.** El PRD condiciona la ampliación a que los usuarios confirmen la necesidad. Las opciones de inventario disponibles se describen en el [README](README.md).
 
 Antes de la primera versión estable, vuelve a validar los paquetes en las plataformas acordadas y registra los resultados. [Guía de publicación](docs/PUBLICACION.md)
