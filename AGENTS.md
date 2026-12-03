@@ -19,6 +19,11 @@ Actualizado el 3 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.89
+
+- **Verificar** comprueba la estructura y las huellas de una copia recuperada sin iniciar una sesión. El acta JSON identifica la copia, la hora UTC, el SHA-256 de la instantánea y las discrepancias encontradas.
+- Las seis tandas en Windows y Kali aprobaron 98 y 97 pruebas por tanda. La interfaz y el acta detectaron un cambio confirmado en el WAL y, tras repararlo, el acta coincidió con la verificación del ZIP en terminal. Los paquetes recuperaron una copia de rc.88 y se reprodujeron con la caché vacía. Paquetes y actas en `dist/paquetes/v0.1.0-rc.89` y `qa/rc89`.
+
 ### Candidato local rc.88
 
 - **Descargar ZIP** en Copias recuperadas guarda una instantánea con SHA-256 sin abrir una sesión. Incluye los cambios confirmados en SQLite aunque estén en el WAL.

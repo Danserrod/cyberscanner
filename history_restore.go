@@ -208,13 +208,17 @@ func verifyPreparedHistory(ctx context.Context, file, digest string, checkEviden
 
 // La comprobación por terminal lee una copia ya descargada y no necesita otra copia temporal.
 func verifyHistoryBackupFile(ctx context.Context, source, expectedHash string, checkEvidence bool) (backupVerification, error) {
+	return verifyHistoryBackupFileLimited(ctx, source, expectedHash, checkEvidence, 0)
+}
+
+func verifyHistoryBackupFileLimited(ctx context.Context, source, expectedHash string, checkEvidence bool, issueLimit int) (backupVerification, error) {
 	archive, err := openHistoryBackupZip(source, expectedHash)
 	if err != nil {
 		return backupVerification{}, err
 	}
 	if archive != nil {
 		defer archive.Close()
-		return verifyHistoryBackupFromReader(ctx, archive.database, archive.digest, checkEvidence, 0)
+		return verifyHistoryBackupFromReader(ctx, archive.database, archive.digest, checkEvidence, issueLimit)
 	}
 	resolved, err := resolveHistoryBackupInput(source, expectedHash)
 	if err != nil {
@@ -236,7 +240,7 @@ func verifyHistoryBackupFile(ctx context.Context, source, expectedHash string, c
 		return backupVerification{}, err
 	}
 	details := backupVerification{Bytes: resolved.info.Size(), SHA256: digest}
-	if err := inspectBackupContents(ctx, resolved.path, &details, checkEvidence, 0); err != nil {
+	if err := inspectBackupContents(ctx, resolved.path, &details, checkEvidence, issueLimit); err != nil {
 		return backupVerification{}, err
 	}
 	if err := resolved.confirmUnchanged(); err != nil {

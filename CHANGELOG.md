@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.89 · 2026-12-03
+
+- Las copias recuperadas se pueden verificar sin abrir. El acta JSON identifica la copia y registra la huella de la instantánea y las discrepancias encontradas en sus evidencias.
+
 ## v0.1.0-rc.88 · 2026-12-03
 
 - **Copias recuperadas** permite descargar una copia guardada como ZIP con manifiesto SHA-256 sin abrir una sesión. El ZIP incluye los cambios confirmados en SQLite.

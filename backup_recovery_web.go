@@ -77,6 +77,7 @@ func zipUploadWriteError(err error) error {
 type backupPage struct {
 	CSRF, Error      string
 	Verified         *backupVerification
+	VerifiedRecovery string
 	RestoreAvailable bool
 	Busy             bool
 	Entries          []recoveryEntry
@@ -89,16 +90,16 @@ type backupPage struct {
 }
 
 func (a *app) renderBackup(w http.ResponseWriter, r *http.Request, status int, message string) {
-	a.renderBackupResult(w, r, status, message, nil)
+	a.renderBackupResult(w, r, status, message, nil, "")
 }
 
-func (a *app) renderBackupResult(w http.ResponseWriter, r *http.Request, status int, message string, verified *backupVerification) {
+func (a *app) renderBackupResult(w http.ResponseWriter, r *http.Request, status int, message string, verified *backupVerification, recoveryID string) {
 	days, err := a.history.suggestedRetentionDays(r.Context())
 	if err != nil {
 		days = defaultRetentionDays
 	}
 	page := backupPage{
-		CSRF: a.csrfKey, Error: message, Verified: verified, RestoreAvailable: a.recovery != nil,
+		CSRF: a.csrfKey, Error: message, Verified: verified, VerifiedRecovery: recoveryID, RestoreAvailable: a.recovery != nil,
 		Retention: retentionPage{Days: strconv.Itoa(days), MaxDays: maxRetentionDays},
 	}
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
@@ -172,10 +173,11 @@ type backupVerificationReceipt struct {
 	SchemaVersion int                `json:"schema_version"`
 	VerifiedAtUTC time.Time          `json:"verified_at_utc"`
 	Result        string             `json:"result"`
+	RecoveryID    string             `json:"recovery_id,omitempty"`
 	Verification  backupVerification `json:"verification"`
 }
 
-func (a *app) downloadBackupVerification(w http.ResponseWriter, details backupVerification) {
+func downloadBackupVerification(w http.ResponseWriter, details backupVerification, recoveryID string) {
 	result := "structural_only"
 	if details.Evidence != nil {
 		result = "verified"
@@ -190,6 +192,7 @@ func (a *app) downloadBackupVerification(w http.ResponseWriter, details backupVe
 		SchemaVersion: 1,
 		VerifiedAtUTC: time.Now().UTC(),
 		Result:        result,
+		RecoveryID:    recoveryID,
 		Verification:  details,
 	}
 	data, err := json.Marshal(receipt)
@@ -199,6 +202,18 @@ func (a *app) downloadBackupVerification(w http.ResponseWriter, details backupVe
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	downloadJSON(w, "acta-verificacion-copia.json", append(data, '\n'))
+}
+
+func (a *app) showBackupVerification(w http.ResponseWriter, r *http.Request, details backupVerification, recoveryID string) {
+	if r.URL.Query().Get("formato") == "json" {
+		downloadBackupVerification(w, details, recoveryID)
+		return
+	}
+	status := http.StatusOK
+	if details.Evidence.HasIssues() {
+		status = http.StatusUnprocessableEntity
+	}
+	a.renderBackupResult(w, r, status, "", &details, recoveryID)
 }
 
 func (a *app) verifyBackupInBrowser(w http.ResponseWriter, r *http.Request) {
@@ -215,15 +230,7 @@ func (a *app) verifyBackupInBrowser(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case err == nil:
-		if r.URL.Query().Get("formato") == "json" {
-			a.downloadBackupVerification(w, details)
-			return
-		}
-		status := http.StatusOK
-		if details.Evidence.HasIssues() {
-			status = http.StatusUnprocessableEntity
-		}
-		a.renderBackupResult(w, r, status, "", &details)
+		a.showBackupVerification(w, r, details, "")
 	case historyStorageFull(err):
 		log.Printf("CyberScanner: preparar la copia para verificar: %v", err)
 		a.renderBackup(w, r, http.StatusInsufficientStorage, "No hay espacio suficiente en el volumen de la carpeta temporal para verificar la copia.")
@@ -332,11 +339,7 @@ func (a *app) downloadRecoveredHistory(w http.ResponseWriter, r *http.Request) {
 	id := r.PostForm.Get("copia")
 	path, cleanup, err := a.recovery.snapshot(r.Context(), id)
 	if err != nil {
-		if historyStorageFull(err) {
-			a.backupWriteError(w, r, err)
-		} else {
-			a.recoveryResult(w, r, err)
-		}
+		a.snapshotRecoveryError(w, r, err)
 		return
 	}
 	defer cleanup()
@@ -346,6 +349,34 @@ func (a *app) downloadRecoveredHistory(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	sendHistoryBackup(w, r.Context(), path, "CyberScanner-recuperacion-"+id+".db", true)
+}
+
+func (a *app) verifyRecoveredHistory(w http.ResponseWriter, r *http.Request) {
+	if !a.checkForm(w, r) {
+		return
+	}
+	extendBackupTransfer(w, false)
+	id := r.PostForm.Get("copia")
+	path, cleanup, err := a.recovery.snapshot(r.Context(), id)
+	if err != nil {
+		a.snapshotRecoveryError(w, r, err)
+		return
+	}
+	defer cleanup()
+	verified, err := verifyHistoryBackupFileLimited(r.Context(), path, "", true, webEvidenceIssueLimit)
+	if err != nil {
+		a.recoveryResult(w, r, err)
+		return
+	}
+	a.showBackupVerification(w, r, verified, id)
+}
+
+func (a *app) snapshotRecoveryError(w http.ResponseWriter, r *http.Request, err error) {
+	if historyStorageFull(err) {
+		a.backupWriteError(w, r, err)
+		return
+	}
+	a.recoveryResult(w, r, err)
 }
 
 func (a *app) closeRecoveredHistory(w http.ResponseWriter, r *http.Request) {
@@ -367,7 +398,7 @@ func (a *app) recoveryResult(w http.ResponseWriter, r *http.Request, err error) 
 	case errors.Is(err, errInvalidEvidenceOption):
 		a.renderBackup(w, r, http.StatusBadRequest, err.Error())
 	case errors.As(err, &evidenceError):
-		a.renderBackupResult(w, r, http.StatusUnprocessableEntity, err.Error(), &evidenceError.verification)
+		a.renderBackupResult(w, r, http.StatusUnprocessableEntity, err.Error(), &evidenceError.verification, "")
 	case errors.Is(err, errInvalidHistoryBackup), errors.Is(err, errInvalidBackupHash), errors.Is(err, errBackupHashMismatch),
 		errors.Is(err, errInvalidBackupManifest):
 		a.renderBackup(w, r, http.StatusUnprocessableEntity, err.Error())

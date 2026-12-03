@@ -420,7 +420,7 @@ def verify_backup_zip(candidate, content, directory, reports, mode):
             require(len(listing["reports"]) == reports, "La recuperación desde el navegador perdió informes.")
 
 
-def exercise_save_recovery(candidate, root, export=False):
+def exercise_save_recovery(candidate, root, export=False, verify=False):
     """Guarda un ZIP verificado y comprueba su reapertura tras reiniciar."""
     data = root / "historial principal"
     recovered = data / "recuperaciones"
@@ -457,8 +457,8 @@ def exercise_save_recovery(candidate, root, export=False):
         require(restored.name.encode() in page and b"Abrir historial recuperado" not in page,
                 "La copia no figura como disponible tras reiniciar.")
         form = {"csrf": read_csrf(page), "copia": restored.name}
-        if export:
-            exercise_recovery_export(candidate, request, form, restored, original_id, root)
+        if export or verify:
+            exercise_recovery_export(candidate, request, form, restored, original_id, root, verify)
         opened = request("/historial/copia/abrir", form=form)
         require(b"Abrir historial recuperado" in opened, "No se pudo abrir la copia guardada.")
         request("/historial/copia/cerrar", form={"csrf": read_csrf(opened)})
@@ -469,7 +469,7 @@ def exercise_save_recovery(candidate, root, export=False):
     require([row["id"] for row in saved] == [original_id], "La copia guardada no conserva el informe correcto.")
 
 
-def exercise_recovery_export(candidate, request, form, restored, report_id, root):
+def exercise_recovery_export(candidate, request, form, restored, report_id, root, verify=False):
     route = "/historial/copia/descargar-recuperacion"
     page = request("/historial/copia")
     require(f'formaction="{route}"'.encode() in page, "Falta la descarga de la copia guardada.")
@@ -486,6 +486,8 @@ def exercise_recovery_export(candidate, request, form, restored, report_id, root
         date = 1704067201000
         writer.execute("UPDATE imports SET imported_at = ?", (date,))
         writer.commit()
+        if verify:
+            exercise_recovery_verification(request, form, writer)
         wal = database.with_name("historial.db-wal")
         wal_hash = sha256(wal)
         zip_data = request(route, form=form)
@@ -506,6 +508,33 @@ def exercise_recovery_export(candidate, request, form, restored, report_id, root
     with closing(sqlite3.connect(extracted)) as check:
         require(check.execute("SELECT id, imported_at FROM imports").fetchall() == [(report_id, date)],
                 "La descarga ignoró cambios confirmados en WAL.")
+    if verify:
+        saved_receipt = json.loads(request("/historial/copia/verificar-recuperacion?formato=json", form=form))
+        require(saved_receipt["result"] == "verified" and saved_receipt["recovery_id"] == restored.name,
+                "El acta no identifica la recuperación verificada.")
+        require(details.pop("schema_version") == 1 and saved_receipt["verification"] == details,
+                "El acta de la recuperación difiere de la verificación del ZIP de esa instantánea.")
+
+
+def exercise_recovery_verification(request, form, writer):
+    route = "/historial/copia/verificar-recuperacion"
+    page = request("/historial/copia")
+    require(f'formaction="{route}"'.encode() in page, "Falta la comprobación de la copia recuperada.")
+    request(route, form=dict(form, csrf="incorrecto"), status=403)
+    request(route, form=dict(form, copia="../historial.db"), status=404)
+    xml, = writer.execute("SELECT original_xml FROM imports").fetchone()
+    writer.execute("UPDATE imports SET original_xml = ?", (b"evidencia ficticia alterada",))
+    writer.commit()
+    result = request(route, form=form, status=422)
+    require(b"Evidencias modificadas</dt><dd>1</dd>" in result and
+            "SHA-256 de la instantánea".encode() in result and b"Abrir historial recuperado" not in result,
+            "La vista no mostró la discrepancia confirmada en WAL sin abrir la copia.")
+    receipt = json.loads(request(route + "?formato=json", form=form))
+    require(receipt["result"] == "discrepancies" and receipt["recovery_id"] == form["copia"] and
+            receipt["verification"]["evidence"]["changed"] == 1,
+            "El acta no registró la evidencia modificada.")
+    writer.execute("UPDATE imports SET original_xml = ?", (xml,))
+    writer.commit()
 
 
 def exercise_retention_suggestion(candidate, root):
@@ -736,6 +765,7 @@ def main():
     parser.add_argument("--backup-receipt", action="store_true", help="cotejar el acta web de la copia con la terminal")
     parser.add_argument("--save-recovery", action="store_true", help="guardar sin abrir y recuperar tras reiniciar")
     parser.add_argument("--export-recovery", action="store_true", help="descargar una recuperación guardada, incluidos cambios del WAL")
+    parser.add_argument("--verify-recovery", action="store_true", help="verificar las evidencias de una recuperación guardada y descargar su acta")
     args = parser.parse_args()
     if bool(args.previous) != bool(args.previous_version):
         parser.error("Usa --previous y --previous-version juntos.")
@@ -761,8 +791,8 @@ def main():
                 exercise_backup_rejection(candidate, root / "rechazo seguro de copias", backup_zip == "browser")
             if args.backup_receipt:
                 exercise_backup_receipt(candidate, root / "acta de copia")
-            if args.save_recovery or args.export_recovery:
-                exercise_save_recovery(candidate, root / "guardado sin abrir", args.export_recovery)
+            if args.save_recovery or args.export_recovery or args.verify_recovery:
+                exercise_save_recovery(candidate, root / "guardado sin abrir", args.export_recovery, args.verify_recovery)
             exercise_saved_runs_and_profiles(candidate, root)
             if args.retention_removal or args.retention_protection:
                 exercise_retention_removal(candidate, root, args.retention_protection)
@@ -794,8 +824,9 @@ def main():
                       "copias_danadas_rechazadas_terminal": backup_zip in ("direct", "browser"),
                       "copias_danadas_rechazadas_web": args.backup_zip_browser,
                       "acta_de_copia_coincide_con_terminal": args.backup_receipt,
-                      "recuperacion_guardada_sin_abrir": args.save_recovery or args.export_recovery,
-                      "recuperacion_guardada_exportada": args.export_recovery,
+                      "recuperacion_guardada_sin_abrir": args.save_recovery or args.export_recovery or args.verify_recovery,
+                      "recuperacion_guardada_exportada": args.export_recovery or args.verify_recovery,
+                      "recuperacion_guardada_verificada": args.verify_recovery,
                       "recuperacion_anterior": bool(args.previous)}, ensure_ascii=False))
     return 0
 

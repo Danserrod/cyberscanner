@@ -24,7 +24,8 @@
         <div><dt>Perfiles</dt><dd>{{.Profiles}}</dd></div>
         <div><dt>Tamaño</dt><dd>{{.Size}}</dd></div>
       </dl>
-      <p class="fingerprint">SHA-256 <code>{{.SHA256}}</code></p>
+      {{if $.VerifiedRecovery}}<p>Se comprobaron los datos de la <a href="#copia-{{$.VerifiedRecovery}}">copia recuperada</a>.</p>{{end}}
+      <p class="fingerprint">{{if $.VerifiedRecovery}}SHA-256 de la instantánea{{else}}SHA-256{{end}} <code>{{.SHA256}}</code></p>
     </div>
     {{with .Evidence}}
     <section class="panel scan-panel" aria-labelledby="backup-evidence-title">
@@ -45,7 +46,7 @@
         </ul>
       </details>
       {{if .Omitted}}
-      <p class="hint">Se muestran las primeras {{len .Issues}} discrepancias y se omiten {{.Omitted}} del listado. Usa <code>-verify-backup</code> con <code>-backup-evidence</code> para consultar la lista completa.</p>
+      <p class="hint">Se muestran las primeras {{len .Issues}} discrepancias y se omiten {{.Omitted}} del listado. {{if $.VerifiedRecovery}}Descarga el ZIP de la copia recuperada y compruébalo{{else}}Verifica la copia{{end}} con <code>-verify-backup -backup-evidence</code> para consultar la lista completa.</p>
       {{end}}
       {{end}}
     </section>
@@ -140,6 +141,8 @@
                 <span>{{.Date}} · {{.DBSize}}</span>
                 <button class="secondary" type="submit" aria-label="Abrir copia del {{.Date}}">Abrir</button>
                 <button class="secondary" type="submit" formaction="/historial/copia/descargar-recuperacion" aria-label="Descargar ZIP de la copia del {{.Date}}">Descargar ZIP</button>
+                <button class="secondary" type="submit" formaction="/historial/copia/verificar-recuperacion" aria-label="Verificar las evidencias de la copia del {{.Date}}">Verificar</button>
+                <button class="secondary" type="submit" formaction="/historial/copia/verificar-recuperacion?formato=json" aria-label="Descargar el acta de la copia del {{.Date}}">Descargar acta JSON</button>
               </form>
               {{with .Origin}}
               <p class="hint filename">Copia de origen <strong>{{.Name}}</strong></p>
