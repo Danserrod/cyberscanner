@@ -23,6 +23,7 @@ var (
 	errRecoveryOpen    = errors.New("Cierra la sesión recuperada antes de abrir otra copia.")
 	errRecoveryMissing = errors.New("La copia recuperada ya no está disponible.")
 	errRecoverySaved   = errors.New("La copia quedó guardada. Vuelve a intentar abrirla desde la lista.")
+	errRecoveryRenamed = errors.New("El nombre cambió. Revisa el nombre actual antes de volver a guardarlo.")
 )
 
 type browserRecovery struct {
@@ -34,6 +35,7 @@ type browserRecovery struct {
 
 type recoveryEntry struct {
 	ID, Folder string
+	Label      string
 	DBBytes    int64
 	Origin     *recoveryOrigin
 }
@@ -194,8 +196,39 @@ func (recovery *browserRecovery) find(id string) (recoveryEntry, error) {
 	if err != nil {
 		return recoveryEntry{}, err
 	}
-	entry.Origin = readRecoveryOrigin(entry.Folder)
+	entry.loadMetadata()
 	return entry, nil
+}
+
+func (recovery *browserRecovery) rename(id, previous, value string) error {
+	label, err := parseRecoveryLabel(value)
+	if err != nil {
+		return err
+	}
+	if !recovery.mu.TryLock() {
+		return errRecoveryBusy
+	}
+	defer recovery.mu.Unlock()
+	if recovery.closed {
+		return errRecoveryBusy
+	}
+	entry, err := recovery.find(id)
+	if err != nil {
+		return err
+	}
+	if entry.Label != previous {
+		return errRecoveryRenamed
+	}
+	if entry.Label == label {
+		return nil
+	}
+	if err := saveRecoveryMetadata(entry.Folder, recoveryLabelFile, []byte(label)); err != nil {
+		return err
+	}
+	if recovery.active != nil && recovery.active.entry.ID == id {
+		recovery.active.entry.Label = label
+	}
+	return nil
 }
 
 func (recovery *browserRecovery) snapshot(ctx context.Context, id string) (string, func(), error) {

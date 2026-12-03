@@ -107,6 +107,7 @@ func (a *app) handler() http.Handler {
 		routes.HandleFunc("POST /historial/copia/abrir", a.withSession(a.openRecoveredHistory))
 		routes.HandleFunc("POST /historial/copia/descargar-recuperacion", a.withSession(a.downloadRecoveredHistory))
 		routes.HandleFunc("POST /historial/copia/verificar-recuperacion", a.withSession(a.verifyRecoveredHistory))
+		routes.HandleFunc("POST /historial/copia/nombrar-recuperacion", a.withSession(a.renameRecoveredHistory))
 		routes.HandleFunc("POST /historial/copia/cerrar", a.withSession(a.closeRecoveredHistory))
 	}
 	routes.HandleFunc("GET /diagnostico", a.withSession(a.diagnoseNmap))

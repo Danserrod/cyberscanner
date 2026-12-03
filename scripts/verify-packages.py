@@ -682,6 +682,48 @@ def exercise_restore_only(candidate, root):
             "Una preparación rechazada dejó un destino o cambió el respaldo original.")
 
 
+def exercise_recovery_name(candidate, root):
+    base = "/historial/copia"
+    rename = base + "/nombrar-recuperacion"
+    data = root / "historial para nombrar una copia"
+    label = "Revisión <Diciembre>"
+    updated = "Cierre de diciembre"
+    with web_session(candidate, data) as request:
+        request("/importar-ejemplo", form={"csrf": read_csrf(request("/"))})
+        csrf = read_csrf(request(base))
+        backup = request(base, form={"csrf": csrf, "formato": "zip"})
+        request(base + "/guardar-recuperacion", form={"csrf": csrf}, backup_zip=backup)
+        folder, = (data / "recuperaciones").iterdir()
+        form = {"csrf": csrf, "copia": folder.name, "anterior": "", "nombre": label}
+        request(rename, form=dict(form, csrf="incorrecto"), status=403)
+        request(rename, form=dict(form, copia="../historial.db"), status=404)
+        request(rename, form=dict(form, nombre="á" * 81), status=400)
+        require(not (folder / "nombre.txt").exists(), "Una solicitud rechazada guardó un nombre.")
+        origin = (folder / "origen.json").read_bytes()
+        database = sha256(folder / "historial.db")
+        result = request(rename, form=form)
+        require(b"Nombre de la copia actualizado." in result and
+                "Revisión &lt;Diciembre&gt;".encode() in result and label.encode() not in result,
+                "La interfaz no confirmó el nombre o lo mostró como marcado HTML.")
+        request(rename, form=dict(form, nombre="Formulario anterior"), status=409)
+        by_name = request(base + "?" + urlencode({"q-copia": "REVISIÓN"}))
+        require(b"1 de 1 copias." in by_name and folder.name.encode() in by_name,
+                "El buscador no encontró el nombre personalizado.")
+    with web_session(candidate, data) as request:
+        page = request(base)
+        require("Revisión &lt;Diciembre&gt;".encode() in page, "El nombre asignado se perdió al reiniciar.")
+        csrf = read_csrf(page)
+        request(base + "/abrir", form={"csrf": csrf, "copia": folder.name})
+        form = {"csrf": csrf, "copia": folder.name, "anterior": label, "nombre": updated}
+        changed = request(rename, form=form)
+        require(changed.count(updated.encode()) >= 2, "La sesión abierta conservó el nombre anterior.")
+        request(rename, form=dict(form, anterior=updated, nombre=""))
+        require(not (folder / "nombre.txt").read_bytes(), "Quitar el nombre conservó el texto.")
+        request(base + "/cerrar", form={"csrf": csrf})
+    require((folder / "origen.json").read_bytes() == origin and sha256(folder / "historial.db") == database,
+            "Nombrar una copia cambió su origen o el SQLite.")
+
+
 def exercise_retention_suggestion(candidate, root):
     data = root / "plazo sugerido"
     with web_session(candidate, data) as request:
@@ -915,6 +957,7 @@ def main():
     parser.add_argument("--recovery-search", action="store_true", help="buscar copias por nombre, SHA-256 e identificador")
     parser.add_argument("--recovery-active", action="store_true", help="guardar y revisar copias mientras otra sesión está abierta")
     parser.add_argument("--restore-only", action="store_true", help="preparar copias por terminal sin abrir el historial")
+    parser.add_argument("--recovery-name", action="store_true", help="nombrar y buscar copias sin modificar el SQLite")
     args = parser.parse_args()
     if bool(args.previous) != bool(args.previous_version):
         parser.error("Usa --previous y --previous-version juntos.")
@@ -947,6 +990,8 @@ def main():
                 exercise_active_recovery(candidate, root / "recuperación mientras otra está abierta")
             if args.restore_only:
                 exercise_restore_only(candidate, root / "preparación por terminal")
+            if args.recovery_name:
+                exercise_recovery_name(candidate, root / "nombre de recuperación")
             exercise_saved_runs_and_profiles(candidate, root)
             if args.retention_removal or args.retention_protection:
                 exercise_retention_removal(candidate, root, args.retention_protection)
@@ -985,6 +1030,7 @@ def main():
                       "recuperaciones_buscadas": args.recovery_search,
                       "recuperaciones_con_sesion_abierta": args.recovery_active,
                       "recuperacion_terminal_sin_abrir": args.restore_only,
+                      "recuperacion_con_nombre": args.recovery_name,
                       "recuperacion_anterior": bool(args.previous)}, ensure_ascii=False))
     return 0
 

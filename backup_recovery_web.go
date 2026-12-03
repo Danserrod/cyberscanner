@@ -97,6 +97,7 @@ type backupPage struct {
 	OpenURL          string
 	RecoveredDBSize  string
 	SavedRecoveryID  string
+	NamedRecoveryID  string
 	Storage          *historyStorage
 	Retention        retentionPage
 }
@@ -128,7 +129,8 @@ func (a *app) renderBackupResult(w http.ResponseWriter, r *http.Request, status 
 	if a.recovery != nil {
 		if a.recovery.mu.TryLock() {
 			if a.recovery.active != nil {
-				page.Active = &a.recovery.active.entry
+				activeEntry := a.recovery.active.entry
+				page.Active = &activeEntry
 				page.OpenURL = a.recovery.active.app.launchURL()
 			}
 			entries, err := a.recovery.entries()
@@ -155,8 +157,10 @@ func (page *backupPage) showRecoveryEntries(r *http.Request, entries []recoveryE
 	}
 	query := r.URL.Query()
 	savedID := ""
+	namedID := ""
 	if r.Method == http.MethodGet {
 		savedID = query.Get("guardada")
+		namedID = query.Get("nombrada")
 	}
 	var totalBytes int64
 	for _, entry := range entries {
@@ -169,7 +173,7 @@ func (page *backupPage) showRecoveryEntries(r *http.Request, entries []recoveryE
 	if r.Method == http.MethodPost {
 		term = strings.TrimSpace(r.PostForm.Get("q-copia"))
 	}
-	if savedID != "" {
+	if savedID != "" || namedID != "" {
 		term = ""
 	}
 	if utf8.RuneCountInString(term) > maxRecoveryQuery {
@@ -198,6 +202,10 @@ func (page *backupPage) showRecoveryEntries(r *http.Request, entries []recoveryE
 			page.SavedRecoveryID = entry.ID
 			selected = 1 + index/recoveriesPerPage
 		}
+		if entry.ID == namedID {
+			page.NamedRecoveryID = entry.ID
+			selected = 1 + index/recoveriesPerPage
+		}
 		if entry.ID == page.VerifiedRecovery {
 			selected = 1 + index/recoveriesPerPage
 		}
@@ -208,10 +216,11 @@ func (page *backupPage) showRecoveryEntries(r *http.Request, entries []recoveryE
 	if term == "" {
 		for index := range page.Entries {
 			entry := &page.Entries[index]
-			entry.Origin = readRecoveryOrigin(entry.Folder)
+			entry.loadMetadata()
 		}
 	}
 	query.Del("guardada")
+	query.Del("nombrada")
 	if term == "" {
 		query.Del("q-copia")
 	} else {
@@ -233,8 +242,8 @@ func (page *backupPage) showRecoveryEntries(r *http.Request, entries []recoveryE
 func matchRecoveryEntries(entries []recoveryEntry, term string) []recoveryEntry {
 	var matches []recoveryEntry
 	for _, entry := range entries {
-		entry.Origin = readRecoveryOrigin(entry.Folder)
-		if strings.Contains(strings.ToLower(entry.ID), term) ||
+		entry.loadMetadata()
+		if strings.Contains(strings.ToLower(entry.ID), term) || strings.Contains(strings.ToLower(entry.Label), term) ||
 			(entry.Origin != nil && (strings.Contains(strings.ToLower(entry.Origin.Name), term) || strings.Contains(entry.Origin.SHA256, term))) {
 			matches = append(matches, entry)
 		}
@@ -428,6 +437,19 @@ func (a *app) openRecoveredHistory(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (a *app) renameRecoveredHistory(w http.ResponseWriter, r *http.Request) {
+	if !a.checkForm(w, r) {
+		return
+	}
+	id := r.PostForm.Get("copia")
+	err := a.recovery.rename(id, r.PostForm.Get("anterior"), r.PostForm.Get("nombre"))
+	if err != nil {
+		a.recoveryResult(w, r, err)
+		return
+	}
+	http.Redirect(w, r, "/historial/copia?nombrada="+url.QueryEscape(id)+"#copia-"+id, http.StatusSeeOther)
+}
+
 func (a *app) downloadRecoveredHistory(w http.ResponseWriter, r *http.Request) {
 	if !a.checkForm(w, r) {
 		return
@@ -492,7 +514,7 @@ func (a *app) recoveryResult(w http.ResponseWriter, r *http.Request, err error) 
 		a.renderBackup(w, r, http.StatusRequestEntityTooLarge, "La carga supera 256 MiB. Usa la opción de terminal para abrir esta copia.")
 	case errors.Is(err, io.ErrUnexpectedEOF):
 		a.renderBackup(w, r, http.StatusBadRequest, "La carga de la copia quedó incompleta. Selecciona el archivo y vuelve a intentarlo.")
-	case errors.Is(err, errInvalidEvidenceOption):
+	case errors.Is(err, errInvalidEvidenceOption), errors.Is(err, errInvalidRecoveryLabel):
 		a.renderBackup(w, r, http.StatusBadRequest, err.Error())
 	case errors.As(err, &evidenceError):
 		a.renderBackupResult(w, r, http.StatusUnprocessableEntity, err.Error(), &evidenceError.verification, "")
@@ -501,7 +523,7 @@ func (a *app) recoveryResult(w http.ResponseWriter, r *http.Request, err error) 
 		a.renderBackup(w, r, http.StatusUnprocessableEntity, err.Error())
 	case errors.Is(err, zip.ErrChecksum):
 		a.renderBackup(w, r, http.StatusUnprocessableEntity, "El ZIP no supera la comprobación de integridad.")
-	case errors.Is(err, errRecoveryBusy), errors.Is(err, errRecoveryOpen):
+	case errors.Is(err, errRecoveryBusy), errors.Is(err, errRecoveryOpen), errors.Is(err, errRecoveryRenamed):
 		a.renderBackup(w, r, http.StatusConflict, err.Error())
 	case errors.Is(err, errRecoveryMissing):
 		a.renderBackup(w, r, http.StatusNotFound, err.Error())

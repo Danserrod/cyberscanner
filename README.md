@@ -136,6 +136,8 @@ Usa **Verificar** junto a la copia para comprobar la base y las huellas de sus e
 
 Puedes buscar por una parte del nombre de origen, del SHA-256 de origen o del identificador. La búsqueda distingue las copias recuperadas a partir de archivos con el mismo nombre si sus huellas son distintas.
 
+Usa **Poner nombre** en una copia recuperada para identificarla en la lista y encontrarla después con el buscador. El nombre se guarda junto a la copia recuperada. Para quitarlo, deja el campo en blanco y pulsa **Guardar nombre**.
+
 Con una sesión recuperada abierta, puedes seguir guardando copias con **Recuperar sin abrir**, descargarlas o comprobar sus evidencias. La sesión abierta sigue disponible. Cierra esa sesión cuando quieras abrir otra.
 
 Después de seleccionar la copia, pulsa **Descargar acta de verificación (JSON)** para guardar la fecha UTC, el SHA-256 de la base, los recuentos y las discrepancias detectadas. El acta no restaura la copia ni incluye las evidencias. Si detecta ausencias o cambios, el resultado figura como `discrepancies` aunque el archivo se descargue correctamente. Una copia antigua con huellas no registradas indica `unrecorded_fingerprints` en vez de indicar que todas se comprobaron. El acta no es una firma digital ni acredita la procedencia de la copia.

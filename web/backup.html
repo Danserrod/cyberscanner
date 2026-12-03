@@ -94,6 +94,7 @@
         {{else}}
         {{if .Active}}
         <p class="hint">La sesión recuperada usa esta carpeta</p>
+        {{if .Active.Label}}<p><strong>{{.Active.Label}}</strong></p>{{end}}
         <p class="hint fingerprint"><code>{{.Active.Folder}}</code></p>
         {{with .Active.Origin}}
         <p class="hint filename">Copia de origen <strong>{{.Name}}</strong></p>
@@ -148,6 +149,8 @@
           {{range .Entries}}
             <li id="copia-{{.ID}}">
               {{if eq .ID $.SavedRecoveryID}}<p class="notice-ok" role="status">Copia recuperada y guardada sin abrir. Usa Abrir cuando quieras revisarla.</p>{{end}}
+              {{if eq .ID $.NamedRecoveryID}}<p class="notice-ok" role="status">Nombre de la copia actualizado.</p>{{end}}
+              {{if .Label}}<p><strong>{{.Label}}</strong></p>{{end}}
               <form class="actions" action="/historial/copia/abrir" method="post">
                 <input type="hidden" name="csrf" value="{{$.CSRF}}">
                 <input type="hidden" name="copia" value="{{.ID}}">
@@ -166,6 +169,18 @@
               <p class="hint filename">Copia de origen <strong>{{.Name}}</strong></p>
               <p class="hint fingerprint">SHA-256 de origen <code>{{.SHA256}}</code></p>
               {{end}}
+              <details class="scan-parameters">
+                <summary>{{if .Label}}Editar nombre{{else}}Poner nombre{{end}}</summary>
+                <form class="actions" action="/historial/copia/nombrar-recuperacion" method="post">
+                  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                  <input type="hidden" name="copia" value="{{.ID}}">
+                  <input type="hidden" name="anterior" value="{{.Label}}">
+                  <label for="nombre-{{.ID}}">Nombre de la copia</label>
+                  <input id="nombre-{{.ID}}" name="nombre" type="text" value="{{.Label}}" maxlength="80">
+                  <button class="secondary" type="submit">Guardar nombre</button>
+                </form>
+                {{if .Label}}<p class="hint">Deja el nombre en blanco para quitarlo.</p>{{end}}
+              </details>
             </li>
           {{end}}
           </ul>

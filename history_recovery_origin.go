@@ -8,12 +8,18 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 const (
 	recoveryOriginFile = "origen.json"
 	maxRecoveryOrigin  = 64 << 10
+	recoveryLabelFile  = "nombre.txt"
+	maxRecoveryLabel   = 80
 )
+
+var errInvalidRecoveryLabel = errors.New("El nombre de la copia admite hasta 80 caracteres de texto.")
 
 type recoveryOrigin struct {
 	SchemaVersion int    `json:"schema_version"`
@@ -30,22 +36,30 @@ func recoveryOriginName(name string) string {
 }
 
 func saveRecoveryOrigin(folder string, origin recoveryOrigin) error {
-	pending, err := os.CreateTemp(folder, "origen-*.pendiente")
+	data, err := json.Marshal(origin)
+	if err != nil {
+		return err
+	}
+	return saveRecoveryMetadata(folder, recoveryOriginFile, append(data, '\n'))
+}
+
+func saveRecoveryMetadata(folder, name string, data []byte) error {
+	pending, err := os.CreateTemp(folder, "recuperacion-*.pendiente")
 	if err != nil {
 		return err
 	}
 	defer removeBackupFile(pending.Name())
-	writeErr := json.NewEncoder(pending).Encode(origin)
+	_, writeErr := pending.Write(data)
 	if err := errors.Join(writeErr, pending.Close()); err != nil {
 		return err
 	}
-	return os.Rename(pending.Name(), filepath.Join(folder, recoveryOriginFile))
+	return os.Rename(pending.Name(), filepath.Join(folder, name))
 }
 
-func readRecoveryOrigin(folder string) *recoveryOrigin {
-	name := filepath.Join(folder, recoveryOriginFile)
+func readRecoveryMetadata(folder, name string, limit int64) []byte {
+	name = filepath.Join(folder, name)
 	info, err := os.Lstat(name)
-	if err != nil || !info.Mode().IsRegular() || info.Size() > maxRecoveryOrigin {
+	if err != nil || !info.Mode().IsRegular() || info.Size() > limit {
 		return nil
 	}
 	file, err := os.Open(name)
@@ -57,9 +71,17 @@ func readRecoveryOrigin(folder string) *recoveryOrigin {
 	if err != nil || !os.SameFile(info, opened) {
 		return nil
 	}
-	decoder := json.NewDecoder(io.LimitReader(file, maxRecoveryOrigin))
+	data, err := io.ReadAll(io.LimitReader(file, limit+1))
+	if err != nil || int64(len(data)) > limit {
+		return nil
+	}
+	return data
+}
+
+func readRecoveryOrigin(folder string) *recoveryOrigin {
+	data := readRecoveryMetadata(folder, recoveryOriginFile, maxRecoveryOrigin)
 	var origin recoveryOrigin
-	if err := decoder.Decode(&origin); err != nil || origin.SchemaVersion != 1 || origin.Name == "" ||
+	if err := json.Unmarshal(data, &origin); err != nil || origin.SchemaVersion != 1 || origin.Name == "" ||
 		origin.Name != recoveryOriginName(origin.Name) {
 		return nil
 	}
@@ -69,4 +91,18 @@ func readRecoveryOrigin(folder string) *recoveryOrigin {
 	}
 	origin.SHA256 = digest
 	return &origin
+}
+
+func parseRecoveryLabel(value string) (string, error) {
+	value = strings.TrimSpace(value)
+	if !utf8.ValidString(value) || utf8.RuneCountInString(value) > maxRecoveryLabel || strings.ContainsFunc(value, unicode.IsControl) {
+		return "", errInvalidRecoveryLabel
+	}
+	return value, nil
+}
+
+func (entry *recoveryEntry) loadMetadata() {
+	entry.Origin = readRecoveryOrigin(entry.Folder)
+	data := readRecoveryMetadata(entry.Folder, recoveryLabelFile, maxRecoveryLabel*utf8.UTFMax)
+	entry.Label, _ = parseRecoveryLabel(string(data))
 }

@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.94 · 2026-12-03
+
+- Puedes asignar un nombre a una copia recuperada y usarlo para buscarla. El nombre se guarda junto a la copia y permanece después de reiniciar.
+
 ## v0.1.0-rc.93 · 2026-12-03
 
 - `-restore-only` verifica y prepara una copia en una carpeta nueva sin iniciar una sesión. Admite ZIP, archivos SQLite y carpetas de respaldo.
