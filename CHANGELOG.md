@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.90 · 2026-12-03
+
+- **Copias recuperadas** muestra las copias de 25 en 25. Si acabas de guardar o verificar una, la interfaz muestra la página donde aparece. Abrir, descargar o verificar una copia consulta su carpeta directamente.
+
 ## v0.1.0-rc.89 · 2026-12-03
 
 - Las copias recuperadas se pueden verificar sin abrir. El acta JSON identifica la copia y registra la huella de la instantánea y las discrepancias encontradas en sus evidencias.

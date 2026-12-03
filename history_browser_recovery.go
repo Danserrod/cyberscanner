@@ -57,17 +57,23 @@ func isRecoveryName(name string) bool {
 	return err == nil
 }
 
-// No se aceptan rutas elegidas por el navegador. El nombre se busca entre las carpetas propias.
-func (recovery *browserRecovery) entries() ([]recoveryEntry, error) {
+func (recovery *browserRecovery) checkRoot() error {
 	info, err := os.Lstat(recovery.root)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if !info.IsDir() {
-		return nil, errors.New("la ruta de recuperaciones debe ser una carpeta local")
+		return errors.New("la ruta de recuperaciones debe ser una carpeta local")
+	}
+	return nil
+}
+
+func (recovery *browserRecovery) entries() ([]recoveryEntry, error) {
+	if err := recovery.checkRoot(); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
 	}
 	files, err := os.ReadDir(recovery.root)
 	if err != nil {
@@ -78,15 +84,24 @@ func (recovery *browserRecovery) entries() ([]recoveryEntry, error) {
 		if !file.IsDir() || !isRecoveryName(file.Name()) {
 			continue
 		}
-		folder := filepath.Join(recovery.root, file.Name())
-		if info, err := os.Lstat(filepath.Join(folder, historyFilename)); err == nil && info.Mode().IsRegular() {
-			entries = append(entries, recoveryEntry{
-				ID: file.Name(), Folder: folder, DBBytes: info.Size(), Origin: readRecoveryOrigin(folder),
-			})
+		if entry, err := recovery.readEntry(file.Name()); err == nil {
+			entries = append(entries, entry)
 		}
 	}
 	slices.Reverse(entries)
 	return entries, nil
+}
+
+func (recovery *browserRecovery) readEntry(id string) (recoveryEntry, error) {
+	folder := filepath.Join(recovery.root, id)
+	info, err := os.Lstat(filepath.Join(folder, historyFilename))
+	if errors.Is(err, os.ErrNotExist) || (err == nil && !info.Mode().IsRegular()) {
+		return recoveryEntry{}, errRecoveryMissing
+	}
+	if err != nil {
+		return recoveryEntry{}, err
+	}
+	return recoveryEntry{ID: id, Folder: folder, DBBytes: info.Size()}, nil
 }
 
 func (recovery *browserRecovery) restore(ctx context.Context, upload *backupUpload, openNow bool) (string, error) {
@@ -103,12 +118,8 @@ func (recovery *browserRecovery) restore(ctx context.Context, upload *backupUplo
 	if err := os.Mkdir(recovery.root, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
 		return "", err
 	}
-	info, err := os.Lstat(recovery.root)
-	if err != nil {
+	if err := recovery.checkRoot(); err != nil {
 		return "", err
-	}
-	if !info.IsDir() {
-		return "", errors.New("la ruta de recuperaciones debe ser una carpeta local")
 	}
 	cleanup, err := upload.prepare(ctx)
 	if err != nil {
@@ -162,19 +173,29 @@ func (recovery *browserRecovery) open(ctx context.Context, id string) error {
 }
 
 func (recovery *browserRecovery) find(id string) (recoveryEntry, error) {
+	// Solo se admiten identificadores generados por CyberScanner y carpetas locales.
 	if !isRecoveryName(id) {
 		return recoveryEntry{}, errRecoveryMissing
 	}
-	entries, err := recovery.entries()
+	if err := recovery.checkRoot(); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return recoveryEntry{}, errRecoveryMissing
+		}
+		return recoveryEntry{}, err
+	}
+	folder, err := os.Lstat(filepath.Join(recovery.root, id))
+	if errors.Is(err, os.ErrNotExist) || (err == nil && !folder.IsDir()) {
+		return recoveryEntry{}, errRecoveryMissing
+	}
 	if err != nil {
 		return recoveryEntry{}, err
 	}
-	for _, entry := range entries {
-		if entry.ID == id {
-			return entry, nil
-		}
+	entry, err := recovery.readEntry(id)
+	if err != nil {
+		return recoveryEntry{}, err
 	}
-	return recoveryEntry{}, errRecoveryMissing
+	entry.Origin = readRecoveryOrigin(entry.Folder)
+	return entry, nil
 }
 
 func (recovery *browserRecovery) snapshot(ctx context.Context, id string) (string, func(), error) {

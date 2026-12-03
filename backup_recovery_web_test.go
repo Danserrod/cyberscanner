@@ -461,7 +461,10 @@ func TestBrowserSaveRecoveryWithoutOpening(t *testing.T) {
 	if err != nil || len(entries) != 1 || a.recovery.active != nil {
 		t.Fatalf("se esperaba una copia guardada y ninguna sesión: %v (%v)", entries, err)
 	}
-	entry := entries[0]
+	entry, err := a.recovery.find(entries[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if location != path+"?guardada="+entry.ID+"#copia-"+entry.ID || entry.Origin == nil || entry.Origin.SHA256 != goodHash {
 		t.Fatalf("la recuperación perdió la referencia o la huella: %q %+v", location, entry.Origin)
 	}

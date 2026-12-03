@@ -8,7 +8,7 @@ Desde la carpeta del proyecto, con PowerShell 7 y Go instalados, ejecuta:
 go mod verify
 go test ./...
 go vet ./...
-$version = 'v0.1.0-rc.89'
+$version = 'v0.1.0-rc.90'
 pwsh -File ./scripts/package.ps1 -Version $version -OutputDirectory "./dist/paquetes/$version"
 ```
 
@@ -42,7 +42,7 @@ Si el binario viene de una carpeta compartida con VirtualBox, ejecuta las tandas
 Con Python 3.11 o posterior, pasa al verificador la carpeta que contiene ambos ZIP y su manifiesto. Ejecuta el recorrido en cada plataforma de la matriz.
 
 ```sh
-python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.89 --version v0.1.0-rc.89 --previous dist/paquetes/v0.1.0-rc.88 --previous-version v0.1.0-rc.88 --retention-protection --retention-suggestion --backup-zip-browser --backup-receipt --verify-recovery --source .
+python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.90 --version v0.1.0-rc.90 --previous dist/paquetes/v0.1.0-rc.89 --previous-version v0.1.0-rc.89 --retention-protection --retention-suggestion --backup-zip-browser --backup-receipt --verify-recovery --recovery-pages --source .
 ```
 
 Cambia las rutas por las carpetas de los paquetes que estás comprobando. Si omites `--previous` y `--previous-version`, el recorrido usa únicamente el candidato. El verificador comprueba los manifiestos, la integridad de los archivos ZIP, la arquitectura de ambos ejecutables y los avisos de cada módulo declarado. Ejecuta el binario nativo en una carpeta temporal con XML ficticios y verifica la importación, la comparación, los PDF, las evidencias y las copias. También coteja la salida del navegador y la terminal al exportar perfiles, listados de ejecuciones y evidencias parciales. Emite un acta JSON al completar las comprobaciones.
@@ -56,6 +56,8 @@ Con `--retention-removal`, verifica la retirada manual en un historial ficticio.
 `--save-recovery` guarda y reabre una copia tras reiniciar. `--export-recovery` añade la descarga ZIP de esa copia, con una prueba de cambios pendientes de incorporar al archivo principal pero ya confirmados en el WAL de SQLite.
 
 `--verify-recovery` añade la auditoría de la copia guardada sin iniciar una sesión. El recorrido comprueba que la vista y el acta JSON registren una evidencia modificada en el WAL y, tras reparar la evidencia, coteja el acta con la verificación del ZIP en terminal.
+
+`--recovery-pages` prueba una lista de más de dos páginas, el acceso a una copia anterior y el regreso a la página donde figura después de verificarla.
 
 Los modos directo y navegador incluyen dos controles negativos: una copia cuyo manifiesto no coincide con la base y otra cuya descarga quedó incompleta. La validación exige que se rechacen sin instalar un historial recuperado. También comprueba que la copia de control sigue siendo válida y no desaparece el informe del historial temporal.
 

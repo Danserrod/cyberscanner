@@ -129,7 +129,7 @@
         </form>
         {{end}}
         {{if and .Entries (not .Active)}}
-        <section class="history" aria-labelledby="restored-title">
+        <section class="history" id="copias-recuperadas" aria-labelledby="restored-title">
           <h3 id="restored-title">Copias recuperadas</h3>
           <ul class="address-list">
           {{range .Entries}}
@@ -151,6 +151,13 @@
             </li>
           {{end}}
           </ul>
+          {{if gt .RecoveryPages 1}}
+          <nav class="actions history" aria-label="Páginas de copias recuperadas">
+            {{if .RecoveryPrevious}}<a href="{{.RecoveryPrevious}}">Página anterior</a>{{end}}
+            <span>Página {{.RecoveryPage}} de {{.RecoveryPages}}</span>
+            {{if .RecoveryNext}}<a href="{{.RecoveryNext}}">Página siguiente</a>{{end}}
+          </nav>
+          {{end}}
         </section>
         {{end}}
       {{end}}

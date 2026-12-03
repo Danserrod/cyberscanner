@@ -19,6 +19,7 @@ import (
 const (
 	maxBackupUpload    = 256 << 20
 	maxBackupMultipart = maxBackupUpload + (64 << 10)
+	recoveriesPerPage  = 25
 )
 
 var errInvalidEvidenceOption = errors.New("La opción de comprobar evidencias no es válida.")
@@ -81,6 +82,10 @@ type backupPage struct {
 	RestoreAvailable bool
 	Busy             bool
 	Entries          []recoveryEntry
+	RecoveryPage     int
+	RecoveryPages    int
+	RecoveryPrevious string
+	RecoveryNext     string
 	Active           *recoveryEntry
 	OpenURL          string
 	RecoveredDBSize  string
@@ -120,33 +125,69 @@ func (a *app) renderBackupResult(w http.ResponseWriter, r *http.Request, status 
 				page.OpenURL = a.recovery.active.app.launchURL()
 			}
 			entries, err := a.recovery.entries()
-			a.recovery.mu.Unlock()
 			if err != nil {
 				log.Printf("CyberScanner: leer las recuperaciones: %v", err)
 				if page.Error == "" {
 					page.Error = "No se pudo leer la carpeta de recuperaciones."
 				}
 			}
-			page.Entries = entries
-			if len(entries) > 0 {
-				var totalBytes int64
-				savedID := ""
-				if r.Method == http.MethodGet && page.Active == nil {
-					savedID = r.URL.Query().Get("guardada")
-				}
-				for _, entry := range entries {
-					totalBytes += entry.DBBytes
-					if entry.ID == savedID {
-						page.SavedRecoveryID = entry.ID
-					}
-				}
-				page.RecoveredDBSize = formatByteSize(totalBytes)
+			if err := page.showRecoveryEntries(r, entries); err != nil && status == http.StatusOK {
+				page.Error, status = err.Error(), http.StatusBadRequest
 			}
+			a.recovery.mu.Unlock()
 		} else {
 			page.Busy = true
 		}
 	}
 	renderPage(w, status, "backup.html", page)
+}
+
+func (page *backupPage) showRecoveryEntries(r *http.Request, entries []recoveryEntry) error {
+	if len(entries) == 0 {
+		return nil
+	}
+	query := r.URL.Query()
+	selected, err := readHistoryPage(query.Get("pagina-copias"))
+	page.RecoveryPages = 1 + (len(entries)-1)/recoveriesPerPage
+	selected = min(selected, page.RecoveryPages)
+	savedID := ""
+	if r.Method == http.MethodGet && page.Active == nil {
+		savedID = query.Get("guardada")
+	}
+	var totalBytes int64
+	for index, entry := range entries {
+		totalBytes += entry.DBBytes
+		if entry.ID == savedID {
+			page.SavedRecoveryID = entry.ID
+			selected = 1 + index/recoveriesPerPage
+		}
+		if entry.ID == page.VerifiedRecovery {
+			selected = 1 + index/recoveriesPerPage
+		}
+	}
+	page.RecoveredDBSize = formatByteSize(totalBytes)
+	if page.Active != nil {
+		return nil
+	}
+	page.RecoveryPage = selected
+	start := (selected - 1) * recoveriesPerPage
+	page.Entries = entries[start:min(start+recoveriesPerPage, len(entries))]
+	for index := range page.Entries {
+		entry := &page.Entries[index]
+		entry.Origin = readRecoveryOrigin(entry.Folder)
+	}
+	query.Del("guardada")
+	link := func(number int) string {
+		query.Set("pagina-copias", strconv.Itoa(number))
+		return "/historial/copia?" + query.Encode() + "#copias-recuperadas"
+	}
+	if selected > 1 {
+		page.RecoveryPrevious = link(selected - 1)
+	}
+	if selected < page.RecoveryPages {
+		page.RecoveryNext = link(selected + 1)
+	}
+	return err
 }
 
 func (a *app) restoreBackupInBrowser(w http.ResponseWriter, r *http.Request) {
