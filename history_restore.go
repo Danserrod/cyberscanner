@@ -60,6 +60,7 @@ type restoreOptions struct {
 	expectedHash  string
 	checkEvidence bool
 	issueLimit    int
+	originName    string
 }
 
 type restoreEvidenceError struct {
@@ -126,6 +127,8 @@ func restoreHistoryFromReader(ctx context.Context, input io.Reader, dir string, 
 		return "", fmt.Errorf("crear la carpeta de recuperación: %w", err)
 	}
 	pending := filepath.Join(dir, "copia.pendiente")
+	originFile := filepath.Join(dir, recoveryOriginFile)
+	originSaved := false
 	restored := false
 	defer func() {
 		if restored {
@@ -133,6 +136,11 @@ func restoreHistoryFromReader(ctx context.Context, input io.Reader, dir string, 
 		}
 		if err := removeBackupFile(pending); err != nil && !errors.Is(err, os.ErrNotExist) {
 			log.Printf("CyberScanner: retirar la copia de recuperación temporal: %v", err)
+		}
+		if originSaved {
+			if err := removeBackupFile(originFile); err != nil && !errors.Is(err, os.ErrNotExist) {
+				log.Printf("CyberScanner: retirar el origen de una copia sin completar: %v", err)
+			}
 		}
 		if err := os.Remove(dir); err != nil && !errors.Is(err, os.ErrNotExist) {
 			log.Printf("CyberScanner: retirar la carpeta de recuperación sin completar: %v", err)
@@ -164,6 +172,17 @@ func restoreHistoryFromReader(ctx context.Context, input io.Reader, dir string, 
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
+	if options.originName != "" {
+		origin := recoveryOrigin{SchemaVersion: 1, Name: options.originName, SHA256: digest}
+		if err := saveRecoveryOrigin(dir, origin); err != nil {
+			return "", fmt.Errorf("guardar el origen de la copia recuperada: %w", err)
+		}
+		originSaved = true
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	// La copia aparece en la lista cuando historial.db y el origen ya están preparados.
 	if err := os.Rename(pending, filepath.Join(dir, historyFilename)); err != nil {
 		return "", fmt.Errorf("guardar la copia validada: %w", err)
 	}

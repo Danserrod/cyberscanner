@@ -19,6 +19,11 @@ Actualizado el 3 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.96
+
+- El navegador guarda la procedencia antes de instalar el SQLite recuperado. Si falla la escritura del nombre o la huella de origen, la copia no aparece en la lista y un reintento puede completar la recuperación.
+- Las seis tandas en Windows y Kali aprobaron 99 y 98 pruebas por tanda. Se comprobó el fallo de escritura de procedencia, su reintento y la recuperación de una copia de rc.95. Los ZIP se reprodujeron con la caché vacía. Paquetes y actas en `dist/paquetes/v0.1.0-rc.96` y `qa/rc96`.
+
 ### Candidato local rc.95
 
 - **Descargar lista JSON** incluye todas las copias recuperadas que coinciden con la búsqueda. `-list-recoveries` y `-recovery-query` generan el mismo documento sin iniciar una sesión.

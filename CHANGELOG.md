@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.96 · 2026-12-03
+
+- La recuperación en el navegador confirma el guardado después de escribir el nombre y la huella de origen. Si falla esa escritura, la copia incompleta queda fuera de la lista y se puede reintentar.
+
 ## v0.1.0-rc.95 · 2026-12-03
 
 - **Descargar lista JSON** exporta las copias recuperadas que coinciden con la búsqueda, incluidas las de otras páginas. `-list-recoveries` genera el mismo JSON desde la terminal.

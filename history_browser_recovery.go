@@ -132,21 +132,15 @@ func (recovery *browserRecovery) restore(ctx context.Context, upload *backupUplo
 	defer cleanup()
 	id := time.Now().UTC().Format(recoveryDate) + "_" + rand.Text()
 	entry := recoveryEntry{ID: id, Folder: filepath.Join(recovery.root, id)}
-	digest, err := restoreHistoryFromReader(ctx, upload.data, entry.Folder, upload.options)
+	upload.options.originName = recoveryOriginName(upload.filename)
+	_, err = restoreHistoryFromReader(ctx, upload.data, entry.Folder, upload.options)
 	if err != nil {
 		return "", err
-	}
-	origin := recoveryOrigin{SchemaVersion: 1, Name: recoveryOriginName(upload.filename), SHA256: digest}
-	if origin.Name != "" {
-		if err := saveRecoveryOrigin(entry.Folder, origin); err != nil {
-			log.Printf("CyberScanner: guardar el origen de la copia recuperada: %v", err)
-		} else {
-			entry.Origin = &origin
-		}
 	}
 	if !openNow {
 		return id, nil
 	}
+	entry.Origin = readRecoveryOrigin(entry.Folder)
 	recovery.active, err = startRecoveredSession(ctx, entry)
 	if err != nil {
 		return "", errors.Join(errRecoverySaved, err)

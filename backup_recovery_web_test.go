@@ -16,6 +16,70 @@ import (
 	"time"
 )
 
+type recoveryTestInput struct {
+	io.Reader
+	beforeRead func()
+}
+
+func (input *recoveryTestInput) Read(buffer []byte) (int, error) {
+	if callback := input.beforeRead; callback != nil {
+		input.beforeRead = nil
+		callback()
+	}
+	return input.Reader.Read(buffer)
+}
+
+func TestBrowserRecoveryRequiresOriginBeforeSaving(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	original, err := openHistory(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer original.db.Close()
+	backup := filepath.Join(t.TempDir(), "copia original")
+	if _, err := createHistoryBackup(ctx, filepath.Dir(original.path), backup); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(backup, historyFilename))
+	if err != nil {
+		t.Fatal(err)
+	}
+	recovery := &browserRecovery{root: t.TempDir()}
+	defer recovery.shutdown()
+	var blocked string
+	input := &recoveryTestInput{Reader: bytes.NewReader(data), beforeRead: func() {
+		directories, err := os.ReadDir(recovery.root)
+		if err != nil || len(directories) != 1 {
+			t.Fatalf("no se reservó el destino de prueba: %v (%v)", directories, err)
+		}
+		blocked = filepath.Join(recovery.root, directories[0].Name())
+		if err := os.Mkdir(filepath.Join(blocked, recoveryOriginFile), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}}
+	upload := &backupUpload{data: input, filename: "copia original.db"}
+	if id, err := recovery.restore(ctx, upload, false); err == nil || id != "" || !strings.Contains(err.Error(), "guardar el origen") {
+		t.Fatalf("se confirmó una copia sin origen: %q (%v)", id, err)
+	}
+	remaining, err := os.ReadDir(blocked)
+	if err != nil || len(remaining) != 1 || remaining[0].Name() != recoveryOriginFile || !remaining[0].IsDir() {
+		t.Fatalf("quedó una base incompleta o se retiró la carpeta ajena: %v (%v)", remaining, err)
+	}
+	if entries, err := recovery.entries(); len(entries) != 0 || err != nil {
+		t.Fatalf("la copia incompleta aparece en la lista: %v (%v)", entries, err)
+	}
+	upload = &backupUpload{data: bytes.NewReader(data), filename: "copia original.db"}
+	id, err := recovery.restore(ctx, upload, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry, err := recovery.find(id)
+	if err != nil || entry.Origin == nil || entry.Origin.SHA256 != sha256Hex(data) || entry.Origin.Name != upload.filename {
+		t.Fatalf("el reintento no conservó la procedencia: %+v (%v)", entry, err)
+	}
+}
+
 func TestBrowserRecoverySeparatesHistoryAndReopensCopy(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
