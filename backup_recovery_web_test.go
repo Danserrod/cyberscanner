@@ -387,3 +387,106 @@ func TestBrowserRecoveryReopenUsesCommittedWAL(t *testing.T) {
 		t.Fatalf("la sesión no abrió la revisión válida del WAL: %+v (%v)", entry, err)
 	}
 }
+
+// Exercise the save-only route independently from the immediate open route.
+func TestBrowserSaveRecoveryWithoutOpening(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	history, err := openHistory(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer history.db.Close()
+	a := newApp(history, "127.0.0.1:8080")
+	a.recovery = &browserRecovery{root: filepath.Join(filepath.Dir(history.path), "recuperaciones")}
+	defer a.recovery.shutdown()
+	call := localTestHandler(a)
+	const path = "/historial/copia"
+	id, err := a.persistReport(ctx, "Informe antes de recuperar", exampleXML, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	csrf := url.Values{"csrf": {a.csrfKey}}
+	archive := call(http.MethodPost, path, csrf)
+	if archive.Code != http.StatusOK {
+		t.Fatalf("copia: %d %s", archive.Code, archive.Body)
+	}
+	newID, err := a.persistReport(ctx, "Informe posterior a la copia", exampleXML, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	save := func(session bool, token string, digest string) *http.Response {
+		t.Helper()
+		var body bytes.Buffer
+		writer := multipart.NewWriter(&body)
+		if err := writer.WriteField("csrf", token); err != nil {
+			t.Fatal(err)
+		}
+		if err := writer.WriteField("sha256", digest); err != nil {
+			t.Fatal(err)
+		}
+		if err := writer.WriteField("comprobar_evidencias", "1"); err != nil {
+			t.Fatal(err)
+		}
+		file, err := writer.CreateFormFile("copia", "historial-ficticio.db")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := file.Write(archive.Body.Bytes()); err != nil {
+			t.Fatal(err)
+		}
+		if err := writer.Close(); err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPost, "http://"+a.host+path+"/guardar-recuperacion", &body)
+		req.Header.Set("Content-Type", writer.FormDataContentType())
+		if session {
+			req.AddCookie(&http.Cookie{Name: a.cookieName, Value: a.sessionKey})
+		}
+		recorder := httptest.NewRecorder()
+		a.handler().ServeHTTP(recorder, req)
+		return recorder.Result()
+	}
+	goodHash := sha256Hex(archive.Body.Bytes())
+	assertResponse(t, save(false, a.csrfKey, goodHash), http.StatusUnauthorized)
+	assertResponse(t, save(true, "csrf incorrecto", goodHash), http.StatusForbidden)
+	assertResponse(t, save(true, a.csrfKey, strings.Repeat("0", 64)), http.StatusUnprocessableEntity, errBackupHashMismatch.Error())
+	if entries, err := a.recovery.entries(); len(entries) != 0 || err != nil {
+		t.Fatalf("un rechazo dejó una copia guardada: %v (%v)", entries, err)
+	}
+	saved := save(true, a.csrfKey, goodHash)
+	location := saved.Header.Get("Location")
+	assertResponse(t, saved, http.StatusSeeOther)
+	entries, err := a.recovery.entries()
+	if err != nil || len(entries) != 1 || a.recovery.active != nil {
+		t.Fatalf("se esperaba una copia guardada y ninguna sesión: %v (%v)", entries, err)
+	}
+	entry := entries[0]
+	if location != path+"?guardada="+entry.ID+"#copia-"+entry.ID || entry.Origin == nil || entry.Origin.SHA256 != goodHash {
+		t.Fatalf("la recuperación perdió la referencia o la huella: %q %+v", location, entry.Origin)
+	}
+	assertResponse(t, call(http.MethodGet, strings.SplitN(location, "#", 2)[0], nil).Result(), http.StatusOK,
+		"id=\"copia-"+entry.ID+"\"", "Copia recuperada y guardada sin abrir.")
+	fake := assertResponse(t, call(http.MethodGet, path+"?guardada=ignorada", nil).Result(), http.StatusOK)
+	if strings.Contains(fake, "Copia recuperada y guardada sin abrir.") {
+		t.Fatal("se confirmó una copia que no existe")
+	}
+
+	// Simulate a fresh app session against the same recovery directory.
+	a.recovery = &browserRecovery{root: a.recovery.root}
+	defer a.recovery.shutdown()
+	assertResponse(t, call(http.MethodPost, path+"/abrir", url.Values{"csrf": {a.csrfKey}, "copia": {entry.ID}}).Result(),
+		http.StatusSeeOther)
+	active := a.recovery.active
+	if active == nil || active.entry.ID != entry.ID || active.app.cookieName == a.cookieName {
+		t.Fatal("la copia guardada no abrió en una sesión independiente")
+	}
+	r := localTestHandler(active.app)(http.MethodGet, "/informes/"+id+"/xml", nil)
+	if r.Code != http.StatusOK || !bytes.Equal(r.Body.Bytes(), exampleXML) {
+		t.Fatalf("el informe recuperado cambió: %d", r.Code)
+	}
+	assertResponse(t, localTestHandler(active.app)(http.MethodGet, "/informes/"+newID+"/xml", nil).Result(), http.StatusNotFound)
+	if _, err := history.entry(ctx, newID); err != nil {
+		t.Fatalf("el historial actual perdió su informe: %v", err)
+	}
+}

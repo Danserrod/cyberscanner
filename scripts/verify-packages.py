@@ -420,6 +420,52 @@ def verify_backup_zip(candidate, content, directory, reports, mode):
             require(len(listing["reports"]) == reports, "La recuperación desde el navegador perdió informes.")
 
 
+def exercise_save_recovery(candidate, root):
+    """Guarda un ZIP verificado y comprueba su reapertura tras reiniciar."""
+    data = root / "historial principal"
+    recovered = data / "recuperaciones"
+    args = ("-data-dir", str(data))
+    with web_session(candidate, data) as request:
+        request("/importar-ejemplo", form={"csrf": read_csrf(request("/"))})
+        listing = json.loads(command(candidate, *args, "-list-reports"))["reports"]
+        original_id, = [row["id"] for row in listing]
+        page = request("/historial/copia")
+        require(b'formaction="/historial/copia/guardar-recuperacion"' in page,
+                "Falta la opción de recuperar sin abrir.")
+        csrf = read_csrf(page)
+        backup = request("/historial/copia", form={"csrf": csrf, "formato": "zip"})
+        with zipfile.ZipFile(io.BytesIO(backup)) as archive:
+            digest = hashlib.sha256(archive.read("historial.db")).hexdigest()
+        comparison = candidate.parent / EXAMPLES[1]
+        command(candidate, *args, "-import-xml", comparison, "-import-json")
+        form = {"csrf": csrf, "sha256": digest, "comprobar_evidencias": "1"}
+        rejected = dict(form, sha256="0" * 64)
+        request("/historial/copia/guardar-recuperacion", form=rejected, backup_zip=backup, status=422)
+        require(not recovered.exists() or not list(recovered.iterdir()), "Una copia rechazada dejó un destino.")
+        result = request("/historial/copia/guardar-recuperacion", form=form, backup_zip=backup)
+        require(b"Copia recuperada y guardada sin abrir." in result and b"Abrir historial recuperado" not in result,
+                "La interfaz no confirmó el guardado sin abrir.")
+        entries = list(recovered.iterdir())
+        require(len(entries) == 1, "La recuperación no guardó exactamente una copia.")
+        restored = entries[0]
+        require(f'id="copia-{restored.name}"'.encode() in result, "Falta el enlace a la copia recién guardada.")
+        origin = json.loads((restored / "origen.json").read_text(encoding="utf-8"))
+        require(origin["filename"] == "copia.zip" and origin["sha256"] == digest,
+                "El guardado perdió el origen del ZIP.")
+    with web_session(candidate, data) as request:
+        page = request("/historial/copia")
+        require(restored.name.encode() in page and b"Abrir historial recuperado" not in page,
+                "La copia no figura como disponible tras reiniciar.")
+        opened = request("/historial/copia/abrir", form={"csrf": read_csrf(page), "copia": restored.name})
+        require(b"Abrir historial recuperado" in opened, "No se pudo abrir la copia guardada.")
+        request("/historial/copia/cerrar", form={"csrf": read_csrf(opened)})
+    current = json.loads(command(candidate, *args, "-list-reports"))["reports"]
+    saved = json.loads(command(candidate, "-data-dir", restored, "-list-reports"))["reports"]
+    require(len(current) == 2 and original_id in [row["id"] for row in current],
+            "La recuperación modificó el historial principal.")
+    require([row["id"] for row in saved] == [original_id], "La copia guardada no conserva el informe correcto.")
+
+
 def exercise_retention_suggestion(candidate, root):
     data = root / "plazo sugerido"
     with web_session(candidate, data) as request:
@@ -646,6 +692,7 @@ def main():
     parser.add_argument("--backup-zip-direct", action="store_true", help="verificar también la recuperación directa de los ZIP")
     parser.add_argument("--backup-zip-browser", action="store_true", help="verificar la recuperación de los ZIP desde navegador y terminal")
     parser.add_argument("--backup-receipt", action="store_true", help="cotejar el acta web de la copia con la terminal")
+    parser.add_argument("--save-recovery", action="store_true", help="guardar sin abrir y recuperar tras reiniciar")
     args = parser.parse_args()
     if bool(args.previous) != bool(args.previous_version):
         parser.error("Usa --previous y --previous-version juntos.")
@@ -671,6 +718,8 @@ def main():
                 exercise_backup_rejection(candidate, root / "rechazo seguro de copias", backup_zip == "browser")
             if args.backup_receipt:
                 exercise_backup_receipt(candidate, root / "acta de copia")
+            if args.save_recovery:
+                exercise_save_recovery(candidate, root / "guardado sin abrir")
             exercise_saved_runs_and_profiles(candidate, root)
             if args.retention_removal or args.retention_protection:
                 exercise_retention_removal(candidate, root, args.retention_protection)
@@ -702,6 +751,7 @@ def main():
                       "copias_danadas_rechazadas_terminal": backup_zip in ("direct", "browser"),
                       "copias_danadas_rechazadas_web": args.backup_zip_browser,
                       "acta_de_copia_coincide_con_terminal": args.backup_receipt,
+                      "recuperacion_guardada_sin_abrir": args.save_recovery,
                       "recuperacion_anterior": bool(args.previous)}, ensure_ascii=False))
     return 0
 

@@ -10,6 +10,7 @@ import (
 	"log"
 	"mime/multipart"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"time"
@@ -82,6 +83,7 @@ type backupPage struct {
 	Active           *recoveryEntry
 	OpenURL          string
 	RecoveredDBSize  string
+	SavedRecoveryID  string
 	Storage          *historyStorage
 	Retention        retentionPage
 }
@@ -127,8 +129,15 @@ func (a *app) renderBackupResult(w http.ResponseWriter, r *http.Request, status 
 			page.Entries = entries
 			if len(entries) > 0 {
 				var totalBytes int64
+				savedID := ""
+				if r.Method == http.MethodGet && page.Active == nil {
+					savedID = r.URL.Query().Get("guardada")
+				}
 				for _, entry := range entries {
 					totalBytes += entry.DBBytes
+					if entry.ID == savedID {
+						page.SavedRecoveryID = entry.ID
+					}
 				}
 				page.RecoveredDBSize = formatByteSize(totalBytes)
 			}
@@ -140,9 +149,22 @@ func (a *app) renderBackupResult(w http.ResponseWriter, r *http.Request, status 
 }
 
 func (a *app) restoreBackupInBrowser(w http.ResponseWriter, r *http.Request) {
+	a.restoreUploadedBackup(w, r, true)
+}
+
+func (a *app) saveBackupInBrowser(w http.ResponseWriter, r *http.Request) {
+	a.restoreUploadedBackup(w, r, false)
+}
+
+func (a *app) restoreUploadedBackup(w http.ResponseWriter, r *http.Request, openNow bool) {
 	if upload := a.readBackupUpload(w, r); upload != nil {
 		upload.options.issueLimit = webEvidenceIssueLimit
-		a.recoveryResult(w, r, a.recovery.restore(r.Context(), upload))
+		id, err := a.recovery.restore(r.Context(), upload, openNow)
+		if err == nil && !openNow {
+			http.Redirect(w, r, "/historial/copia?guardada="+url.QueryEscape(id)+"#copia-"+id, http.StatusSeeOther)
+			return
+		}
+		a.recoveryResult(w, r, err)
 	}
 }
 

@@ -113,13 +113,14 @@
           </div>
           <label class="check" for="comprobar-evidencias">
             <input id="comprobar-evidencias" name="comprobar_evidencias" type="checkbox" value="1">
-            Comprobar las huellas de las evidencias antes de abrir
+            Comprobar las huellas de las evidencias antes de recuperar
           </label>
           <label for="copia">Archivo de copia del historial</label>
           <input id="copia" name="copia" type="file" accept=".db,.zip,application/vnd.sqlite3,application/zip" aria-describedby="restore-hint" required>
-          <p class="hint" id="restore-hint">Selecciona una copia SQLite o un ZIP de CyberScanner de hasta 256 MiB. La recuperación abre una sesión en una carpeta nueva.</p>
+          <p class="hint" id="restore-hint">Selecciona una copia SQLite o un ZIP de CyberScanner de hasta 256 MiB. Recuperar copia crea una sesión en una carpeta nueva. Recuperar sin abrir guarda la copia para revisarla más tarde. Ninguna opción reemplaza el historial actual.</p>
           <div class="actions">
             <button type="submit">Recuperar copia</button>
+            <button class="secondary" type="submit" formaction="/historial/copia/guardar-recuperacion">Recuperar sin abrir</button>
             <button class="secondary" type="submit" formaction="/historial/copia/verificar">Verificar copia</button>
             <button class="secondary" type="submit" formaction="/historial/copia/verificar?evidencias=1">Verificar copia y evidencias</button>
             <button class="secondary" type="submit" formaction="/historial/copia/verificar?evidencias=1&amp;formato=json">Descargar acta de verificación (JSON)</button>
@@ -131,7 +132,8 @@
           <h3 id="restored-title">Copias recuperadas</h3>
           <ul class="address-list">
           {{range .Entries}}
-            <li>
+            <li id="copia-{{.ID}}">
+              {{if eq .ID $.SavedRecoveryID}}<p class="notice-ok" role="status">Copia recuperada y guardada sin abrir. Usa Abrir cuando quieras revisarla.</p>{{end}}
               <form class="actions" action="/historial/copia/abrir" method="post">
                 <input type="hidden" name="csrf" value="{{$.CSRF}}">
                 <input type="hidden" name="copia" value="{{.ID}}">

@@ -88,37 +88,37 @@ func (recovery *browserRecovery) entries() ([]recoveryEntry, error) {
 	return entries, nil
 }
 
-func (recovery *browserRecovery) restore(ctx context.Context, upload *backupUpload) error {
+func (recovery *browserRecovery) restore(ctx context.Context, upload *backupUpload, openNow bool) (string, error) {
 	if !recovery.mu.TryLock() {
-		return errRecoveryBusy
+		return "", errRecoveryBusy
 	}
 	defer recovery.mu.Unlock()
 	if recovery.closed {
-		return errRecoveryBusy
+		return "", errRecoveryBusy
 	}
 	if recovery.active != nil {
-		return errRecoveryOpen
+		return "", errRecoveryOpen
 	}
 	if err := os.Mkdir(recovery.root, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
-		return err
+		return "", err
 	}
 	info, err := os.Lstat(recovery.root)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if !info.IsDir() {
-		return errors.New("la ruta de recuperaciones debe ser una carpeta local")
+		return "", errors.New("la ruta de recuperaciones debe ser una carpeta local")
 	}
 	cleanup, err := upload.prepare(ctx)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer cleanup()
 	id := time.Now().UTC().Format(recoveryDate) + "_" + rand.Text()
 	entry := recoveryEntry{ID: id, Folder: filepath.Join(recovery.root, id)}
 	digest, err := restoreHistoryFromReader(ctx, upload.data, entry.Folder, upload.options)
 	if err != nil {
-		return err
+		return "", err
 	}
 	origin := recoveryOrigin{SchemaVersion: 1, Name: recoveryOriginName(upload.filename), SHA256: digest}
 	if origin.Name != "" {
@@ -128,11 +128,14 @@ func (recovery *browserRecovery) restore(ctx context.Context, upload *backupUplo
 			entry.Origin = &origin
 		}
 	}
+	if !openNow {
+		return id, nil
+	}
 	recovery.active, err = startRecoveredSession(ctx, entry)
 	if err != nil {
-		return errors.Join(errRecoverySaved, err)
+		return "", errors.Join(errRecoverySaved, err)
 	}
-	return nil
+	return id, nil
 }
 
 func (recovery *browserRecovery) open(ctx context.Context, id string) error {

@@ -1,5 +1,10 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.87 - 2026-12-03 (candidato local)
+
+- **Recuperar sin abrir** valida la copia y la guarda en un historial separado sin iniciar una sesión. La interfaz señala la copia guardada y permite abrirla tras reiniciar.
+- El verificador de paquetes puede comprobar ese recorrido, incluido el rechazo de una huella incorrecta y la conservación del historial principal.
+
 ## v0.1.0-rc.86 - 2026-12-03 (candidato local)
 
 - La interfaz permite descargar un acta JSON de la verificación de una copia sin recuperarla. Incluye la fecha UTC, el SHA-256, los recuentos y si hubo discrepancias o evidencias antiguas sin huella.

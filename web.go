@@ -102,6 +102,7 @@ func (a *app) handler() http.Handler {
 	routes.HandleFunc("POST /historial/copia", a.withSession(a.downloadHistoryBackup))
 	if a.recovery != nil {
 		routes.HandleFunc("POST /historial/copia/recuperar", a.withSession(a.restoreBackupInBrowser))
+		routes.HandleFunc("POST /historial/copia/guardar-recuperacion", a.withSession(a.saveBackupInBrowser))
 		routes.HandleFunc("POST /historial/copia/verificar", a.withSession(a.verifyBackupInBrowser))
 		routes.HandleFunc("POST /historial/copia/abrir", a.withSession(a.openRecoveredHistory))
 		routes.HandleFunc("POST /historial/copia/cerrar", a.withSession(a.closeRecoveredHistory))
