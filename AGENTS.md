@@ -2,7 +2,7 @@
 
 ## Estado del proyecto
 
-Actualizado el 2 de diciembre de 2026.
+Actualizado el 3 de diciembre de 2026.
 
 - **Versión previa publicada.** `v0.1.0-rc.77` está disponible en GitHub desde el 2 de diciembre de 2026 con los ZIP x86-64 de Windows y Linux y el manifiesto `SHA256SUMS`. Se descargaron los tres archivos públicos y se verificaron sus huellas. [Versión previa en GitHub](https://github.com/Danserrod/cyberscanner/releases/tag/v0.1.0-rc.77)
 - **Fuente y compilación.** La etiqueta `v0.1.0-rc.77` apunta a `75c65b6` en la rama de desarrollo `codex/consolidar-rc16`. Los 129 archivos del commit coincidieron con la fuente validada. Los ZIP se reprodujeron con la caché vacía. Los paquetes locales están en `dist/paquetes/v0.1.0-rc.77` del espacio de entregas.
@@ -18,6 +18,16 @@ Actualizado el 2 de diciembre de 2026.
 
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
+
+### Candidato local rc.88
+
+- **Descargar ZIP** en Copias recuperadas guarda una instantánea con SHA-256 sin abrir una sesión. Incluye los cambios confirmados en SQLite aunque estén en el WAL.
+- Las seis tandas en Windows y Kali aprobaron 98 y 97 pruebas por tanda. Los paquetes verificaron la descarga, el rechazo de una fecha ilegible del WAL y la recuperación de una copia de rc.87. Los dos ZIP y el manifiesto se reprodujeron con la caché vacía. Paquetes y actas en `dist/paquetes/v0.1.0-rc.88` y `qa/rc88`.
+
+### Candidatos locales rc.86 y rc.87
+
+- rc.86 permite descargar un acta JSON de la comprobación de una copia. rc.87 permite recuperarla en una carpeta nueva y abrirla más tarde. Las carpetas siguen disponibles tras reiniciar.
+- Los archivos de ambos candidatos recuperados de Dot coinciden con los commits `7e9c0cb` y `790ae81`. rc.87 pasó seis tandas de 98 pruebas en Windows y 97 en Kali, recuperó una copia de rc.86 y reprodujo ambos ZIP con caché vacía. Paquetes y actas en `dist/paquetes/v0.1.0-rc.87` y `qa/rc87`.
 
 ### Candidato local rc.85
 

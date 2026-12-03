@@ -90,7 +90,7 @@ func openHistoryReadOnly(ctx context.Context, directory string) (*historyStore, 
 	if err != nil {
 		return nil, err
 	}
-	db, err := sql.Open("sqlite", historyDSN(file, "mode=ro&_pragma=busy_timeout%285000%29&_pragma=trusted_schema%280%29"))
+	db, err := sql.Open("sqlite", historyReadOnlyDSN(file))
 	if err != nil {
 		return nil, err
 	}
@@ -104,6 +104,10 @@ func openHistoryReadOnly(ctx context.Context, directory string) (*historyStore, 
 		return nil, errors.New("Abre el historial con esta versión de CyberScanner para actualizarlo antes de consultarlo.")
 	}
 	return &historyStore{db: db, path: file}, nil
+}
+
+func historyReadOnlyDSN(file string) string {
+	return historyDSN(file, "mode=ro&_pragma=busy_timeout%285000%29&_pragma=trusted_schema%280%29")
 }
 
 func historyDSN(path, query string) string {

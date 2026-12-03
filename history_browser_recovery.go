@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log"
@@ -19,7 +20,7 @@ const recoveryDate = "20060102T150405Z"
 
 var (
 	errRecoveryBusy    = errors.New("Hay otra recuperación en curso.")
-	errRecoveryOpen    = errors.New("Cierra la sesión recuperada antes de abrir otra copia.")
+	errRecoveryOpen    = errors.New("Cierra la sesión recuperada antes de trabajar con una copia guardada.")
 	errRecoveryMissing = errors.New("La copia recuperada ya no está disponible.")
 	errRecoverySaved   = errors.New("La copia quedó guardada. Vuelve a intentar abrirla desde la lista.")
 )
@@ -149,20 +150,54 @@ func (recovery *browserRecovery) open(ctx context.Context, id string) error {
 	if recovery.active != nil {
 		return errRecoveryOpen
 	}
-	entries, err := recovery.entries()
+	entry, err := recovery.find(id)
 	if err != nil {
 		return err
 	}
+	if err := validateHistoryBackup(ctx, filepath.Join(entry.Folder, historyFilename)); err != nil {
+		return fmt.Errorf("%w %v", errInvalidHistoryBackup, err)
+	}
+	recovery.active, err = startRecoveredSession(ctx, entry)
+	return err
+}
+
+func (recovery *browserRecovery) find(id string) (recoveryEntry, error) {
+	if !isRecoveryName(id) {
+		return recoveryEntry{}, errRecoveryMissing
+	}
+	entries, err := recovery.entries()
+	if err != nil {
+		return recoveryEntry{}, err
+	}
 	for _, entry := range entries {
 		if entry.ID == id {
-			if err := validateHistoryBackup(ctx, filepath.Join(entry.Folder, historyFilename)); err != nil {
-				return fmt.Errorf("%w %v", errInvalidHistoryBackup, err)
-			}
-			recovery.active, err = startRecoveredSession(ctx, entry)
-			return err
+			return entry, nil
 		}
 	}
-	return errRecoveryMissing
+	return recoveryEntry{}, errRecoveryMissing
+}
+
+func (recovery *browserRecovery) snapshot(ctx context.Context, id string) (string, func(), error) {
+	if !recovery.mu.TryLock() {
+		return "", nil, errRecoveryBusy
+	}
+	defer recovery.mu.Unlock()
+	if recovery.closed {
+		return "", nil, errRecoveryBusy
+	}
+	if recovery.active != nil {
+		return "", nil, errRecoveryOpen
+	}
+	entry, err := recovery.find(id)
+	if err != nil {
+		return "", nil, err
+	}
+	db, err := sql.Open("sqlite", historyReadOnlyDSN(filepath.Join(entry.Folder, historyFilename)))
+	if err != nil {
+		return "", nil, err
+	}
+	defer db.Close()
+	return temporaryHistorySnapshot(ctx, db)
 }
 
 func (recovery *browserRecovery) closeSession() error {

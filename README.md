@@ -128,6 +128,8 @@ Para verificar una copia desde la terminal, ejecuta CyberScanner con `-verify-ba
 
 Si solo quieres dejar la copia preparada, usa **Recuperar sin abrir**. CyberScanner aplica la misma comprobación y guarda la base en una carpeta nueva, pero no inicia una sesión. La copia aparece en **Copias recuperadas** y sigue disponible tras reiniciar. Puedes pulsar **Abrir** ahí cuando quieras consultarla. El historial actual no se sustituye. Si no quieres guardar otra base, usa **Verificar copia**.
 
+Desde **Copias recuperadas**, usa **Descargar ZIP** para guardar fuera de CyberScanner una instantánea del historial recuperado, con sus cambios confirmados y un manifiesto SHA-256. La descarga genera una huella para la instantánea. La huella que aparece en **Copia de origen** corresponde al archivo que cargaste al recuperar.
+
 Después de seleccionar la copia, pulsa **Descargar acta de verificación (JSON)** para guardar la fecha UTC, el SHA-256 de la base, los recuentos y las discrepancias detectadas. El acta no restaura la copia ni incluye las evidencias. Si detecta ausencias o cambios, el resultado figura como `discrepancies` aunque el archivo se descargue correctamente. Una copia antigua con huellas no registradas indica `unrecorded_fingerprints` en vez de indicar que todas se comprobaron. El acta no es una firma digital ni acredita la procedencia de la copia.
 
 Activa **Comprobar las huellas de las evidencias antes de abrir** o añade `-backup-evidence` a `-restore` para detener la recuperación si faltan evidencias o alguna huella guardada difiere. La comprobación también contabiliza las evidencias antiguas sin huella. La recuperación instala la copia después de completar las comprobaciones seleccionadas.

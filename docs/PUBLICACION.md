@@ -53,6 +53,8 @@ Con `--retention-removal`, verifica la retirada manual en un historial ficticio.
 
 `--retention-protection` añade el recorrido por los enlaces de la tabla. `--retention-suggestion` comprueba el plazo guardado después de reiniciar y recuperar una copia. `--backup-zip` comprueba la copia completa y la selectiva. `--backup-zip-direct` verifica y recupera el ZIP por terminal, y `--backup-zip-browser` prueba el recorrido en ambos medios. `--source` coteja la documentación y los ejemplos de ambos ZIP con la fuente indicada.
 
+`--save-recovery` guarda y reabre una copia tras reiniciar. `--export-recovery` añade la descarga ZIP de esa copia, con una prueba de cambios pendientes de incorporar al archivo principal pero ya confirmados en el WAL de SQLite.
+
 Los modos directo y navegador incluyen dos controles negativos: una copia cuyo manifiesto no coincide con la base y otra cuya descarga quedó incompleta. La validación exige que se rechacen sin instalar un historial recuperado. También comprueba que la copia de control sigue siendo válida y no desaparece el informe del historial temporal.
 
 Con --backup-receipt se coteja el acta de verificación que descarga la interfaz con la verificación de la misma copia en la terminal, incluyendo la huella y los recuentos. También se comprueba que la descarga no abre un historial recuperado.

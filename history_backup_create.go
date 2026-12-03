@@ -29,7 +29,7 @@ func createHistoryBackup(ctx context.Context, sourceDir, destination string) (ba
 	}
 	return saveHistoryBackup(ctx, destination, func(pending string) error {
 		// El historial de origen se abre en modo lectura. SQLite escribe la instantánea en otra carpeta.
-		db, err := sql.Open("sqlite", historyDSN(source, "mode=ro&_pragma=busy_timeout%285000%29&_pragma=trusted_schema%280%29"))
+		db, err := sql.Open("sqlite", historyReadOnlyDSN(source))
 		if err != nil {
 			return err
 		}

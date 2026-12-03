@@ -324,6 +324,30 @@ func (a *app) openRecoveredHistory(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (a *app) downloadRecoveredHistory(w http.ResponseWriter, r *http.Request) {
+	if !a.checkForm(w, r) {
+		return
+	}
+	extendBackupTransfer(w, false)
+	id := r.PostForm.Get("copia")
+	path, cleanup, err := a.recovery.snapshot(r.Context(), id)
+	if err != nil {
+		if historyStorageFull(err) {
+			a.backupWriteError(w, r, err)
+		} else {
+			a.recoveryResult(w, r, err)
+		}
+		return
+	}
+	defer cleanup()
+	if err := checkHistoryBackup(r.Context(), path, nil); err != nil {
+		a.recoveryResult(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	sendHistoryBackup(w, r.Context(), path, "CyberScanner-recuperacion-"+id+".db", true)
+}
+
 func (a *app) closeRecoveredHistory(w http.ResponseWriter, r *http.Request) {
 	if a.checkForm(w, r) {
 		a.recoveryResult(w, r, a.recovery.closeSession())

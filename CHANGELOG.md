@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.88 · 2026-12-03
+
+- **Copias recuperadas** permite descargar una copia guardada como ZIP con manifiesto SHA-256 sin abrir una sesión. El ZIP incluye los cambios confirmados en SQLite.
+
 ## v0.1.0-rc.87 - 2026-12-03 (candidato local)
 
 - **Recuperar sin abrir** valida la copia y la guarda en un historial separado sin iniciar una sesión. La interfaz señala la copia guardada y permite abrirla tras reiniciar.

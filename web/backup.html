@@ -139,6 +139,7 @@
                 <input type="hidden" name="copia" value="{{.ID}}">
                 <span>{{.Date}} · {{.DBSize}}</span>
                 <button class="secondary" type="submit" aria-label="Abrir copia del {{.Date}}">Abrir</button>
+                <button class="secondary" type="submit" formaction="/historial/copia/descargar-recuperacion" aria-label="Descargar ZIP de la copia del {{.Date}}">Descargar ZIP</button>
               </form>
               {{with .Origin}}
               <p class="hint filename">Copia de origen <strong>{{.Name}}</strong></p>

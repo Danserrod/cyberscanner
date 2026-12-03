@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -45,42 +46,54 @@ func (a *app) downloadHistoryBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	extendBackupTransfer(w, false)
-	temp, err := os.CreateTemp("", "cyberscanner-historial-*.db")
+	path, cleanup, err := temporaryHistorySnapshot(r.Context(), a.history.db)
 	if err != nil {
 		a.backupWriteError(w, r, err)
 		return
 	}
+	defer cleanup()
+	name := "CyberScanner-historial-" + time.Now().UTC().Format(recoveryDate) + ".db"
+	sendHistoryBackup(w, r.Context(), path, name, r.PostForm.Get("formato") == "zip")
+}
+
+func temporaryHistorySnapshot(ctx context.Context, db *sql.DB) (string, func(), error) {
+	if err := ctx.Err(); err != nil {
+		return "", nil, err
+	}
+	temp, err := os.CreateTemp("", "cyberscanner-historial-*.db")
+	if err != nil {
+		return "", nil, err
+	}
 	path := temp.Name()
-	defer func() {
+	cleanup := func() {
 		if err := removeBackupFile(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 			log.Printf("CyberScanner: retirar la copia temporal del historial: %v", err)
 		}
-	}()
+	}
 	if err := temp.Close(); err != nil {
-		a.backupWriteError(w, r, err)
-		return
+		cleanup()
+		return "", nil, err
 	}
 
 	// SQLite genera una instantánea consistente aunque otras instancias usen el historial.
-	if _, err := a.history.db.ExecContext(r.Context(), `VACUUM INTO ?`, path); err != nil {
-		a.backupWriteError(w, r, err)
-		return
+	if _, err := db.ExecContext(ctx, `VACUUM INTO ?`, path); err != nil {
+		cleanup()
+		return "", nil, err
 	}
-	name := "CyberScanner-historial-" + time.Now().UTC().Format("20060102T150405Z") + ".db"
-	sendHistoryBackup(w, r, path, name)
+	return path, cleanup, nil
 }
 
-func sendHistoryBackup(w http.ResponseWriter, r *http.Request, path, name string) {
+func sendHistoryBackup(w http.ResponseWriter, ctx context.Context, path, name string, asZip bool) {
 	backup, err := os.Open(path)
 	if err != nil {
 		serverError(w, err)
 		return
 	}
 	defer backup.Close()
-	if r.PostForm.Get("formato") == "zip" {
+	if asZip {
 		w.Header().Set("Content-Type", "application/zip")
 		w.Header().Set("Content-Disposition", `attachment; filename="`+strings.TrimSuffix(name, ".db")+`.zip"`)
-		if err := writeHistoryBackupZip(r.Context(), w, backup); err != nil && r.Context().Err() == nil {
+		if err := writeHistoryBackupZip(ctx, w, backup); err != nil && ctx.Err() == nil {
 			log.Printf("CyberScanner: enviar el ZIP del historial: %v", err)
 		}
 		return

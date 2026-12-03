@@ -420,7 +420,7 @@ def verify_backup_zip(candidate, content, directory, reports, mode):
             require(len(listing["reports"]) == reports, "La recuperación desde el navegador perdió informes.")
 
 
-def exercise_save_recovery(candidate, root):
+def exercise_save_recovery(candidate, root, export=False):
     """Guarda un ZIP verificado y comprueba su reapertura tras reiniciar."""
     data = root / "historial principal"
     recovered = data / "recuperaciones"
@@ -456,7 +456,10 @@ def exercise_save_recovery(candidate, root):
         page = request("/historial/copia")
         require(restored.name.encode() in page and b"Abrir historial recuperado" not in page,
                 "La copia no figura como disponible tras reiniciar.")
-        opened = request("/historial/copia/abrir", form={"csrf": read_csrf(page), "copia": restored.name})
+        form = {"csrf": read_csrf(page), "copia": restored.name}
+        if export:
+            exercise_recovery_export(candidate, request, form, restored, original_id, root)
+        opened = request("/historial/copia/abrir", form=form)
         require(b"Abrir historial recuperado" in opened, "No se pudo abrir la copia guardada.")
         request("/historial/copia/cerrar", form={"csrf": read_csrf(opened)})
     current = json.loads(command(candidate, *args, "-list-reports"))["reports"]
@@ -464,6 +467,45 @@ def exercise_save_recovery(candidate, root):
     require(len(current) == 2 and original_id in [row["id"] for row in current],
             "La recuperación modificó el historial principal.")
     require([row["id"] for row in saved] == [original_id], "La copia guardada no conserva el informe correcto.")
+
+
+def exercise_recovery_export(candidate, request, form, restored, report_id, root):
+    route = "/historial/copia/descargar-recuperacion"
+    page = request("/historial/copia")
+    require(f'formaction="{route}"'.encode() in page, "Falta la descarga de la copia guardada.")
+    request(route, form=dict(form, csrf="incorrecto"), status=403)
+    request(route, form=dict(form, copia="../historial.db"), status=404)
+    database = restored / "historial.db"
+    with closing(sqlite3.connect(database)) as writer:
+        require(writer.execute("PRAGMA journal_mode=WAL").fetchone()[0] == "wal", "No se pudo activar WAL.")
+        writer.execute("PRAGMA wal_autocheckpoint=0")
+        before = sha256(database)
+        writer.execute("UPDATE imports SET imported_at = 'fecha ilegible'")
+        writer.commit()
+        request(route, form=form, status=422)
+        date = 1704067201000
+        writer.execute("UPDATE imports SET imported_at = ?", (date,))
+        writer.commit()
+        wal = database.with_name("historial.db-wal")
+        wal_hash = sha256(wal)
+        zip_data = request(route, form=form)
+        require(sha256(database) == before and sha256(wal) == wal_hash,
+                "Descargar cambió la base recuperada o su WAL.")
+    require(b"Abrir historial recuperado" not in request("/historial/copia"), "Descargar abrió una sesión.")
+    archive_path = root / "recuperacion exportada.zip"
+    archive_path.write_bytes(zip_data)
+    details = json.loads(command(candidate, "-verify-backup", archive_path, "-backup-evidence", "-backup-json"))
+    require(details["reports"] == 1 and details["evidence"]["verified"] == 2,
+            "La descarga perdió el informe o sus evidencias.")
+    with zipfile.ZipFile(archive_path) as archive:
+        raw = archive.read("historial.db")
+        checksum = hashlib.sha256(raw).hexdigest()
+        require(archive.read("SHA256SUMS") == f"{checksum}  historial.db\n".encode(), "El manifiesto no coincide.")
+        extracted = root / "recuperacion exportada.db"
+        extracted.write_bytes(raw)
+    with closing(sqlite3.connect(extracted)) as check:
+        require(check.execute("SELECT id, imported_at FROM imports").fetchall() == [(report_id, date)],
+                "La descarga ignoró cambios confirmados en WAL.")
 
 
 def exercise_retention_suggestion(candidate, root):
@@ -693,6 +735,7 @@ def main():
     parser.add_argument("--backup-zip-browser", action="store_true", help="verificar la recuperación de los ZIP desde navegador y terminal")
     parser.add_argument("--backup-receipt", action="store_true", help="cotejar el acta web de la copia con la terminal")
     parser.add_argument("--save-recovery", action="store_true", help="guardar sin abrir y recuperar tras reiniciar")
+    parser.add_argument("--export-recovery", action="store_true", help="descargar una recuperación guardada, incluidos cambios del WAL")
     args = parser.parse_args()
     if bool(args.previous) != bool(args.previous_version):
         parser.error("Usa --previous y --previous-version juntos.")
@@ -718,8 +761,8 @@ def main():
                 exercise_backup_rejection(candidate, root / "rechazo seguro de copias", backup_zip == "browser")
             if args.backup_receipt:
                 exercise_backup_receipt(candidate, root / "acta de copia")
-            if args.save_recovery:
-                exercise_save_recovery(candidate, root / "guardado sin abrir")
+            if args.save_recovery or args.export_recovery:
+                exercise_save_recovery(candidate, root / "guardado sin abrir", args.export_recovery)
             exercise_saved_runs_and_profiles(candidate, root)
             if args.retention_removal or args.retention_protection:
                 exercise_retention_removal(candidate, root, args.retention_protection)
@@ -751,7 +794,8 @@ def main():
                       "copias_danadas_rechazadas_terminal": backup_zip in ("direct", "browser"),
                       "copias_danadas_rechazadas_web": args.backup_zip_browser,
                       "acta_de_copia_coincide_con_terminal": args.backup_receipt,
-                      "recuperacion_guardada_sin_abrir": args.save_recovery,
+                      "recuperacion_guardada_sin_abrir": args.save_recovery or args.export_recovery,
+                      "recuperacion_guardada_exportada": args.export_recovery,
                       "recuperacion_anterior": bool(args.previous)}, ensure_ascii=False))
     return 0
 

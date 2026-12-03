@@ -193,7 +193,7 @@ func (a *app) downloadRetentionArchive(w http.ResponseWriter, r *http.Request) {
 		a.retentionArchiveError(w, r, err)
 		return
 	}
-	sendHistoryBackup(w, r, file, "CyberScanner-seleccion-"+selection.Cutoff.Format(time.DateOnly)+".db")
+	sendHistoryBackup(w, r.Context(), file, "CyberScanner-seleccion-"+selection.Cutoff.Format(time.DateOnly)+".db", r.PostForm.Get("formato") == "zip")
 }
 
 func removeRetentionArchiveDirectory(directory string) {

@@ -283,7 +283,7 @@ func checkHistoryBackup(ctx context.Context, file string, details *backupVerific
 
 func validateHistoryBackup(ctx context.Context, file string) error {
 	// Un historial ya recuperado puede tener cambios confirmados en WAL.
-	return inspectHistoryDatabase(ctx, historyDSN(file, "mode=ro&_pragma=busy_timeout%285000%29&_pragma=trusted_schema%280%29"), nil)
+	return inspectHistoryDatabase(ctx, historyReadOnlyDSN(file), nil)
 }
 
 func historyBackupDSN(file string) string {
