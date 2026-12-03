@@ -20,7 +20,7 @@ const recoveryDate = "20060102T150405Z"
 
 var (
 	errRecoveryBusy    = errors.New("Hay otra recuperación en curso.")
-	errRecoveryOpen    = errors.New("Cierra la sesión recuperada antes de trabajar con una copia guardada.")
+	errRecoveryOpen    = errors.New("Cierra la sesión recuperada antes de abrir otra copia.")
 	errRecoveryMissing = errors.New("La copia recuperada ya no está disponible.")
 	errRecoverySaved   = errors.New("La copia quedó guardada. Vuelve a intentar abrirla desde la lista.")
 )
@@ -112,7 +112,7 @@ func (recovery *browserRecovery) restore(ctx context.Context, upload *backupUplo
 	if recovery.closed {
 		return "", errRecoveryBusy
 	}
-	if recovery.active != nil {
+	if openNow && recovery.active != nil {
 		return "", errRecoveryOpen
 	}
 	if err := os.Mkdir(recovery.root, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
@@ -205,9 +205,6 @@ func (recovery *browserRecovery) snapshot(ctx context.Context, id string) (strin
 	defer recovery.mu.Unlock()
 	if recovery.closed {
 		return "", nil, errRecoveryBusy
-	}
-	if recovery.active != nil {
-		return "", nil, errRecoveryOpen
 	}
 	entry, err := recovery.find(id)
 	if err != nil {

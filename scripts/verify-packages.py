@@ -600,6 +600,50 @@ def exercise_recovery_verification(request, form, writer):
     writer.commit()
 
 
+def exercise_active_recovery(candidate, root):
+    data = root / "historial principal"
+    copies = data / "recuperaciones"
+    base = "/historial/copia"
+    active_link = rb'href="(http://127\.0\.0\.1:[0-9]+/inicio/[A-Z2-7]+)"'
+    with web_session(candidate, data) as request:
+        request("/importar-ejemplo", form={"csrf": read_csrf(request("/"))})
+        csrf = read_csrf(request(base))
+        compact = {"csrf": csrf, "formato": "zip"}
+        upload = {"csrf": csrf, "comprobar_evidencias": "1"}
+        one = request(base, form=compact)
+        command(candidate, "-data-dir", data, "-import-xml", candidate.parent / EXAMPLES[1])
+        two = request(base, form=compact)
+        active = request(base + "/recuperar", form=upload, backup_zip=one)
+        link = re.search(active_link, active)
+        require(link is not None, "No se abrió la primera sesión recuperada.")
+        entry, = copies.iterdir()
+        request(base + "/recuperar", form=upload, backup_zip=two, status=409)
+        before = sha256(data / "historial.db")
+        saved = request(base + "/guardar-recuperacion", form=upload, backup_zip=two)
+        require(b"Copia recuperada y guardada sin abrir." in saved and link.group(1) in saved,
+                "Guardar otra copia cambió la sesión abierta o perdió la confirmación.")
+        pending, = set(copies.iterdir()) - {entry}
+        require(re.search(active_link, request(base)).group(1) == link.group(1), "Cambió el enlace de sesión.")
+        request(base + "/abrir", form={"csrf": csrf, "copia": pending.name}, status=409)
+        for folder, reports in ((entry, 1), (pending, 2)):
+            form = {"csrf": csrf, "copia": folder.name}
+            checked = json.loads(request(base + "/verificar-recuperacion?formato=json", form=form))
+            require(checked["verification"]["reports"] == reports and checked["recovery_id"] == folder.name,
+                    "Se verificó la sesión equivocada.")
+            exported = request(base + "/descargar-recuperacion", form=form)
+            with zipfile.ZipFile(io.BytesIO(exported)) as archive:
+                digest = hashlib.sha256(archive.read("historial.db")).hexdigest()
+            require(digest == checked["verification"]["sha256"], "El ZIP descargó un historial distinto del verificado.")
+        opener = build_opener(ProxyHandler({}), HTTPCookieProcessor(CookieJar()))
+        with opener.open(link.group(1).decode(), timeout=12) as response:
+            require(response.status == 200 and b"CyberScanner" in response.read(), "La primera sesión dejó de responder.")
+        require(sha256(data / "historial.db") == before, "Trabajar con las copias cambió el historial principal.")
+        request(base + "/cerrar", form={"csrf": csrf})
+        opened = request(base + "/abrir", form={"csrf": csrf, "copia": pending.name})
+        require(re.search(active_link, opened) is not None and pending.name.encode() in opened,
+                "La segunda copia no quedó disponible para abrir.")
+
+
 def exercise_retention_suggestion(candidate, root):
     data = root / "plazo sugerido"
     with web_session(candidate, data) as request:
@@ -831,6 +875,7 @@ def main():
     parser.add_argument("--verify-recovery", action="store_true", help="verificar las evidencias de una recuperación guardada y descargar su acta")
     parser.add_argument("--recovery-pages", action="store_true", help="verificar la paginación y el acceso a una copia anterior")
     parser.add_argument("--recovery-search", action="store_true", help="buscar copias por nombre, SHA-256 e identificador")
+    parser.add_argument("--recovery-active", action="store_true", help="guardar y revisar copias mientras otra sesión está abierta")
     args = parser.parse_args()
     if bool(args.previous) != bool(args.previous_version):
         parser.error("Usa --previous y --previous-version juntos.")
@@ -859,6 +904,8 @@ def main():
             if args.save_recovery or args.export_recovery or args.verify_recovery or args.recovery_pages or args.recovery_search:
                 exercise_save_recovery(candidate, root / "guardado sin abrir", args.export_recovery,
                                        args.verify_recovery, args.recovery_pages, args.recovery_search)
+            if args.recovery_active:
+                exercise_active_recovery(candidate, root / "recuperación mientras otra está abierta")
             exercise_saved_runs_and_profiles(candidate, root)
             if args.retention_removal or args.retention_protection:
                 exercise_retention_removal(candidate, root, args.retention_protection)
@@ -895,6 +942,7 @@ def main():
                       "recuperacion_guardada_verificada": args.verify_recovery,
                       "recuperaciones_paginadas": args.recovery_pages or args.recovery_search,
                       "recuperaciones_buscadas": args.recovery_search,
+                      "recuperaciones_con_sesion_abierta": args.recovery_active,
                       "recuperacion_anterior": bool(args.previous)}, ensure_ascii=False))
     return 0
 

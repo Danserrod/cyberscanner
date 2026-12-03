@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.92 · 2026-12-03
+
+- Puedes preparar otra recuperación y verificar o descargar copias mientras una sesión recuperada sigue abierta. Para abrir otra sesión, cierra la anterior.
+
 ## v0.1.0-rc.91 · 2026-12-03
 
 - **Copias recuperadas** permite buscar por nombre de origen, SHA-256 o identificador. El filtro se conserva al paginar y al verificar una copia.

@@ -19,6 +19,11 @@ Actualizado el 3 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.92
+
+- Puedes preparar, verificar y descargar copias mientras una sesión recuperada sigue abierta. Abrir otra sesión exige cerrar la anterior. Al rechazar una carga por una sesión abierta, el navegador recibe el mensaje completo sin que se guarde el archivo.
+- Las seis tandas en Windows y Kali aprobaron 98 y 97 pruebas por tanda. Se guardó y auditó una segunda copia manteniendo la primera sesión, se recuperó una copia de rc.91 y se reprodujeron ambos ZIP con la caché vacía. Paquetes y actas en `dist/paquetes/v0.1.0-rc.92` y `qa/rc92`.
+
 ### Candidato local rc.91
 
 - **Copias recuperadas** busca por nombre y SHA-256 de origen o por identificador. Se conservaron las coincidencias al paginar y tras verificar una copia.

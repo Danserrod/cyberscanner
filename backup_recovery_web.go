@@ -155,7 +155,7 @@ func (page *backupPage) showRecoveryEntries(r *http.Request, entries []recoveryE
 	}
 	query := r.URL.Query()
 	savedID := ""
-	if r.Method == http.MethodGet && page.Active == nil {
+	if r.Method == http.MethodGet {
 		savedID = query.Get("guardada")
 	}
 	var totalBytes int64
@@ -164,9 +164,6 @@ func (page *backupPage) showRecoveryEntries(r *http.Request, entries []recoveryE
 	}
 	page.RecoveredDBSize = formatByteSize(totalBytes)
 	page.RecoveryTotal = len(entries)
-	if page.Active != nil {
-		return nil
-	}
 	selected, err := readHistoryPage(query.Get("pagina-copias"))
 	term := strings.TrimSpace(query.Get("q-copia"))
 	if r.Method == http.MethodPost {
@@ -260,6 +257,10 @@ func (a *app) restoreUploadedBackup(w http.ResponseWriter, r *http.Request, open
 		if err == nil && !openNow {
 			http.Redirect(w, r, "/historial/copia?guardada="+url.QueryEscape(id)+"#copia-"+id, http.StatusSeeOther)
 			return
+		}
+		if errors.Is(err, errRecoveryBusy) || errors.Is(err, errRecoveryOpen) {
+			// La carga ya está acotada. Termina de leerla sin guardarla para poder responder con el conflicto completo.
+			_, _ = io.Copy(io.Discard, contextReader{ctx: r.Context(), input: r.Body})
 		}
 		a.recoveryResult(w, r, err)
 	}
