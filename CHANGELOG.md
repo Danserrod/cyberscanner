@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.91 · 2026-12-03
+
+- **Copias recuperadas** permite buscar por nombre de origen, SHA-256 o identificador. El filtro se conserva al paginar y al verificar una copia.
+
 ## v0.1.0-rc.90 · 2026-12-03
 
 - **Copias recuperadas** muestra las copias de 25 en 25. Si acabas de guardar o verificar una, la interfaz muestra la página donde aparece. Abrir, descargar o verificar una copia consulta su carpeta directamente.

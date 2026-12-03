@@ -420,7 +420,7 @@ def verify_backup_zip(candidate, content, directory, reports, mode):
             require(len(listing["reports"]) == reports, "La recuperación desde el navegador perdió informes.")
 
 
-def exercise_save_recovery(candidate, root, export=False, verify=False, paginate=False):
+def exercise_save_recovery(candidate, root, export=False, verify=False, paginate=False, search=False):
     """Guarda un ZIP verificado y comprueba su reapertura tras reiniciar."""
     data = root / "historial principal"
     recovered = data / "recuperaciones"
@@ -457,8 +457,8 @@ def exercise_save_recovery(candidate, root, export=False, verify=False, paginate
         require(restored.name.encode() in page and b"Abrir historial recuperado" not in page,
                 "La copia no figura como disponible tras reiniciar.")
         form = {"csrf": read_csrf(page), "copia": restored.name}
-        if paginate:
-            exercise_recovery_pages(request, form, restored)
+        if paginate or search:
+            exercise_recovery_pages(request, form, restored, search)
         if export or verify:
             exercise_recovery_export(candidate, request, form, restored, original_id, root, verify)
         opened = request("/historial/copia/abrir", form=form)
@@ -471,7 +471,7 @@ def exercise_save_recovery(candidate, root, export=False, verify=False, paginate
     require([row["id"] for row in saved] == [original_id], "La copia guardada no conserva el informe correcto.")
 
 
-def exercise_recovery_pages(request, form, restored):
+def exercise_recovery_pages(request, form, restored, search=False):
     database = (restored / "historial.db").read_bytes()
     origin = (restored / "origen.json").read_text(encoding="utf-8")
     names = [f"20990101T0000{index:02}Z_{'A' * 26}" for index in range(52)]
@@ -507,6 +507,29 @@ def exercise_recovery_pages(request, form, restored):
     verified = request(base + "/verificar-recuperacion", form=form)
     require(row_ids(verified) == expected[50:] and f'href="#copia-{restored.name}"'.encode() in verified,
             "La verificación perdió la página de la copia revisada.")
+    if search:
+        exercise_recovery_search(request, form, base, expected, row_ids, origin)
+
+
+def exercise_recovery_search(request, form, base, expected, row_ids, origin):
+    lookup = lambda value: base + "?" + urlencode({"q-copia": value})
+    matched = request(lookup("  EJEMPLO-51.ZIP "))
+    require(row_ids(matched) == expected[:1] and b"1 de 53 copias." in matched,
+            "La búsqueda por nombre perdió la coincidencia o el recuento.")
+    digest = json.loads(origin)["sha256"].upper()
+    by_digest = request(lookup(digest))
+    require(row_ids(by_digest) == expected[:25] and b"53 de 53 copias." in by_digest and
+            f"pagina-copias=2&amp;q-copia={digest}".encode() in by_digest,
+            "El filtro por SHA-256 no conservó la paginación.")
+    by_id = request(lookup(expected[-1].lower()))
+    require(row_ids(by_id) == expected[-1:], "No se encontró la recuperación por identificador.")
+    missing = request(lookup("sin coincidencias"))
+    require(not row_ids(missing) and b"0 de 53 copias." in missing and b"Limpiar b" in missing,
+            "Una búsqueda vacía no dejó volver a la lista completa.")
+    request(lookup("a" * 256), status=400)
+    verified = request(base + "/verificar-recuperacion", form=dict(form, **{"q-copia": "copia.zip"}))
+    require(row_ids(verified) == expected[-1:] and b'name="q-copia"' in verified,
+            "Verificar una copia perdió el filtro que se estaba usando.")
 
 
 def exercise_recovery_export(candidate, request, form, restored, report_id, root, verify=False):
@@ -807,6 +830,7 @@ def main():
     parser.add_argument("--export-recovery", action="store_true", help="descargar una recuperación guardada, incluidos cambios del WAL")
     parser.add_argument("--verify-recovery", action="store_true", help="verificar las evidencias de una recuperación guardada y descargar su acta")
     parser.add_argument("--recovery-pages", action="store_true", help="verificar la paginación y el acceso a una copia anterior")
+    parser.add_argument("--recovery-search", action="store_true", help="buscar copias por nombre, SHA-256 e identificador")
     args = parser.parse_args()
     if bool(args.previous) != bool(args.previous_version):
         parser.error("Usa --previous y --previous-version juntos.")
@@ -832,9 +856,9 @@ def main():
                 exercise_backup_rejection(candidate, root / "rechazo seguro de copias", backup_zip == "browser")
             if args.backup_receipt:
                 exercise_backup_receipt(candidate, root / "acta de copia")
-            if args.save_recovery or args.export_recovery or args.verify_recovery or args.recovery_pages:
+            if args.save_recovery or args.export_recovery or args.verify_recovery or args.recovery_pages or args.recovery_search:
                 exercise_save_recovery(candidate, root / "guardado sin abrir", args.export_recovery,
-                                       args.verify_recovery, args.recovery_pages)
+                                       args.verify_recovery, args.recovery_pages, args.recovery_search)
             exercise_saved_runs_and_profiles(candidate, root)
             if args.retention_removal or args.retention_protection:
                 exercise_retention_removal(candidate, root, args.retention_protection)
@@ -866,10 +890,11 @@ def main():
                       "copias_danadas_rechazadas_terminal": backup_zip in ("direct", "browser"),
                       "copias_danadas_rechazadas_web": args.backup_zip_browser,
                       "acta_de_copia_coincide_con_terminal": args.backup_receipt,
-                      "recuperacion_guardada_sin_abrir": args.save_recovery or args.export_recovery or args.verify_recovery or args.recovery_pages,
+                      "recuperacion_guardada_sin_abrir": args.save_recovery or args.export_recovery or args.verify_recovery or args.recovery_pages or args.recovery_search,
                       "recuperacion_guardada_exportada": args.export_recovery or args.verify_recovery,
                       "recuperacion_guardada_verificada": args.verify_recovery,
-                      "recuperaciones_paginadas": args.recovery_pages,
+                      "recuperaciones_paginadas": args.recovery_pages or args.recovery_search,
+                      "recuperaciones_buscadas": args.recovery_search,
                       "recuperacion_anterior": bool(args.previous)}, ensure_ascii=False))
     return 0
 

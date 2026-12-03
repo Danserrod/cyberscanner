@@ -128,9 +128,17 @@
           </div>
         </form>
         {{end}}
-        {{if and .Entries (not .Active)}}
+        {{if and .RecoveryTotal (not .Active)}}
         <section class="history" id="copias-recuperadas" aria-labelledby="restored-title">
           <h3 id="restored-title">Copias recuperadas</h3>
+          <form class="actions history" action="/historial/copia#copias-recuperadas" method="get">
+            <label for="buscar-copia">Nombre, SHA-256 de origen o identificador</label>
+            <input id="buscar-copia" name="q-copia" type="search" value="{{.RecoveryQuery}}" maxlength="255" spellcheck="false">
+            <button class="secondary" type="submit">Buscar copias</button>
+            {{if .RecoveryQuery}}<a href="/historial/copia#copias-recuperadas">Limpiar búsqueda</a>{{end}}
+          </form>
+          {{if .RecoveryQuery}}<p class="hint" role="status">{{.RecoveryMatches}} de {{.RecoveryTotal}} copias.</p>{{end}}
+          {{if .Entries}}
           <ul class="address-list">
           {{range .Entries}}
             <li id="copia-{{.ID}}">
@@ -138,6 +146,7 @@
               <form class="actions" action="/historial/copia/abrir" method="post">
                 <input type="hidden" name="csrf" value="{{$.CSRF}}">
                 <input type="hidden" name="copia" value="{{.ID}}">
+                {{if $.RecoveryQuery}}<input type="hidden" name="q-copia" value="{{$.RecoveryQuery}}">{{end}}
                 <span>{{.Date}} · {{.DBSize}}</span>
                 <button class="secondary" type="submit" aria-label="Abrir copia del {{.Date}}">Abrir</button>
                 <button class="secondary" type="submit" formaction="/historial/copia/descargar-recuperacion" aria-label="Descargar ZIP de la copia del {{.Date}}">Descargar ZIP</button>
@@ -157,6 +166,9 @@
             <span>Página {{.RecoveryPage}} de {{.RecoveryPages}}</span>
             {{if .RecoveryNext}}<a href="{{.RecoveryNext}}">Página siguiente</a>{{end}}
           </nav>
+          {{end}}
+          {{else}}
+          <p class="empty">Ninguna copia coincide con la búsqueda.</p>
           {{end}}
         </section>
         {{end}}

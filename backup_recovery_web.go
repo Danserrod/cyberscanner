@@ -12,14 +12,18 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const (
 	maxBackupUpload    = 256 << 20
 	maxBackupMultipart = maxBackupUpload + (64 << 10)
 	recoveriesPerPage  = 25
+	maxRecoveryQuery   = 255
 )
 
 var errInvalidEvidenceOption = errors.New("La opción de comprobar evidencias no es válida.")
@@ -82,6 +86,9 @@ type backupPage struct {
 	RestoreAvailable bool
 	Busy             bool
 	Entries          []recoveryEntry
+	RecoveryQuery    string
+	RecoveryMatches  int
+	RecoveryTotal    int
 	RecoveryPage     int
 	RecoveryPages    int
 	RecoveryPrevious string
@@ -147,16 +154,49 @@ func (page *backupPage) showRecoveryEntries(r *http.Request, entries []recoveryE
 		return nil
 	}
 	query := r.URL.Query()
-	selected, err := readHistoryPage(query.Get("pagina-copias"))
-	page.RecoveryPages = 1 + (len(entries)-1)/recoveriesPerPage
-	selected = min(selected, page.RecoveryPages)
 	savedID := ""
 	if r.Method == http.MethodGet && page.Active == nil {
 		savedID = query.Get("guardada")
 	}
 	var totalBytes int64
-	for index, entry := range entries {
+	for _, entry := range entries {
 		totalBytes += entry.DBBytes
+	}
+	page.RecoveredDBSize = formatByteSize(totalBytes)
+	page.RecoveryTotal = len(entries)
+	if page.Active != nil {
+		return nil
+	}
+	selected, err := readHistoryPage(query.Get("pagina-copias"))
+	term := strings.TrimSpace(query.Get("q-copia"))
+	if r.Method == http.MethodPost {
+		term = strings.TrimSpace(r.PostForm.Get("q-copia"))
+	}
+	if savedID != "" {
+		term = ""
+	}
+	if utf8.RuneCountInString(term) > maxRecoveryQuery {
+		term = ""
+		err = errors.New("La búsqueda de copias admite hasta 255 caracteres.")
+	}
+	if term != "" {
+		matches := matchRecoveryEntries(entries, strings.ToLower(term))
+		if page.VerifiedRecovery != "" && !slices.ContainsFunc(matches, func(entry recoveryEntry) bool {
+			return entry.ID == page.VerifiedRecovery
+		}) {
+			term = ""
+		} else {
+			entries = matches
+		}
+	}
+	page.RecoveryQuery = term
+	page.RecoveryMatches = len(entries)
+	if len(entries) == 0 {
+		return err
+	}
+	page.RecoveryPages = 1 + (len(entries)-1)/recoveriesPerPage
+	selected = min(selected, page.RecoveryPages)
+	for index, entry := range entries {
 		if entry.ID == savedID {
 			page.SavedRecoveryID = entry.ID
 			selected = 1 + index/recoveriesPerPage
@@ -165,18 +205,21 @@ func (page *backupPage) showRecoveryEntries(r *http.Request, entries []recoveryE
 			selected = 1 + index/recoveriesPerPage
 		}
 	}
-	page.RecoveredDBSize = formatByteSize(totalBytes)
-	if page.Active != nil {
-		return nil
-	}
 	page.RecoveryPage = selected
 	start := (selected - 1) * recoveriesPerPage
 	page.Entries = entries[start:min(start+recoveriesPerPage, len(entries))]
-	for index := range page.Entries {
-		entry := &page.Entries[index]
-		entry.Origin = readRecoveryOrigin(entry.Folder)
+	if term == "" {
+		for index := range page.Entries {
+			entry := &page.Entries[index]
+			entry.Origin = readRecoveryOrigin(entry.Folder)
+		}
 	}
 	query.Del("guardada")
+	if term == "" {
+		query.Del("q-copia")
+	} else {
+		query.Set("q-copia", term)
+	}
 	link := func(number int) string {
 		query.Set("pagina-copias", strconv.Itoa(number))
 		return "/historial/copia?" + query.Encode() + "#copias-recuperadas"
@@ -188,6 +231,18 @@ func (page *backupPage) showRecoveryEntries(r *http.Request, entries []recoveryE
 		page.RecoveryNext = link(selected + 1)
 	}
 	return err
+}
+
+func matchRecoveryEntries(entries []recoveryEntry, term string) []recoveryEntry {
+	var matches []recoveryEntry
+	for _, entry := range entries {
+		entry.Origin = readRecoveryOrigin(entry.Folder)
+		if strings.Contains(strings.ToLower(entry.ID), term) ||
+			(entry.Origin != nil && (strings.Contains(strings.ToLower(entry.Origin.Name), term) || strings.Contains(entry.Origin.SHA256, term))) {
+			matches = append(matches, entry)
+		}
+	}
+	return matches
 }
 
 func (a *app) restoreBackupInBrowser(w http.ResponseWriter, r *http.Request) {
