@@ -46,6 +46,8 @@ En **Historial → Copia del historial** puedes descargar un respaldo, comprobar
 
 Para crear una copia SQLite desde la terminal, ejecuta CyberScanner con `-backup-dir "ruta-de-la-carpeta-nueva"`. Añade `-data-dir` si el historial de origen está en otra carpeta. La copia se guarda con su manifiesto SHA-256. Pasa esa carpeta a `-verify-backup` o `-restore` para que CyberScanner compruebe automáticamente el archivo con su manifiesto. La comprobación valida también que el historial pueda leer las fechas guardadas. Usa también `-backup-dir` si el SQLite de origen tiene un registro WAL con datos o un journal de reversión activo.
 
+Para recuperar la copia y abrirla otro día, usa `-restore "ruta-de-la-copia.zip" -restore-only -data-dir "ruta-de-la-carpeta-nueva"`. Después, usa `-data-dir "ruta-de-la-carpeta-nueva"` para abrirla.
+
 Para verificar una copia SQLite desde la terminal, ejecuta CyberScanner con `-verify-backup "ruta-del-archivo.db"`. La comprobación muestra el SHA-256, el esquema y los recuentos de la copia. Añade `-backup-json` para obtener el resultado en JSON y `-backup-evidence` para comprobar las huellas de las evidencias dentro de la copia. Si tienes la huella original, añádela con `-backup-sha256 HUELLA` al verificar o recuperar, o escríbela en **SHA-256 esperado** en el navegador.
 
 En **Copia del historial**, descarga el ZIP del historial completo o de la selección de caducidad. Puedes verificarlo o recuperarlo sin extraerlo primero, desde el navegador o con `-verify-backup` y `-restore`. La huella que comprueba CyberScanner es la de `historial.db`. Si el ZIP supera 256 MiB, usa la terminal.

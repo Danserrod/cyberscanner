@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.93 · 2026-12-03
+
+- `-restore-only` verifica y prepara una copia en una carpeta nueva sin iniciar una sesión. Admite ZIP, archivos SQLite y carpetas de respaldo.
+
 ## v0.1.0-rc.92 · 2026-12-03
 
 - Puedes preparar otra recuperación y verificar o descargar copias mientras una sesión recuperada sigue abierta. Para abrir otra sesión, cierra la anterior.

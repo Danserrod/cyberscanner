@@ -644,6 +644,44 @@ def exercise_active_recovery(candidate, root):
                 "La segunda copia no quedó disponible para abrir.")
 
 
+def exercise_restore_only(candidate, root):
+    root.mkdir()
+    data = root / "historial para preparar"
+    with web_session(candidate, data) as request:
+        request("/importar-ejemplo", form={"csrf": read_csrf(request("/"))})
+        zip_data = request("/historial/copia", form={"csrf": read_csrf(request("/historial/copia")), "formato": "zip"})
+    package = root / "respaldo.zip"
+    package.write_bytes(zip_data)
+    with zipfile.ZipFile(io.BytesIO(zip_data)) as archive:
+        raw = archive.read("historial.db")
+        manifest = archive.read("SHA256SUMS")
+    digest = hashlib.sha256(raw).hexdigest()
+    legacy = root / "respaldo en carpeta"
+    legacy.mkdir()
+    (legacy / "historial.db").write_bytes(raw)
+    (legacy / "SHA256SUMS").write_bytes(manifest)
+    renamed_raw = root / "respaldo SQLite.ZIP"
+    renamed_raw.write_bytes(raw)
+    for index, source in enumerate((package, legacy, renamed_raw)):
+        destination = root / f"copia preparada {index}"
+        arguments = ("-restore-only", "-restore", source, "-data-dir", destination, "-backup-evidence")
+        result = command(candidate, *arguments, "-backup-sha256", digest)
+        require(result.decode().strip() == "Copia recuperada y guardada sin abrir.", "La terminal no confirmó el guardado.")
+        database = destination / "historial.db"
+        require(list(destination.iterdir()) == [database] and database.read_bytes() == raw,
+                "Preparar la copia alteró el SQLite o dejó archivos adicionales.")
+        command(candidate, *arguments, status=1)
+        require(database.read_bytes() == raw, "Un reintento sustituyó una copia existente.")
+        with web_session(candidate, destination) as request:
+            require(b"CyberScanner" in request("/"), "No se pudo abrir la copia que quedó preparada.")
+    rejected = root / "destino rechazado"
+    command(candidate, "-restore-only", "-data-dir", rejected, status=1)
+    command(candidate, "-restore-only", "-restore", package, status=1)
+    command(candidate, "-restore-only", "-restore", package, "-data-dir", rejected, "-backup-sha256", "0" * 64, status=1)
+    require(not rejected.exists() and package.read_bytes() == zip_data and renamed_raw.read_bytes() == raw,
+            "Una preparación rechazada dejó un destino o cambió el respaldo original.")
+
+
 def exercise_retention_suggestion(candidate, root):
     data = root / "plazo sugerido"
     with web_session(candidate, data) as request:
@@ -876,6 +914,7 @@ def main():
     parser.add_argument("--recovery-pages", action="store_true", help="verificar la paginación y el acceso a una copia anterior")
     parser.add_argument("--recovery-search", action="store_true", help="buscar copias por nombre, SHA-256 e identificador")
     parser.add_argument("--recovery-active", action="store_true", help="guardar y revisar copias mientras otra sesión está abierta")
+    parser.add_argument("--restore-only", action="store_true", help="preparar copias por terminal sin abrir el historial")
     args = parser.parse_args()
     if bool(args.previous) != bool(args.previous_version):
         parser.error("Usa --previous y --previous-version juntos.")
@@ -906,6 +945,8 @@ def main():
                                        args.verify_recovery, args.recovery_pages, args.recovery_search)
             if args.recovery_active:
                 exercise_active_recovery(candidate, root / "recuperación mientras otra está abierta")
+            if args.restore_only:
+                exercise_restore_only(candidate, root / "preparación por terminal")
             exercise_saved_runs_and_profiles(candidate, root)
             if args.retention_removal or args.retention_protection:
                 exercise_retention_removal(candidate, root, args.retention_protection)
@@ -943,6 +984,7 @@ def main():
                       "recuperaciones_paginadas": args.recovery_pages or args.recovery_search,
                       "recuperaciones_buscadas": args.recovery_search,
                       "recuperaciones_con_sesion_abierta": args.recovery_active,
+                      "recuperacion_terminal_sin_abrir": args.restore_only,
                       "recuperacion_anterior": bool(args.previous)}, ensure_ascii=False))
     return 0
 

@@ -29,7 +29,8 @@ func main() {
 	auditHistory := flag.Bool("audit-history", false, "verificar las huellas de las evidencias del historial en JSON")
 	auditLimit := flag.Int("audit-limit", 0, "máximo de discrepancias detalladas con -audit-history; 0 muestra todas")
 	backupDir := flag.String("backup-dir", "", "crear una copia SQLite y su SHA-256 en una carpeta nueva")
-	restore := flag.String("restore", "", "abrir un archivo o una carpeta de respaldo en el destino nuevo indicado con -data-dir")
+	restore := flag.String("restore", "", "recuperar una copia SQLite, una carpeta de respaldo o un ZIP en un destino nuevo con -data-dir")
+	restoreOnly := flag.Bool("restore-only", false, "guardar y validar la copia con -restore sin abrir una sesión")
 	verifyBackup := flag.String("verify-backup", "", "verificar una copia SQLite, una carpeta de respaldo o un ZIP de CyberScanner y mostrar el SHA-256 de la base")
 	backupEvidence := flag.Bool("backup-evidence", false, "comprobar las huellas de las evidencias al verificar o recuperar una copia")
 	backupJSON := flag.Bool("backup-json", false, "mostrar el resultado de -verify-backup como JSON")
@@ -95,6 +96,9 @@ func main() {
 	}
 	if *backupEvidence && *verifyBackup == "" && *restore == "" {
 		log.Fatal("Usa -backup-evidence junto con -verify-backup o -restore.")
+	}
+	if *restoreOnly && (*restore == "" || *dataDir == "") {
+		log.Fatal("Usa -restore-only junto con -restore y una carpeta nueva en -data-dir.")
 	}
 	if *auditLimit < 0 || (*auditLimit > 0 && !*auditHistory) {
 		log.Fatal("Usa un límite no negativo con -audit-history.")
@@ -259,6 +263,10 @@ func main() {
 				log.Fatal(recoveryStorageFullMessage)
 			}
 			log.Fatal(err)
+		}
+		if *restoreOnly {
+			fmt.Println("Copia recuperada y guardada sin abrir.")
+			return
 		}
 	}
 	if err := run(ctx, *port, *dataDir); err != nil && !errors.Is(err, context.Canceled) {

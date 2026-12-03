@@ -8,7 +8,7 @@ Desde la carpeta del proyecto, con PowerShell 7 y Go instalados, ejecuta:
 go mod verify
 go test ./...
 go vet ./...
-$version = 'v0.1.0-rc.92'
+$version = 'v0.1.0-rc.93'
 pwsh -File ./scripts/package.ps1 -Version $version -OutputDirectory "./dist/paquetes/$version"
 ```
 
@@ -42,7 +42,7 @@ Si el binario viene de una carpeta compartida con VirtualBox, ejecuta las tandas
 Con Python 3.11 o posterior, pasa al verificador la carpeta que contiene ambos ZIP y su manifiesto. Ejecuta el recorrido en cada plataforma de la matriz.
 
 ```sh
-python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.92 --version v0.1.0-rc.92 --previous dist/paquetes/v0.1.0-rc.91 --previous-version v0.1.0-rc.91 --retention-protection --retention-suggestion --backup-zip-browser --backup-receipt --verify-recovery --recovery-search --recovery-active --source .
+python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.93 --version v0.1.0-rc.93 --previous dist/paquetes/v0.1.0-rc.92 --previous-version v0.1.0-rc.92 --retention-protection --retention-suggestion --backup-zip-browser --backup-receipt --verify-recovery --recovery-search --recovery-active --restore-only --source .
 ```
 
 Cambia las rutas por las carpetas de los paquetes que estás comprobando. Si omites `--previous` y `--previous-version`, el recorrido usa únicamente el candidato. El verificador comprueba los manifiestos, la integridad de los archivos ZIP, la arquitectura de ambos ejecutables y los avisos de cada módulo declarado. Ejecuta el binario nativo en una carpeta temporal con XML ficticios y verifica la importación, la comparación, los PDF, las evidencias y las copias. También coteja la salida del navegador y la terminal al exportar perfiles, listados de ejecuciones y evidencias parciales. Emite un acta JSON al completar las comprobaciones.
@@ -62,6 +62,8 @@ Con `--retention-removal`, verifica la retirada manual en un historial ficticio.
 `--recovery-search` añade búsquedas por nombre, huella e identificador, junto con los casos sin coincidencias y el filtro conservado al volver de la verificación.
 
 `--recovery-active` comprueba que guardar, verificar y descargar copias mantenga disponible la sesión recuperada que ya está abierta. También comprueba que abrir una segunda sesión siga requiriendo cerrar la anterior.
+
+`--restore-only` prueba la preparación por terminal de un ZIP, un SQLite y una carpeta de respaldo. Comprueba los bytes antes de abrir la copia y que un rechazo o reintento conserve el destino y el respaldo.
 
 Los modos directo y navegador incluyen dos controles negativos: una copia cuyo manifiesto no coincide con la base y otra cuya descarga quedó incompleta. La validación exige que se rechacen sin instalar un historial recuperado. También comprueba que la copia de control sigue siendo válida y no desaparece el informe del historial temporal.
 
