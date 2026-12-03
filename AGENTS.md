@@ -19,6 +19,11 @@ Actualizado el 3 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.97
+
+- La creación y recuperación instalan el SQLite, el manifiesto y el origen sin sustituir archivos que ya estén en el destino. Una prueba con rc.96 reprodujo la sustitución en tres casos. rc.97 conservó los archivos de la otra operación y retiró los propios al rechazar el destino.
+- Las seis tandas en Windows y Kali aprobaron 101 y 100 pruebas por tanda. Se probó una ruta de más de 300 caracteres y se prepararon copias reales de paquetes `rc.30`, `rc.77`, `rc.83`, `rc.87`, `rc.93` y `rc.96` con datos ficticios. Los ZIP se reprodujeron con la caché vacía. Paquetes y actas en `dist/paquetes/v0.1.0-rc.97` y `qa/rc97`.
+
 ### Candidato local rc.96
 
 - El navegador guarda la procedencia antes de instalar el SQLite recuperado. Si falla la escritura del nombre o la huella de origen, la copia no aparece en la lista y un reintento puede completar la recuperación.

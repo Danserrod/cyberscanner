@@ -218,7 +218,7 @@ func (recovery *browserRecovery) rename(id, previous, value string) error {
 	if entry.Label == label {
 		return nil
 	}
-	if err := saveRecoveryMetadata(entry.Folder, recoveryLabelFile, []byte(label)); err != nil {
+	if err := saveRecoveryMetadata(entry.Folder, recoveryLabelFile, []byte(label), true); err != nil {
 		return err
 	}
 	if recovery.active != nil && recovery.active.entry.ID == id {

@@ -58,14 +58,18 @@ func saveHistoryBackup(ctx context.Context, destination string, snapshot func(st
 
 	pending := filepath.Join(destination, "copia.pendiente")
 	manifest := filepath.Join(destination, historyBackupManifest)
+	manifestCreated := false
 	saved := false
 	defer func() {
+		if err := removeBackupFile(pending); err != nil && !errors.Is(err, os.ErrNotExist) {
+			log.Printf("CyberScanner: retirar el archivo temporal de la copia: %v", err)
+		}
 		if saved {
 			return
 		}
-		for _, file := range []string{pending, manifest} {
-			if err := removeBackupFile(file); err != nil && !errors.Is(err, os.ErrNotExist) {
-				log.Printf("CyberScanner: retirar un archivo de copia incompleta: %v", err)
+		if manifestCreated {
+			if err := removeBackupFile(manifest); err != nil && !errors.Is(err, os.ErrNotExist) {
+				log.Printf("CyberScanner: retirar el manifiesto de una copia incompleta: %v", err)
 			}
 		}
 		if err := os.Remove(destination); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -81,13 +85,19 @@ func saveHistoryBackup(ctx context.Context, destination string, snapshot func(st
 		return backupVerification{}, err
 	}
 	line := details.SHA256 + "  " + historyFilename + "\n"
-	if err := os.WriteFile(manifest, []byte(line), 0o600); err != nil {
+	manifestFile, err := os.OpenFile(manifest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return backupVerification{}, fmt.Errorf("crear el manifiesto SHA-256: %w", err)
+	}
+	manifestCreated = true
+	_, writeErr := manifestFile.WriteString(line)
+	if err := errors.Join(writeErr, manifestFile.Close()); err != nil {
 		return backupVerification{}, fmt.Errorf("guardar el manifiesto SHA-256: %w", err)
 	}
 	if err := ctx.Err(); err != nil {
 		return backupVerification{}, err
 	}
-	if err := os.Rename(pending, filepath.Join(destination, historyFilename)); err != nil {
+	if err := installNewBackupFile(pending, filepath.Join(destination, historyFilename)); err != nil {
 		return backupVerification{}, fmt.Errorf("guardar la copia del historial: %w", err)
 	}
 	saved = true

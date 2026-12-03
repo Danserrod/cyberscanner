@@ -131,11 +131,11 @@ func restoreHistoryFromReader(ctx context.Context, input io.Reader, dir string, 
 	originSaved := false
 	restored := false
 	defer func() {
-		if restored {
-			return
-		}
 		if err := removeBackupFile(pending); err != nil && !errors.Is(err, os.ErrNotExist) {
 			log.Printf("CyberScanner: retirar la copia de recuperación temporal: %v", err)
+		}
+		if restored {
+			return
 		}
 		if originSaved {
 			if err := removeBackupFile(originFile); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -183,7 +183,7 @@ func restoreHistoryFromReader(ctx context.Context, input io.Reader, dir string, 
 		return "", err
 	}
 	// La copia aparece en la lista cuando historial.db y el origen ya están preparados.
-	if err := os.Rename(pending, filepath.Join(dir, historyFilename)); err != nil {
+	if err := installNewBackupFile(pending, filepath.Join(dir, historyFilename)); err != nil {
 		return "", fmt.Errorf("guardar la copia validada: %w", err)
 	}
 	restored = true

@@ -56,6 +56,89 @@ func TestHistoryRestoreCancellationRemovesOnlyThePendingDestination(t *testing.T
 	}
 }
 
+func TestBackupAndRestorePreserveFilesCreatedByAnotherOperation(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, err := openHistory(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+	source := filepath.Join(t.TempDir(), "copia sintética")
+	if _, err := createHistoryBackup(ctx, filepath.Dir(store.path), source); err != nil {
+		t.Fatal(err)
+	}
+	backup, err := os.ReadFile(filepath.Join(source, historyFilename))
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreign := []byte("archivo escrito por otra operación")
+	for _, trial := range []struct {
+		name, filename string
+		save           func(string, func()) error
+	}{
+		{"restauración", historyFilename, func(destination string, competing func()) error {
+			input := &recoveryTestInput{Reader: bytes.NewReader(backup), beforeRead: competing}
+			_, err := restoreHistoryFromReader(ctx, input, destination, restoreOptions{originName: "copia.db"})
+			return err
+		}},
+		{"copia con SQLite ocupado", historyFilename, func(destination string, competing func()) error {
+			_, err := saveHistoryBackup(ctx, destination, func(pending string) error {
+				competing()
+				return os.WriteFile(pending, backup, 0o600)
+			})
+			return err
+		}},
+		{"copia con manifiesto ocupado", historyBackupManifest, func(destination string, competing func()) error {
+			_, err := saveHistoryBackup(ctx, destination, func(pending string) error {
+				competing()
+				return os.WriteFile(pending, backup, 0o600)
+			})
+			return err
+		}},
+	} {
+		t.Run(trial.name, func(t *testing.T) {
+			destination := filepath.Join(t.TempDir(), "destino disputado")
+			protected := filepath.Join(destination, trial.filename)
+			err := trial.save(destination, func() {
+				if err := os.WriteFile(protected, foreign, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			})
+			if !errors.Is(err, os.ErrExist) {
+				t.Fatalf("no se rechazó un destino ocupado: %v", err)
+			}
+			files, err := os.ReadDir(destination)
+			if err != nil || len(files) != 1 || files[0].Name() != trial.filename {
+				t.Fatalf("la operación dejó archivos propios o retiró el archivo ajeno: %v (%v)", files, err)
+			}
+			if got, err := os.ReadFile(protected); err != nil || !bytes.Equal(got, foreign) {
+				t.Fatalf("el archivo de la otra operación cambió: %q (%v)", got, err)
+			}
+		})
+	}
+}
+
+func TestInstallNewBackupFileAtLongPath(t *testing.T) {
+	t.Parallel()
+	part := strings.Repeat("a", 100)
+	directory := filepath.Join(t.TempDir(), part, part, part)
+	if err := os.MkdirAll(directory, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	pending := filepath.Join(directory, "copia.pendiente")
+	target := filepath.Join(directory, historyFilename)
+	if err := os.WriteFile(pending, []byte("copia de prueba"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := installNewBackupFile(pending, target); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(target); err != nil || string(data) != "copia de prueba" {
+		t.Fatalf("el archivo no quedó instalado en una ruta larga: %q (%v)", data, err)
+	}
+}
+
 func TestBackupDistinguishesAFullStorageVolume(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()

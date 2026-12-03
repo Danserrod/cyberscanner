@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.97 · 2026-12-03
+
+- Al crear o recuperar una copia, CyberScanner conserva el SQLite y el manifiesto que otra operación haya creado en el destino mientras se preparaba la copia.
+
 ## v0.1.0-rc.96 · 2026-12-03
 
 - La recuperación en el navegador confirma el guardado después de escribir el nombre y la huella de origen. Si falla esa escritura, la copia incompleta queda fuera de la lista y se puede reintentar.

@@ -40,10 +40,10 @@ func saveRecoveryOrigin(folder string, origin recoveryOrigin) error {
 	if err != nil {
 		return err
 	}
-	return saveRecoveryMetadata(folder, recoveryOriginFile, append(data, '\n'))
+	return saveRecoveryMetadata(folder, recoveryOriginFile, append(data, '\n'), false)
 }
 
-func saveRecoveryMetadata(folder, name string, data []byte) error {
+func saveRecoveryMetadata(folder, name string, data []byte, replace bool) error {
 	pending, err := os.CreateTemp(folder, "recuperacion-*.pendiente")
 	if err != nil {
 		return err
@@ -53,7 +53,11 @@ func saveRecoveryMetadata(folder, name string, data []byte) error {
 	if err := errors.Join(writeErr, pending.Close()); err != nil {
 		return err
 	}
-	return os.Rename(pending.Name(), filepath.Join(folder, name))
+	target := filepath.Join(folder, name)
+	if replace {
+		return os.Rename(pending.Name(), target)
+	}
+	return installNewBackupFile(pending.Name(), target)
 }
 
 func readRecoveryMetadata(folder, name string, limit int64) []byte {
