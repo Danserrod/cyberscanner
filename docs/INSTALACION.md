@@ -52,6 +52,8 @@ En **Copia del historial**, descarga el ZIP del historial completo o de la selec
 
 Usa `-export-evidence ID -evidence-out "archivo-nuevo.zip"` para exportar las evidencias de un informe y `-export-run-evidence ID -evidence-out "ejecucion.zip"` para exportar una ejecución guardada sin informe. Usa `-verify-evidence "archivo.zip"` para comprobar el manifiesto desde terminal.
 
+Después de seleccionar la copia del historial, **Descargar acta de verificación (JSON)** guarda la fecha UTC, el SHA-256 de la base y el resultado de la comprobación. No restaura nada. Revisa las discrepancias y las evidencias sin huella antes de considerar verificada una copia.
+
 ## Verificar el ZIP descargado
 
 Compara el SHA-256 del ZIP con la entrada de su nombre en `SHA256SUMS`, que se entrega junto a los paquetes.

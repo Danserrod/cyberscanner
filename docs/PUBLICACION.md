@@ -8,7 +8,7 @@ Desde la carpeta del proyecto, con PowerShell 7 y Go instalados, ejecuta:
 go mod verify
 go test ./...
 go vet ./...
-$version = 'v0.1.0-rc.85'
+$version = 'v0.1.0-rc.86'
 pwsh -File ./scripts/package.ps1 -Version $version -OutputDirectory "./dist/paquetes/$version"
 ```
 
@@ -42,14 +42,20 @@ Si el binario viene de una carpeta compartida con VirtualBox, ejecuta las tandas
 Con Python 3.11 o posterior, pasa al verificador la carpeta que contiene ambos ZIP y su manifiesto. Ejecuta el recorrido en cada plataforma de la matriz.
 
 ```sh
-python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.85 --version v0.1.0-rc.85 --previous dist/paquetes/v0.1.0-rc.84 --previous-version v0.1.0-rc.84 --retention-protection --retention-suggestion --backup-zip-browser --source .
+python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.86 --version v0.1.0-rc.86 --previous dist/paquetes/v0.1.0-rc.85 --previous-version v0.1.0-rc.85 --retention-protection --retention-suggestion --backup-zip-browser --backup-receipt --source .
 ```
 
 Cambia las rutas por las carpetas de los paquetes que estás comprobando. Si omites `--previous` y `--previous-version`, el recorrido usa únicamente el candidato. El verificador comprueba los manifiestos, la integridad de los archivos ZIP, la arquitectura de ambos ejecutables y los avisos de cada módulo declarado. Ejecuta el binario nativo en una carpeta temporal con XML ficticios y verifica la importación, la comparación, los PDF, las evidencias y las copias. También coteja la salida del navegador y la terminal al exportar perfiles, listados de ejecuciones y evidencias parciales. Emite un acta JSON al completar las comprobaciones.
 
+El recorrido también arranca el binario desde el ZIP extraído con un historial vacío, importa el ejemplo desde la interfaz web, reinicia el proceso y comprueba que siguen intactos el identificador del informe y los bytes del XML. No hace escaneos ni abre el historial de uso. El acta JSON identifica esta comprobación como "arranque_limpio_y_persistencia". La prueba usa HTTP local y no sustituye una revisión visual del navegador.
+
 Con `--retention-removal`, verifica la retirada manual en un historial ficticio. Comprueba la confirmación, el rechazo de una revisión obsoleta, la copia anterior a la retirada y la conservación de un informe protegido.
 
 `--retention-protection` añade el recorrido por los enlaces de la tabla. `--retention-suggestion` comprueba el plazo guardado después de reiniciar y recuperar una copia. `--backup-zip` comprueba la copia completa y la selectiva. `--backup-zip-direct` verifica y recupera el ZIP por terminal, y `--backup-zip-browser` prueba el recorrido en ambos medios. `--source` coteja la documentación y los ejemplos de ambos ZIP con la fuente indicada.
+
+Los modos directo y navegador incluyen dos controles negativos: una copia cuyo manifiesto no coincide con la base y otra cuya descarga quedó incompleta. La validación exige que se rechacen sin instalar un historial recuperado. También comprueba que la copia de control sigue siendo válida y no desaparece el informe del historial temporal.
+
+Con --backup-receipt se coteja el acta de verificación que descarga la interfaz con la verificación de la misma copia en la terminal, incluyendo la huella y los recuentos. También se comprueba que la descarga no abre un historial recuperado.
 
 ## Validar antes de publicar
 

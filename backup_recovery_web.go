@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log"
@@ -11,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"time"
 )
 
 const (
@@ -144,6 +146,39 @@ func (a *app) restoreBackupInBrowser(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+type backupVerificationReceipt struct {
+	SchemaVersion int                `json:"schema_version"`
+	VerifiedAtUTC time.Time          `json:"verified_at_utc"`
+	Result        string             `json:"result"`
+	Verification  backupVerification `json:"verification"`
+}
+
+func (a *app) downloadBackupVerification(w http.ResponseWriter, details backupVerification) {
+	result := "structural_only"
+	if details.Evidence != nil {
+		result = "verified"
+		if details.Evidence.Unrecorded != 0 {
+			result = "unrecorded_fingerprints"
+		}
+		if details.Evidence.HasIssues() {
+			result = "discrepancies"
+		}
+	}
+	receipt := backupVerificationReceipt{
+		SchemaVersion: 1,
+		VerifiedAtUTC: time.Now().UTC(),
+		Result:        result,
+		Verification:  details,
+	}
+	data, err := json.Marshal(receipt)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	downloadJSON(w, "acta-verificacion-copia.json", append(data, '\n'))
+}
+
 func (a *app) verifyBackupInBrowser(w http.ResponseWriter, r *http.Request) {
 	upload := a.readBackupUpload(w, r)
 	if upload == nil {
@@ -158,6 +193,10 @@ func (a *app) verifyBackupInBrowser(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case err == nil:
+		if r.URL.Query().Get("formato") == "json" {
+			a.downloadBackupVerification(w, details)
+			return
+		}
 		status := http.StatusOK
 		if details.Evidence.HasIssues() {
 			status = http.StatusUnprocessableEntity

@@ -1,5 +1,10 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.86 - 2026-12-03 (candidato local)
+
+- La interfaz permite descargar un acta JSON de la verificación de una copia sin recuperarla. Incluye la fecha UTC, el SHA-256, los recuentos y si hubo discrepancias o evidencias antiguas sin huella.
+- El verificador de paquetes comprueba el historial tras reiniciar, el rechazo de copias dañadas y, cuando se solicita, la equivalencia del acta web con la verificación en terminal.
+
 ## v0.1.0-rc.85 · 2026-12-02
 
 - El empaquetador coteja las entradas de Windows y Linux antes de compilar y antes de sustituir los archivos. Si detecta un cambio de código, recursos o documentos, conserva la distribución anterior.

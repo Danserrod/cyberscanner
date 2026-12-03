@@ -206,6 +206,101 @@ def read_csrf(page):
     return token.group(1).decode("ascii")
 
 
+def exercise_clean_restart(candidate, root):
+    """Prueba el arranque desde el paquete y la persistencia del ejemplo sin escanear."""
+    data = root / "historial de arranque limpio"
+    args = ("-data-dir", str(data))
+    example = (candidate.parent / EXAMPLES[0]).read_bytes()
+    with web_session(candidate, data) as request:
+        home = request("/")
+        require(b'/importar-ejemplo' in home, "No se puede cargar el ejemplo desde el inicio.")
+        require(not json.loads(command(candidate, *args, "-list-reports"))["reports"],
+                "El historial de arranque limpio no está vacío.")
+        request("/importar-ejemplo", form={"csrf": read_csrf(home)})
+        rows = json.loads(command(candidate, *args, "-list-reports"))["reports"]
+        require(len(rows) == 1, "La importación web no dejó exactamente un informe.")
+        report_id = rows[0]["id"]
+        require(request(f"/informes/{report_id}/xml") == example,
+                "El XML del informe no coincide con el ejemplo antes de reiniciar.")
+    with web_session(candidate, data) as request:
+        request("/")
+        rows = json.loads(command(candidate, *args, "-list-reports"))["reports"]
+        require([row["id"] for row in rows] == [report_id], "El informe no persistió tras reiniciar.")
+        require(request(f"/informes/{report_id}/xml") == example,
+                "El XML del informe cambió tras reiniciar.")
+
+
+def exercise_backup_rejection(candidate, root, browser):
+    """Una copia dañada no puede instalarse ni modificar el historial de prueba."""
+    data = root / "historial para comprobar copias"
+    root.mkdir()
+    with web_session(candidate, data) as request:
+        request("/importar-ejemplo", form={"csrf": read_csrf(request("/"))})
+        versioned = request("/historial/copia", form={"csrf": read_csrf(request("/historial/copia")), "formato": "zip"})
+    args = ("-data-dir", str(data))
+    saved_before = command(candidate, *args, "-list-reports")
+    good = root / "copia original.zip"
+    good.write_bytes(versioned)
+    result = json.loads(command(candidate, "-verify-backup", good, "-backup-evidence", "-backup-json"))
+    require(result["reports"] == 1, "La copia de control no es válida.")
+    with zipfile.ZipFile(io.BytesIO(versioned)) as archive:
+        database = archive.read("historial.db")
+    wrong = ("0" if result["sha256"][0] != "0" else "1") + result["sha256"][1:]
+    altered = io.BytesIO()
+    with zipfile.ZipFile(altered, "w", compression=zipfile.ZIP_STORED) as archive:
+        archive.writestr("historial.db", database)
+        archive.writestr("SHA256SUMS", f"{wrong}  historial.db\n")
+    variants = {"huella-distinta": altered.getvalue(), "zip-incompleto": versioned[:-32]}
+    for label, blob in variants.items():
+        path = root / f"{label}.zip"
+        path.write_bytes(blob)
+        command(candidate, "-verify-backup", path, "-backup-evidence", status=1)
+        destination = root / f"destino-{label}"
+        command(candidate, "-restore", path, "-data-dir", destination, "-backup-evidence", status=1)
+        require(not destination.exists(), f"Se instaló un destino para la copia rechazada: {label}.")
+    if browser:
+        with web_session(candidate, data) as request:
+            form = {"csrf": read_csrf(request("/historial/copia")), "comprobar_evidencias": "1"}
+            for blob in variants.values():
+                for action in ("verificar", "recuperar"):
+                    request(f"/historial/copia/{action}", form=form, status=422, backup_zip=blob)
+        recoveries = data / "recuperaciones"
+        require(not recoveries.exists() or not list(recoveries.iterdir()),
+                "El navegador dejó una recuperación al rechazar una copia.")
+    require(command(candidate, *args, "-list-reports") == saved_before,
+            "Rechazar la copia modificó los informes del historial de prueba.")
+    final = json.loads(command(candidate, "-verify-backup", good, "-backup-evidence", "-backup-json"))
+    require(final == result, "La copia original ya no coincide con la verificación inicial.")
+
+
+def exercise_backup_receipt(candidate, root):
+    """Coteja el acta de la interfaz con la verificación de la misma copia en terminal."""
+    data = root / "historial para el acta"
+    root.mkdir()
+    with web_session(candidate, data) as request:
+        request("/importar-ejemplo", form={"csrf": read_csrf(request("/"))})
+        page = request("/historial/copia")
+        require(b"formato=json" in page and "Descargar acta de verificaci\u00f3n (JSON)".encode() in page,
+                "No aparece el botón para descargar el acta.")
+        token = read_csrf(page)
+        backup = request("/historial/copia", form={"csrf": token, "formato": "zip"})
+        source = root / "copia para el acta.zip"
+        source.write_bytes(backup)
+        terminal = json.loads(command(candidate, "-verify-backup", source, "-backup-evidence", "-backup-json"))
+        raw = request("/historial/copia/verificar?evidencias=1&formato=json",
+                      form={"csrf": token}, backup_zip=backup)
+        receipt = json.loads(raw)
+        require(receipt["schema_version"] == 1 and receipt["result"] == "verified",
+                "El acta no identifica la verificación correcta.")
+        require(terminal.pop("schema_version") == 1, "La terminal usa un esquema de verificación distinto.")
+        require(receipt["verification"] == terminal, "El acta no coincide con la verificación de terminal.")
+        timestamp = datetime.datetime.fromisoformat(receipt["verified_at_utc"])
+        require(timestamp.utcoffset() == datetime.timedelta(0), "El acta no registra la hora en UTC.")
+    recoveries = data / "recuperaciones"
+    require(not recoveries.exists() or not list(recoveries.iterdir()),
+            "Descargar el acta abrió un historial recuperado.")
+
+
 def exercise_candidate(candidate, root, backup_zip=None):
     data = root / "historial de prueba"
     args = ("-data-dir", str(data))
@@ -550,6 +645,7 @@ def main():
     parser.add_argument("--backup-zip", action="store_true", help="verificar las copias ZIP completas y selectivas")
     parser.add_argument("--backup-zip-direct", action="store_true", help="verificar también la recuperación directa de los ZIP")
     parser.add_argument("--backup-zip-browser", action="store_true", help="verificar la recuperación de los ZIP desde navegador y terminal")
+    parser.add_argument("--backup-receipt", action="store_true", help="cotejar el acta web de la copia con la terminal")
     args = parser.parse_args()
     if bool(args.previous) != bool(args.previous_version):
         parser.error("Usa --previous y --previous-version juntos.")
@@ -569,7 +665,12 @@ def main():
             candidate = check_and_extract(args.packages, args.version, platform, root / "candidato", args.source)
             require(command(candidate, "-version").decode().strip() == f"CyberScanner {args.version}",
                     "La versión del binario difiere de la anunciada.")
+            exercise_clean_restart(candidate, root)
             exercise_candidate(candidate, root, backup_zip)
+            if backup_zip in ("direct", "browser"):
+                exercise_backup_rejection(candidate, root / "rechazo seguro de copias", backup_zip == "browser")
+            if args.backup_receipt:
+                exercise_backup_receipt(candidate, root / "acta de copia")
             exercise_saved_runs_and_profiles(candidate, root)
             if args.retention_removal or args.retention_protection:
                 exercise_retention_removal(candidate, root, args.retention_protection)
@@ -585,6 +686,7 @@ def main():
         return 1
     print(json.dumps({"resultado": "PASS", "version": args.version, "copia": args.previous_version,
                       "zip_verificados": True, "arquitecturas_verificadas": True, "avisos_de_modulos_verificados": True,
+                      "arranque_limpio_y_persistencia": True,
                       "importacion_multiple": True, "comparacion_pdf_y_json": True,
                       "evidencias_verificadas": True, "auditoria_detecta_cambio": True,
                       "recuperacion_rechaza_evidencia_modificada": True,
@@ -597,6 +699,9 @@ def main():
                       "proteccion_desde_tabla": args.retention_protection, "archivos_cotejados_con_fuente": args.source is not None,
                       "copias_zip": bool(backup_zip), "recuperacion_zip_directa": backup_zip in ("direct", "browser"),
                       "recuperacion_zip_navegador": args.backup_zip_browser,
+                      "copias_danadas_rechazadas_terminal": backup_zip in ("direct", "browser"),
+                      "copias_danadas_rechazadas_web": args.backup_zip_browser,
+                      "acta_de_copia_coincide_con_terminal": args.backup_receipt,
                       "recuperacion_anterior": bool(args.previous)}, ensure_ascii=False))
     return 0
 
