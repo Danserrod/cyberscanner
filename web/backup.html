@@ -143,6 +143,11 @@
             <button class="secondary" type="submit">Buscar copias</button>
             {{if .RecoveryQuery}}<a href="/historial/copia#copias-recuperadas">Limpiar búsqueda</a>{{end}}
           </form>
+          <form class="actions history" action="/historial/copia/recuperaciones.json" method="post">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <input type="hidden" name="q-copia" value="{{.RecoveryQuery}}">
+            <button class="secondary" type="submit">Descargar lista JSON</button>
+          </form>
           {{if .RecoveryQuery}}<p class="hint" role="status">{{.RecoveryMatches}} de {{.RecoveryTotal}} copias.</p>{{end}}
           {{if .Entries}}
           <ul class="address-list">

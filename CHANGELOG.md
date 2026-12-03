@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.95 · 2026-12-03
+
+- **Descargar lista JSON** exporta las copias recuperadas que coinciden con la búsqueda, incluidas las de otras páginas. `-list-recoveries` genera el mismo JSON desde la terminal.
+
 ## v0.1.0-rc.94 · 2026-12-03
 
 - Puedes asignar un nombre a una copia recuperada y usarlo para buscarla. El nombre se guarda junto a la copia y permanece después de reiniciar.

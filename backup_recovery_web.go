@@ -16,14 +16,12 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 )
 
 const (
 	maxBackupUpload    = 256 << 20
 	maxBackupMultipart = maxBackupUpload + (64 << 10)
 	recoveriesPerPage  = 25
-	maxRecoveryQuery   = 255
 )
 
 var errInvalidEvidenceOption = errors.New("La opción de comprobar evidencias no es válida.")
@@ -169,16 +167,16 @@ func (page *backupPage) showRecoveryEntries(r *http.Request, entries []recoveryE
 	page.RecoveredDBSize = formatByteSize(totalBytes)
 	page.RecoveryTotal = len(entries)
 	selected, err := readHistoryPage(query.Get("pagina-copias"))
-	term := strings.TrimSpace(query.Get("q-copia"))
+	term := query.Get("q-copia")
 	if r.Method == http.MethodPost {
-		term = strings.TrimSpace(r.PostForm.Get("q-copia"))
+		term = r.PostForm.Get("q-copia")
 	}
 	if savedID != "" || namedID != "" {
 		term = ""
 	}
-	if utf8.RuneCountInString(term) > maxRecoveryQuery {
-		term = ""
-		err = errors.New("La búsqueda de copias admite hasta 255 caracteres.")
+	term, queryErr := parseRecoveryQuery(term)
+	if queryErr != nil {
+		err = queryErr
 	}
 	if term != "" {
 		matches := matchRecoveryEntries(entries, strings.ToLower(term))
@@ -243,8 +241,7 @@ func matchRecoveryEntries(entries []recoveryEntry, term string) []recoveryEntry 
 	var matches []recoveryEntry
 	for _, entry := range entries {
 		entry.loadMetadata()
-		if strings.Contains(strings.ToLower(entry.ID), term) || strings.Contains(strings.ToLower(entry.Label), term) ||
-			(entry.Origin != nil && (strings.Contains(strings.ToLower(entry.Origin.Name), term) || strings.Contains(entry.Origin.SHA256, term))) {
+		if entry.matchesQuery(term) {
 			matches = append(matches, entry)
 		}
 	}
@@ -504,6 +501,24 @@ func (a *app) closeRecoveredHistory(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (a *app) downloadRecoveryIndex(w http.ResponseWriter, r *http.Request) {
+	if !a.checkForm(w, r) {
+		return
+	}
+	if !a.recovery.mu.TryLock() {
+		a.recoveryResult(w, r, errRecoveryBusy)
+		return
+	}
+	extendBackupTransfer(w, false)
+	document, err := a.recovery.recoveryIndexJSON(r.Context(), r.PostForm.Get("q-copia"))
+	a.recovery.mu.Unlock()
+	if err != nil {
+		a.recoveryResult(w, r, err)
+		return
+	}
+	downloadJSON(w, "copias-recuperadas.json", document)
+}
+
 func (a *app) recoveryResult(w http.ResponseWriter, r *http.Request, err error) {
 	var limit *http.MaxBytesError
 	var evidenceError *restoreEvidenceError
@@ -514,7 +529,7 @@ func (a *app) recoveryResult(w http.ResponseWriter, r *http.Request, err error) 
 		a.renderBackup(w, r, http.StatusRequestEntityTooLarge, "La carga supera 256 MiB. Usa la opción de terminal para abrir esta copia.")
 	case errors.Is(err, io.ErrUnexpectedEOF):
 		a.renderBackup(w, r, http.StatusBadRequest, "La carga de la copia quedó incompleta. Selecciona el archivo y vuelve a intentarlo.")
-	case errors.Is(err, errInvalidEvidenceOption), errors.Is(err, errInvalidRecoveryLabel):
+	case errors.Is(err, errInvalidEvidenceOption), errors.Is(err, errInvalidRecoveryLabel), errors.Is(err, errInvalidRecoveryQuery):
 		a.renderBackup(w, r, http.StatusBadRequest, err.Error())
 	case errors.As(err, &evidenceError):
 		a.renderBackupResult(w, r, http.StatusUnprocessableEntity, err.Error(), &evidenceError.verification, "")

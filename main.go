@@ -31,6 +31,8 @@ func main() {
 	backupDir := flag.String("backup-dir", "", "crear una copia SQLite y su SHA-256 en una carpeta nueva")
 	restore := flag.String("restore", "", "recuperar una copia SQLite, una carpeta de respaldo o un ZIP en un destino nuevo con -data-dir")
 	restoreOnly := flag.Bool("restore-only", false, "guardar y validar la copia con -restore sin abrir una sesión")
+	listRecoveries := flag.Bool("list-recoveries", false, "listar las copias recuperadas del historial en JSON")
+	recoveryQuery := flag.String("recovery-query", "", "filtrar -list-recoveries por nombre, SHA-256 de origen o identificador")
 	verifyBackup := flag.String("verify-backup", "", "verificar una copia SQLite, una carpeta de respaldo o un ZIP de CyberScanner y mostrar el SHA-256 de la base")
 	backupEvidence := flag.Bool("backup-evidence", false, "comprobar las huellas de las evidencias al verificar o recuperar una copia")
 	backupJSON := flag.Bool("backup-json", false, "mostrar el resultado de -verify-backup como JSON")
@@ -100,6 +102,9 @@ func main() {
 	if *restoreOnly && (*restore == "" || *dataDir == "") {
 		log.Fatal("Usa -restore-only junto con -restore y una carpeta nueva en -data-dir.")
 	}
+	if *recoveryQuery != "" && !*listRecoveries {
+		log.Fatal("Usa -recovery-query junto con -list-recoveries.")
+	}
 	if *auditLimit < 0 || (*auditLimit > 0 && !*auditHistory) {
 		log.Fatal("Usa un límite no negativo con -audit-history.")
 	}
@@ -115,7 +120,7 @@ func main() {
 	operations := 0
 	for _, requested := range []bool{
 		hostHistoryRequested, profilesRequested, retentionRequested, runsRequested, evidenceRequested, queriesRequested, len(imports) != 0,
-		*auditHistory, *backupDir != "", *verifyBackup != "", *restore != "",
+		*auditHistory, *backupDir != "", *verifyBackup != "", *restore != "", *listRecoveries,
 	} {
 		if requested {
 			operations++
@@ -125,7 +130,7 @@ func main() {
 		log.Fatal("Usa las operaciones de terminal en comandos separados. Consulta -help.")
 	}
 	needsDataDir := hostHistoryRequested || profilesRequested || retentionRequested || runsRequested || evidenceOptions.exports() ||
-		queriesRequested || len(imports) != 0 || *auditHistory || *backupDir != ""
+		queriesRequested || len(imports) != 0 || *auditHistory || *backupDir != "" || *listRecoveries
 	if needsDataDir && *dataDir == "" {
 		*dataDir, err = defaultDataDir()
 		if err != nil {
@@ -134,6 +139,17 @@ func main() {
 	}
 	if hostHistoryRequested {
 		if err := hostHistory.write(ctx, os.Stdout, *dataDir); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	if *listRecoveries {
+		recovery := browserRecovery{root: filepath.Join(*dataDir, "recuperaciones")}
+		document, err := recovery.recoveryIndexJSON(ctx, *recoveryQuery)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if _, err := os.Stdout.Write(document); err != nil {
 			log.Fatal(err)
 		}
 		return

@@ -42,10 +42,12 @@ type recoveryEntry struct {
 
 func (entry recoveryEntry) DBSize() string { return formatByteSize(entry.DBBytes) }
 
-func (entry recoveryEntry) Date() string {
+func (entry recoveryEntry) Date() string { return entry.recoveredAt().Format(dateLayout) }
+
+func (entry recoveryEntry) recoveredAt() time.Time {
 	stamp, _, _ := strings.Cut(entry.ID, "_")
 	date, _ := time.Parse(recoveryDate, stamp)
-	return date.UTC().Format(dateLayout)
+	return date.UTC()
 }
 
 func isRecoveryName(name string) bool {

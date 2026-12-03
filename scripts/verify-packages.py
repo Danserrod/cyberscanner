@@ -724,6 +724,46 @@ def exercise_recovery_name(candidate, root):
             "Nombrar una copia cambió su origen o el SQLite.")
 
 
+def exercise_recovery_index(candidate, root):
+    base = "/historial/copia"
+    route = base + "/recuperaciones.json"
+    data = root / "historial para listar recuperaciones"
+    cli = ("-data-dir", data, "-list-recoveries")
+    empty = json.loads(command(candidate, *cli))
+    require(empty == {"schema_version": 1, "total": 0, "matched": 0, "recoveries": []} and not data.exists(),
+            "Listar sin copias creó el historial o no devolvió una lista vacía.")
+    command(candidate, "-data-dir", data, "-recovery-query", "archivo", status=1)
+    with web_session(candidate, data) as request:
+        request("/importar-ejemplo", form={"csrf": read_csrf(request("/"))})
+        csrf = read_csrf(request(base))
+        backup = request(base, form={"csrf": csrf, "formato": "zip"})
+        request(base + "/guardar-recuperacion", form={"csrf": csrf}, backup_zip=backup)
+        example, = (data / "recuperaciones").iterdir()
+        raw = (example / "historial.db").read_bytes()
+        names = [f"20990101T0000{index:02}Z_{'A' * 26}" for index in range(30)]
+        for name in names:
+            folder = example.with_name(name)
+            folder.mkdir()
+            (folder / "historial.db").write_bytes(raw)
+            (folder / "nombre.txt").write_text("Revisión ficticia", encoding="utf-8")
+        order = list(reversed(names)) + [example.name]
+        form = {"csrf": csrf}
+        request(route, form={"csrf": "incorrecto"}, status=403)
+        request(route, form=dict(form, **{"q-copia": "á" * 256}), status=400)
+        require(b'action="/historial/copia/recuperaciones.json"' in request(base), "Falta la descarga de la lista.")
+        for term, expected in (("", order), ("REVISIÓN", order[:-1]), ("copia.zip", order[-1:]), ("sin resultados", [])):
+            browser = request(route, form=dict(form, **{"q-copia": term}))
+            terminal = command(candidate, *cli, "-recovery-query", term)
+            require(browser == terminal, "La lista de recuperaciones difiere entre navegador y terminal.")
+            index = json.loads(browser)
+            require(index["schema_version"] == 1 and index["total"] == 31 and index["matched"] == len(expected) and
+                    [row["id"] for row in index["recoveries"]] == expected, "La lista perdió copias o recuentos.")
+            for entry in index["recoveries"]:
+                require(entry["bytes"] == len(raw) and entry["recovered_at_utc"].endswith("Z") and
+                        set(entry) <= {"id", "bytes", "label", "origin", "recovered_at_utc"}, "La lista cambió el formato.")
+        require((example / "historial.db").read_bytes() == raw, "Listar copias cambió el SQLite recuperado.")
+
+
 def exercise_retention_suggestion(candidate, root):
     data = root / "plazo sugerido"
     with web_session(candidate, data) as request:
@@ -958,6 +998,7 @@ def main():
     parser.add_argument("--recovery-active", action="store_true", help="guardar y revisar copias mientras otra sesión está abierta")
     parser.add_argument("--restore-only", action="store_true", help="preparar copias por terminal sin abrir el historial")
     parser.add_argument("--recovery-name", action="store_true", help="nombrar y buscar copias sin modificar el SQLite")
+    parser.add_argument("--recovery-index", action="store_true", help="cotejar la lista de copias recuperadas entre navegador y terminal")
     args = parser.parse_args()
     if bool(args.previous) != bool(args.previous_version):
         parser.error("Usa --previous y --previous-version juntos.")
@@ -992,6 +1033,8 @@ def main():
                 exercise_restore_only(candidate, root / "preparación por terminal")
             if args.recovery_name:
                 exercise_recovery_name(candidate, root / "nombre de recuperación")
+            if args.recovery_index:
+                exercise_recovery_index(candidate, root / "lista de recuperaciones")
             exercise_saved_runs_and_profiles(candidate, root)
             if args.retention_removal or args.retention_protection:
                 exercise_retention_removal(candidate, root, args.retention_protection)
@@ -1031,6 +1074,7 @@ def main():
                       "recuperaciones_con_sesion_abierta": args.recovery_active,
                       "recuperacion_terminal_sin_abrir": args.restore_only,
                       "recuperacion_con_nombre": args.recovery_name,
+                      "lista_de_recuperaciones_coincide": args.recovery_index,
                       "recuperacion_anterior": bool(args.previous)}, ensure_ascii=False))
     return 0
 
