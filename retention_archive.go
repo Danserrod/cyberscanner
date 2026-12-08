@@ -87,7 +87,11 @@ func fingerprintArchiveCandidates(rows *sql.Rows, cutoff int64) (retentionTotals
 }
 
 func (store *historyStore) retentionArchive(ctx context.Context, directory string, selection retentionSelection, expectedKey string) (string, error) {
-	archive, err := openHistoryDatabase(ctx, directory, retentionArchiveFilename, "deferred")
+	return store.writeRetentionArchive(ctx, filepath.Join(directory, retentionArchiveFilename), selection, expectedKey)
+}
+
+func (store *historyStore) writeRetentionArchive(ctx context.Context, path string, selection retentionSelection, expectedKey string) (string, error) {
+	archive, err := openHistoryDatabase(ctx, filepath.Dir(path), filepath.Base(path), "deferred")
 	if err != nil {
 		return "", err
 	}
@@ -182,6 +186,10 @@ func (a *app) downloadRetentionArchive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	extendBackupTransfer(w, false)
+	if r.PostForm.Get("formato") == "guardar" {
+		a.saveRetentionRecovery(w, r, selection, expectedKey)
+		return
+	}
 	directory, err := os.MkdirTemp("", "cyberscanner-archivo-caducidad-")
 	if err != nil {
 		a.retentionArchiveError(w, r, err)
@@ -193,10 +201,6 @@ func (a *app) downloadRetentionArchive(w http.ResponseWriter, r *http.Request) {
 		a.retentionArchiveError(w, r, err)
 		return
 	}
-	if r.PostForm.Get("formato") == "guardar" {
-		a.saveRetentionRecovery(w, r, file, selection, expectedKey)
-		return
-	}
 	if err := checkHistoryBackup(r.Context(), file, nil); err != nil {
 		a.retentionArchiveError(w, r, err)
 		return
@@ -204,24 +208,18 @@ func (a *app) downloadRetentionArchive(w http.ResponseWriter, r *http.Request) {
 	sendHistoryBackup(w, r.Context(), file, "CyberScanner-seleccion-"+selection.Cutoff.Format(time.DateOnly)+".db", r.PostForm.Get("formato") == "zip")
 }
 
-func (a *app) saveRetentionRecovery(w http.ResponseWriter, r *http.Request, file string, selection retentionSelection, key string) {
+func (a *app) saveRetentionRecovery(w http.ResponseWriter, r *http.Request, selection retentionSelection, key string) {
 	if a.recovery == nil {
 		a.renderBackup(w, r, http.StatusConflict, "Guarda la copia desde el historial principal.")
 		return
 	}
-	archive, err := os.Open(file)
+	id, err := a.recovery.saveRetentionSelection(r.Context(), a.history, selection, key)
 	if err != nil {
-		a.retentionArchiveError(w, r, err)
-		return
-	}
-	defer archive.Close()
-	upload := &backupUpload{
-		data: archive, filename: "CyberScanner-seleccion-" + selection.Cutoff.Format(time.DateOnly) + ".db",
-		options: restoreOptions{checkEvidence: true, issueLimit: webEvidenceIssueLimit},
-	}
-	id, err := a.recovery.restore(r.Context(), upload, false)
-	if err != nil {
-		a.recoveryResult(w, r, err)
+		if errors.Is(err, errChangedRetentionArchive) || errors.Is(err, errEmptyRetentionArchive) || errors.Is(err, errRetentionUnknownExclusion) {
+			a.retentionArchiveError(w, r, err)
+		} else {
+			a.recoveryResult(w, r, err)
+		}
 		return
 	}
 	query := selection.query()

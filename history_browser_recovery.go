@@ -119,10 +119,8 @@ func (recovery *browserRecovery) restore(ctx context.Context, upload *backupUplo
 	if openNow && recovery.active != nil {
 		return "", errRecoveryOpen
 	}
-	if err := os.Mkdir(recovery.root, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
-		return "", err
-	}
-	if err := recovery.checkRoot(); err != nil {
+	entry, err := recovery.newEntry()
+	if err != nil {
 		return "", err
 	}
 	cleanup, err := upload.prepare(ctx)
@@ -130,22 +128,71 @@ func (recovery *browserRecovery) restore(ctx context.Context, upload *backupUplo
 		return "", err
 	}
 	defer cleanup()
-	id := time.Now().UTC().Format(recoveryDate) + "_" + rand.Text()
-	entry := recoveryEntry{ID: id, Folder: filepath.Join(recovery.root, id)}
 	upload.options.originName = recoveryOriginName(upload.filename)
 	_, err = restoreHistoryFromReader(ctx, upload.data, entry.Folder, upload.options)
 	if err != nil {
 		return "", err
 	}
 	if !openNow {
-		return id, nil
+		return entry.ID, nil
 	}
 	entry.Origin = readRecoveryOrigin(entry.Folder)
 	recovery.active, err = startRecoveredSession(ctx, entry)
 	if err != nil {
 		return "", errors.Join(errRecoverySaved, err)
 	}
-	return id, nil
+	return entry.ID, nil
+}
+
+func (recovery *browserRecovery) newEntry() (recoveryEntry, error) {
+	if err := os.Mkdir(recovery.root, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
+		return recoveryEntry{}, err
+	}
+	if err := recovery.checkRoot(); err != nil {
+		return recoveryEntry{}, err
+	}
+	id := time.Now().UTC().Format(recoveryDate) + "_" + rand.Text()
+	return recoveryEntry{ID: id, Folder: filepath.Join(recovery.root, id)}, nil
+}
+
+func (recovery *browserRecovery) saveRetentionSelection(ctx context.Context, history *historyStore, selection retentionSelection, key string) (string, error) {
+	if !recovery.mu.TryLock() {
+		return "", errRecoveryBusy
+	}
+	defer recovery.mu.Unlock()
+	if recovery.closed {
+		return "", errRecoveryBusy
+	}
+	entry, err := recovery.newEntry()
+	if err != nil {
+		return "", err
+	}
+	options := restoreOptions{
+		checkEvidence: true, issueLimit: webEvidenceIssueLimit,
+		originName: "CyberScanner-seleccion-" + selection.Cutoff.Format(time.DateOnly) + ".db",
+	}
+	_, err = stageHistoryRestore(ctx, entry.Folder, options, func(output *os.File) (string, error) {
+		path := output.Name()
+		if err := output.Close(); err != nil {
+			return "", err
+		}
+		if _, err := history.writeRetentionArchive(ctx, path, selection, key); err != nil {
+			return "", err
+		}
+		file, err := os.OpenFile(path, os.O_RDWR, 0)
+		if err != nil {
+			return "", err
+		}
+		defer file.Close()
+		if err := file.Sync(); err != nil {
+			return "", err
+		}
+		return hashHistoryBackup(ctx, file)
+	})
+	if err != nil {
+		return "", err
+	}
+	return entry.ID, nil
 }
 
 func (recovery *browserRecovery) open(ctx context.Context, id string) error {

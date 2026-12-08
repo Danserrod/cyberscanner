@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.100 · 2026-12-08
+
+- La copia comprobada de caducidad se prepara en el volumen de Copias recuperadas. La selección se escribe y verifica en un único SQLite antes de instalarlo.
+
 ## v0.1.0-rc.99 · 2026-12-08
 
 - **Guardar copia comprobada** guarda la selección de caducidad en Copias recuperadas, con su huella de origen. La revisión sigue abierta para que el usuario decida si confirma la retirada.

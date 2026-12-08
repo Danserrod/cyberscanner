@@ -109,6 +109,16 @@ func restoreHistory(ctx context.Context, source, dir string, options restoreOpti
 }
 
 func restoreHistoryFromReader(ctx context.Context, input io.Reader, dir string, options restoreOptions) (string, error) {
+	return stageHistoryRestore(ctx, dir, options, func(output *os.File) (string, error) {
+		digest, err := copyHistoryBackup(ctx, output, input)
+		if err != nil {
+			return "", fmt.Errorf("guardar la copia temporal: %w", err)
+		}
+		return digest, nil
+	})
+}
+
+func stageHistoryRestore(ctx context.Context, dir string, options restoreOptions, prepare func(*os.File) (string, error)) (string, error) {
 	if dir == "" {
 		return "", errors.New("indica con -data-dir una carpeta nueva para la copia")
 	}
@@ -128,11 +138,14 @@ func restoreHistoryFromReader(ctx context.Context, input io.Reader, dir string, 
 	}
 	pending := filepath.Join(dir, "copia.pendiente")
 	originFile := filepath.Join(dir, recoveryOriginFile)
+	pendingCreated := false
 	originSaved := false
 	restored := false
 	defer func() {
-		if err := removeBackupFile(pending); err != nil && !errors.Is(err, os.ErrNotExist) {
-			log.Printf("CyberScanner: retirar la copia de recuperación temporal: %v", err)
+		if pendingCreated {
+			if err := removeBackupFile(pending); err != nil && !errors.Is(err, os.ErrNotExist) {
+				log.Printf("CyberScanner: retirar la copia de recuperación temporal: %v", err)
+			}
 		}
 		if restored {
 			return
@@ -151,9 +164,11 @@ func restoreHistoryFromReader(ctx context.Context, input io.Reader, dir string, 
 	if err != nil {
 		return "", fmt.Errorf("crear la copia temporal: %w", err)
 	}
-	digest, err := copyHistoryBackup(ctx, output, input)
+	pendingCreated = true
+	defer output.Close()
+	digest, err := prepare(output)
 	if err != nil {
-		return "", fmt.Errorf("guardar la copia temporal: %w", err)
+		return "", err
 	}
 	if err := checkBackupHash(digest, options.expectedHash); err != nil {
 		return "", err
@@ -249,12 +264,11 @@ func verifyHistoryBackupFileLimited(ctx context.Context, source, expectedHash st
 	}
 	defer file.Close()
 
-	hash := sha256.New()
 	reader := backupFileReader{input: resolved, file: file}
-	if _, err := io.Copy(hash, contextReader{ctx: ctx, input: reader}); err != nil {
+	digest, err := hashHistoryBackup(ctx, reader)
+	if err != nil {
 		return backupVerification{}, fmt.Errorf("calcular el SHA-256 de la copia: %w", err)
 	}
-	digest := hex.EncodeToString(hash.Sum(nil))
 	if err := checkBackupHash(digest, resolved.expectedHash); err != nil {
 		return backupVerification{}, err
 	}
@@ -289,6 +303,14 @@ func copyHistoryBackup(ctx context.Context, destination *os.File, input io.Reade
 	hash := sha256.New()
 	_, copyErr := io.Copy(io.MultiWriter(destination, hash), contextReader{ctx: ctx, input: input})
 	if err := errors.Join(copyErr, destination.Close()); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(hash.Sum(nil)), nil
+}
+
+func hashHistoryBackup(ctx context.Context, input io.Reader) (string, error) {
+	hash := sha256.New()
+	if _, err := io.Copy(hash, contextReader{ctx: ctx, input: input}); err != nil {
 		return "", err
 	}
 	return hex.EncodeToString(hash.Sum(nil)), nil

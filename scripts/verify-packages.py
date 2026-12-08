@@ -8,6 +8,7 @@ from html import unescape
 from http.cookiejar import CookieJar
 import io
 import json
+import os
 from pathlib import Path
 import queue
 import re
@@ -934,6 +935,61 @@ def exercise_save_retention_copy(candidate, request, database, review, archive, 
     require(b"Abrir historial recuperado" not in request(base), "Guardar abrió una sesión recuperada.")
 
 
+def exercise_save_retention_in_history_volume(candidate, root):
+    root.mkdir()
+    data = root / "historial para guardar sin temporales externos"
+    args = ("-data-dir", data)
+    command(candidate, *args, "-import-xml", candidate.parent / EXAMPLES[0])
+    cutoff = datetime.datetime.now(datetime.timezone.utc).date() - datetime.timedelta(days=90)
+    cutoff_ms = int(datetime.datetime.combine(cutoff, datetime.time(), datetime.timezone.utc).timestamp() * 1000)
+    database = data / "historial.db"
+    html = b"<!doctype html><title>Informe ficticio grande</title><!--" + b" " * (16 << 20) + b"-->"
+    with closing(sqlite3.connect(database)) as db, db:
+        db.execute("UPDATE imports SET imported_at = ?, report_html = ?, html_sha256 = ?",
+                   (cutoff_ms - 1, html, hashlib.sha256(html).hexdigest()))
+    before = sha256(database)
+    temporary = root / "temporales de la instancia"
+    temporary.mkdir()
+    environment = {name: os.environ.get(name) for name in ("TEMP", "TMP", "TMPDIR")}
+    os.environ.update(dict.fromkeys(environment, str(temporary)))
+    stop = threading.Event()
+    external_archives = set()
+
+    def observe_temp():
+        while not stop.is_set():
+            external_archives.update(path.name for path in temporary.glob("cyberscanner-archivo-caducidad-*"))
+            stop.wait(0.001)
+
+    observer = threading.Thread(target=observe_temp)
+    observer.start()
+    try:
+        with web_session(candidate, data) as request:
+            base = "/historial/copia/caducidad"
+            query = {"antiguedad": "90", "corte": cutoff.isoformat()}
+            document = json.loads(request(base + ".json?" + urlencode(query)))
+            query["seleccion"] = document["preview"]["archive_key"]
+            key = urlencode(query)
+            review = request(base + "/retirar?" + key)
+            saved = request(base + ".db?" + key, form={"csrf": read_csrf(review), "formato": "guardar"})
+            require(b"Copia comprobada y guardada." in saved, "La copia local no quedó guardada.")
+    finally:
+        stop.set()
+        observer.join()
+        for name, old in environment.items():
+            if old is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = old
+    require(not external_archives, "Se creó otra base de caducidad en la carpeta temporal del sistema.")
+    copies = data / "recuperaciones"
+    folder, = copies.iterdir()
+    require(sorted(path.name for path in folder.iterdir()) == ["historial.db", "origen.json"],
+            "La copia guardada dejó un SQLite temporal adicional.")
+    details = json.loads(command(candidate, "-verify-backup", folder / "historial.db", "-backup-json", "-backup-evidence"))
+    require(details["reports"] == 1 and details["evidence"]["verified"] == 2 and sha256(database) == before,
+            "Guardar la copia perdió una evidencia o modificó el historial de origen.")
+
+
 def exercise_saved_runs_and_profiles(candidate, root):
     data = root / "perfiles y ejecuciones"
     args = ("-data-dir", data)
@@ -1033,6 +1089,7 @@ def main():
     parser.add_argument("--retention-protection", action="store_true", help="verificar los enlaces de protección y la retirada manual")
     parser.add_argument("--retention-revisions", action="store_true", help="invalidar la retirada y el archivo al cambiar una huella con el mismo tamaño")
     parser.add_argument("--retention-saved-copy", action="store_true", help="guardar y revisar una copia de caducidad verificada")
+    parser.add_argument("--retention-save-local", action="store_true", help="guardar una copia de caducidad en el volumen del historial")
     parser.add_argument("--retention-suggestion", action="store_true", help="verificar el plazo sugerido al reiniciar y recuperar una copia")
     parser.add_argument("--source", type=Path, help="raíz de la fuente para cotejar la documentación y los ejemplos")
     parser.add_argument("--backup-zip", action="store_true", help="verificar las copias ZIP completas y selectivas")
@@ -1090,6 +1147,8 @@ def main():
                                            args.retention_revisions, args.retention_saved_copy)
             if args.retention_suggestion:
                 exercise_retention_suggestion(candidate, root)
+            if args.retention_save_local:
+                exercise_save_retention_in_history_volume(candidate, root / "copia de caducidad local")
             if args.previous:
                 previous = check_and_extract(args.previous, args.previous_version, platform, root / "anterior")
                 require(command(previous, "-version").decode().strip() == f"CyberScanner {args.previous_version}",
@@ -1111,6 +1170,7 @@ def main():
                       "retirada_manual": args.retention_removal or args.retention_protection or args.retention_revisions or args.retention_saved_copy,
                       "retirada_rechaza_huella_cambiada": args.retention_revisions,
                       "retirada_copia_comprobada": args.retention_saved_copy,
+                      "retirada_copia_en_volumen_local": args.retention_save_local,
                       "plazo_sugerido_persistente": args.retention_suggestion,
                       "proteccion_desde_tabla": args.retention_protection, "archivos_cotejados_con_fuente": args.source is not None,
                       "copias_zip": bool(backup_zip), "recuperacion_zip_directa": backup_zip in ("direct", "browser"),
