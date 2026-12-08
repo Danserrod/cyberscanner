@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.102 · 2026-12-08
+
+- Puedes guardar y quitar protecciones desde las evidencias de un informe y el detalle de una ejecución. La pantalla indica cuándo se aplica la protección de otro registro vinculado.
+
 ## v0.1.0-rc.101 · 2026-12-08
 
 - **Guardar protección** conserva un informe o una ejecución en las revisiones de caducidad posteriores. Las protecciones se guardan por historial desde el esquema 17 y se incluyen en las copias completas.

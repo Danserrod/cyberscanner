@@ -243,13 +243,19 @@ func (a *app) viewScan(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	hold, err := a.retentionHoldControl(r.Context(), job.ID, "ejecucion")
+	if err != nil {
+		serverError(w, err)
+		return
+	}
 	view := struct {
 		CSRF          string
 		Job           scanJob
 		CanCancel     bool
 		PartialIssue  string
 		ElapsedMillis int64
-	}{CSRF: a.csrfKey, Job: job, CanCancel: owned && job.State == "en curso", PartialIssue: partialIssue}
+		Hold          retentionHoldControl
+	}{CSRF: a.csrfKey, Job: job, CanCancel: owned && job.State == "en curso", PartialIssue: partialIssue, Hold: hold}
 	if job.Active() {
 		view.ElapsedMillis = max(0, time.Since(job.StartedAt).Milliseconds())
 	}

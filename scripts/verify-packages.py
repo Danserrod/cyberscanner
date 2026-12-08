@@ -990,7 +990,7 @@ def exercise_save_retention_in_history_volume(candidate, root):
             "Guardar la copia perdió una evidencia o modificó el historial de origen.")
 
 
-def exercise_retention_holds(candidate, root):
+def exercise_retention_holds(candidate, root, details_view=False):
     root.mkdir()
     data = root / "historial para protección guardada"
     report, other = (candidate.parent / name for name in EXAMPLES)
@@ -1028,6 +1028,17 @@ def exercise_retention_holds(candidate, root):
         require([entry["id"] for entry in json.loads(request(listing))["entries"]] == [available],
                 "La caducidad incluyó el informe o las ejecuciones vinculadas a la protección.")
         require(runs[0].encode() in request(holds), "La protección no figura en su lista.")
+        if details_view:
+            evidence_route = f"/informes/{held}/evidencias"
+            inherited = b"Protecci\xc3\xb3n aplicada por un registro vinculado."
+            direct = b"Protecci\xc3\xb3n guardada para este registro."
+            evidence = request(evidence_route)
+            require(inherited in evidence and inherited in request(f"/escaneos/{runs[1]}") and
+                    direct in request(f"/escaneos/{runs[0]}"), "El detalle no distingue las protecciones propias y vinculadas.")
+            action = {"csrf": read_csrf(evidence), "id": held, "tipo": "informe", "accion": "guardar", "volver": "detalle"}
+            require(direct in request(holds, form=action), "No se pudo proteger el informe desde sus evidencias.")
+            require(inherited in request(holds, form=dict(action, accion="quitar")),
+                    "Quitar la protección directa ocultó la protección vinculada.")
         backup.write_bytes(request(base, form={"csrf": form["csrf"], "formato": "zip"}))
     with web_session(candidate, data) as request:
         require(runs[0].encode() in request(holds), "La protección se perdió al reiniciar.")
@@ -1148,6 +1159,7 @@ def main():
     parser.add_argument("--retention-saved-copy", action="store_true", help="guardar y revisar una copia de caducidad verificada")
     parser.add_argument("--retention-save-local", action="store_true", help="guardar una copia de caducidad en el volumen del historial")
     parser.add_argument("--retention-holds", action="store_true", help="verificar protecciones de caducidad guardadas y su recuperación")
+    parser.add_argument("--retention-hold-details", action="store_true", help="guardar y quitar protecciones desde los detalles del registro")
     parser.add_argument("--retention-suggestion", action="store_true", help="verificar el plazo sugerido al reiniciar y recuperar una copia")
     parser.add_argument("--source", type=Path, help="raíz de la fuente para cotejar la documentación y los ejemplos")
     parser.add_argument("--backup-zip", action="store_true", help="verificar las copias ZIP completas y selectivas")
@@ -1207,8 +1219,8 @@ def main():
                 exercise_retention_suggestion(candidate, root)
             if args.retention_save_local:
                 exercise_save_retention_in_history_volume(candidate, root / "copia de caducidad local")
-            if args.retention_holds:
-                exercise_retention_holds(candidate, root / "protecciones de caducidad")
+            if args.retention_holds or args.retention_hold_details:
+                exercise_retention_holds(candidate, root / "protecciones de caducidad", args.retention_hold_details)
             if args.previous:
                 previous = check_and_extract(args.previous, args.previous_version, platform, root / "anterior")
                 require(command(previous, "-version").decode().strip() == f"CyberScanner {args.previous_version}",
@@ -1231,7 +1243,8 @@ def main():
                       "retirada_rechaza_huella_cambiada": args.retention_revisions,
                       "retirada_copia_comprobada": args.retention_saved_copy,
                       "retirada_copia_en_volumen_local": args.retention_save_local,
-                      "protecciones_guardadas_y_recuperadas": args.retention_holds,
+                      "protecciones_guardadas_y_recuperadas": args.retention_holds or args.retention_hold_details,
+                      "protecciones_en_detalle": args.retention_hold_details,
                       "plazo_sugerido_persistente": args.retention_suggestion,
                       "proteccion_desde_tabla": args.retention_protection, "archivos_cotejados_con_fuente": args.source is not None,
                       "copias_zip": bool(backup_zip), "recuperacion_zip_directa": backup_zip in ("direct", "browser"),

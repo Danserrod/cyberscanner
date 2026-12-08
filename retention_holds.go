@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 )
@@ -33,6 +34,33 @@ type retentionHoldsPage struct {
 	Page, Pages, Total int
 	Previous, Next     string
 	Entries            []retentionHold
+}
+
+type retentionHoldControl struct {
+	ID, Kind, CSRF               string
+	Available, Direct, Inherited bool
+}
+
+func (a *app) retentionHoldControl(ctx context.Context, id, kind string) (retentionHoldControl, error) {
+	view := retentionHoldControl{ID: id, Kind: kind, CSRF: a.csrfKey}
+	if !retentionIDPattern.MatchString(id) {
+		return view, nil
+	}
+	const linkedHold = `EXISTS(SELECT 1 FROM scan_runs AS associated
+		JOIN retention_holds AS holds ON holds.run_id = associated.id WHERE associated.report_id = `
+	query := `SELECT EXISTS(SELECT 1 FROM retention_holds WHERE report_id = entry.id), ` + linkedHold +
+		`entry.id) FROM imports AS entry WHERE entry.id = ?`
+	if kind == "ejecucion" {
+		query = `SELECT EXISTS(SELECT 1 FROM retention_holds WHERE run_id = entry.id),
+			EXISTS(SELECT 1 FROM retention_holds WHERE report_id = entry.report_id) OR ` + linkedHold +
+			`entry.report_id AND associated.id <> entry.id) FROM scan_runs AS entry WHERE entry.id = ?`
+	}
+	err := a.history.db.QueryRowContext(ctx, query, id).Scan(&view.Direct, &view.Inherited)
+	if errors.Is(err, sql.ErrNoRows) {
+		return view, nil
+	}
+	view.Available = err == nil
+	return view, err
 }
 
 func (store *historyStore) changeRetentionHold(ctx context.Context, id, kind string, keep bool) error {
@@ -147,6 +175,14 @@ func (a *app) changeRetentionHold(w http.ResponseWriter, r *http.Request) {
 			params.Set("pagina", strconv.Itoa(page))
 			params.Set("proteccion", "guardada")
 			location = "/historial/copia?" + params.Encode() + "#resultado-caducidad"
+		}
+	}
+	if r.PostForm.Get("volver") == "detalle" {
+		switch kind {
+		case "informe":
+			location = "/informes/" + url.PathEscape(id) + "/evidencias#proteccion-caducidad"
+		case "ejecucion":
+			location = "/escaneos/" + url.PathEscape(id) + "#proteccion-caducidad"
 		}
 	}
 	if err := a.history.changeRetentionHold(r.Context(), id, kind, action == "guardar"); err != nil {

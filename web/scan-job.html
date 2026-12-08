@@ -68,6 +68,7 @@
       {{if .Job.Diagnostic.Truncated}}<p class="hint">Se muestran los primeros 2 KiB de la salida de diagnóstico.</p>{{end}}
     </section>
     {{end}}
+    {{template "retention-hold-control" .Hold}}
   </main>
 </body>
 </html>

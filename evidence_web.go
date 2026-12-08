@@ -11,6 +11,7 @@ type evidencePage struct {
 	Entry         historyEntry
 	XML, HTML     evidenceFingerprint
 	HasDiagnostic bool
+	Hold          retentionHoldControl
 }
 
 func respondArtifactError(w http.ResponseWriter, r *http.Request, err error) bool {
@@ -55,7 +56,13 @@ func (a *app) viewEvidence(w http.ResponseWriter, r *http.Request) {
 	if respondLookupError(w, r, err) {
 		return
 	}
-	renderPage(w, http.StatusOK, "evidence.html", evidence.verification())
+	page := evidence.verification()
+	page.Hold, err = a.retentionHoldControl(r.Context(), page.Entry.ID, "informe")
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	renderPage(w, http.StatusOK, "evidence.html", page)
 }
 
 func (a *app) downloadEvidence(w http.ResponseWriter, r *http.Request) {

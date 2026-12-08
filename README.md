@@ -160,6 +160,8 @@ En la revisión, **Guardar copia comprobada** verifica las huellas de las eviden
 
 Para conservar un registro en futuras revisiones de caducidad, pulsa **Guardar protección** en su fila. La protección se aplica a los registros vinculados, permanece al reiniciar y se conserva en las copias completas del historial. Se puede quitar en **Protecciones guardadas**.
 
+También puedes guardar la protección desde **Evidencias** o el detalle de una ejecución aunque el registro sea reciente. Si ya está protegido por otro registro, la pantalla muestra el vínculo.
+
 **Descargar ZIP con SHA-256** guarda el historial completo y **Descargar ZIP de la selección** guarda solo los registros del corte. Puedes abrir el ZIP desde **Verificar copia** o **Recuperar copia** en el navegador, o pasarlo a `-verify-backup` o `-restore`. CyberScanner coteja la huella de `historial.db` con `SHA256SUMS`.
 
 El manifiesto del ZIP comprueba la integridad de la base, pero no identifica quién creó la copia. Para evidencias de un incidente, conserva la huella SHA-256 de historial.db por separado junto a la fecha, el origen y la persona que hizo la copia. Comprueba esa huella al recuperar y mantén una copia fuera de la carpeta de trabajo. Una copia selectiva no sustituye al respaldo completo.
