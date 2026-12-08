@@ -19,7 +19,7 @@ type historyCLIOptions struct {
 	Base, Current                    string
 	Address                          string
 	ReportPDF, ReportJSON, ReportCSV string
-	ComparePDF                       bool
+	ComparePDF, CompareCSV           bool
 	OutputPath                       string
 }
 
@@ -41,7 +41,7 @@ func (options historyCLIOptions) hasListFilters() bool {
 }
 
 func (options historyCLIOptions) comparisonRequested() bool {
-	return options.Base != "" || options.Current != "" || options.Address != "" || options.ComparePDF
+	return options.Base != "" || options.Current != "" || options.Address != "" || options.ComparePDF || options.CompareCSV
 }
 
 func (options historyCLIOptions) write(ctx context.Context, output io.Writer, directory string) error {
@@ -70,8 +70,11 @@ func (options historyCLIOptions) write(ctx context.Context, output io.Writer, di
 	if !options.List && options.hasListFilters() {
 		return errors.New("Usa los filtros de informes junto con -list-reports.")
 	}
-	if options.OutputPath != "" && exportID == "" && !options.ComparePDF {
-		return errors.New("Usa -report-out junto con -report-pdf, -report-json, -report-csv o -compare-pdf.")
+	if options.ComparePDF && options.CompareCSV {
+		return errors.New("Usa -compare-pdf y -compare-csv en comandos separados.")
+	}
+	if options.OutputPath != "" && exportID == "" && !options.ComparePDF && !options.CompareCSV {
+		return errors.New("Usa -report-out junto con -report-pdf, -report-json, -report-csv, -compare-pdf o -compare-csv.")
 	}
 	if options.comparisonRequested() && (options.Base == "" || options.Current == "" || options.Base == options.Current) {
 		return errors.New("Indica dos informes diferentes con -compare-base y -compare-with.")
@@ -112,8 +115,12 @@ func (options historyCLIOptions) write(ctx context.Context, output io.Writer, di
 	if err != nil {
 		return err
 	}
-	if options.ComparePDF {
-		data, err := comparisonPDF(comparison.Base, comparison.Current, comparison.Result, target)
+	if options.ComparePDF || options.CompareCSV {
+		exportComparison := comparisonPDF
+		if options.CompareCSV {
+			exportComparison = comparisonCSV
+		}
+		data, err := exportComparison(comparison.Base, comparison.Current, comparison.Result, target)
 		if err != nil {
 			return err
 		}

@@ -303,7 +303,7 @@ def exercise_backup_receipt(candidate, root):
             "Descargar el acta abrió un historial recuperado.")
 
 
-def exercise_candidate(candidate, root, backup_zip=None, check_inventory_csv=False):
+def exercise_candidate(candidate, root, backup_zip=None, check_inventory_csv=False, check_comparison_csv=False):
     data = root / "historial de prueba"
     args = ("-data-dir", str(data))
     report_xml, comparison_xml = [candidate.parent / name for name in EXAMPLES]
@@ -327,6 +327,24 @@ def exercise_candidate(candidate, root, backup_zip=None, check_inventory_csv=Fal
                     "El seguimiento carece de datos observados en el ejemplo.")
         cli_json = command(candidate, *args, "-compare-base", original, "-compare-with", comparison)
         require(cli_json == request(prefix + "&formato=json"), "La comparación web y la de terminal difieren.")
+        if check_comparison_csv:
+            for scope in ("", "2001:db8::20"):
+                scoped = prefix + ("&" + urlencode({"ip": scope}) if scope else "")
+                options = ("-compare-base", original, "-compare-with", comparison)
+                if scope:
+                    options += ("-compare-ip", scope)
+                comparison_csv = request(scoped + "&formato=csv")
+                require(comparison_csv == command(candidate, *args, *options, "-compare-csv"),
+                        "La comparación CSV web y de terminal difieren.")
+                rows = list(csv.DictReader(io.StringIO(comparison_csv.decode("utf-8-sig"))))
+                expected = json.loads(request(scoped + "&formato=json"))
+                ports = [(row["direccion"], row["protocolo"], int(row["puerto"])) for row in rows if row["tipo_fila"] == "puerto"]
+                require(ports == [(row["address"], row["protocol"], row["port"]) for row in expected["changes"]] and
+                        all(row["ip_limite"] == scope for row in rows), "El CSV perdió diferencias o cambió el alcance.")
+            saved_comparison = root / "comparacion exportada.csv"
+            command(candidate, *args, *options, "-compare-csv", "-report-out", saved_comparison)
+            require(saved_comparison.read_bytes() == comparison_csv, "La comparación guardada no coincide con la descarga.")
+            command(candidate, *args, *options, "-compare-csv", "-compare-pdf", status=1)
         pdf = request(prefix + "&formato=pdf")
         require(pdf.startswith(b"%PDF-") and pdf.rstrip().endswith(b"%%EOF"), "La descarga no es un PDF.")
         archive = root / "evidencias.zip"
@@ -1192,6 +1210,7 @@ def main():
     parser.add_argument("--retention-hold-details", action="store_true", help="guardar y quitar protecciones desde los detalles del registro")
     parser.add_argument("--retention-hold-export", action="store_true", help="cotejar la lista JSON de protecciones entre navegador y terminal")
     parser.add_argument("--inventory-csv", action="store_true", help="cotejar inventario CSV entre navegador, terminal y archivo")
+    parser.add_argument("--comparison-csv", action="store_true", help="cotejar comparación CSV completa y limitada a IPv6")
     parser.add_argument("--retention-suggestion", action="store_true", help="verificar el plazo sugerido al reiniciar y recuperar una copia")
     parser.add_argument("--source", type=Path, help="raíz de la fuente para cotejar la documentación y los ejemplos")
     parser.add_argument("--backup-zip", action="store_true", help="verificar las copias ZIP completas y selectivas")
@@ -1227,7 +1246,7 @@ def main():
             require(command(candidate, "-version").decode().strip() == f"CyberScanner {args.version}",
                     "La versión del binario difiere de la anunciada.")
             exercise_clean_restart(candidate, root)
-            exercise_candidate(candidate, root, backup_zip, args.inventory_csv)
+            exercise_candidate(candidate, root, backup_zip, args.inventory_csv, args.comparison_csv)
             if backup_zip in ("direct", "browser"):
                 exercise_backup_rejection(candidate, root / "rechazo seguro de copias", backup_zip == "browser")
             if args.backup_receipt:
@@ -1271,6 +1290,7 @@ def main():
                       "copia_selectiva_verificada": True, "manifiesto_de_respaldo_verificado": True,
                       "inventario_json_coincide": True, "informes_paginados": True, "seguimiento_json_coincide": True,
                       "inventario_csv_coincide": args.inventory_csv,
+                      "comparacion_csv_coincide": args.comparison_csv,
                       "limite_auditoria_conserva_totales": True, "auditoria_json_coincide": True,
                       "perfil_web_y_terminal_coinciden": True, "lista_y_zip_de_ejecuciones_coinciden": True,
                       "retirada_manual": args.retention_removal or args.retention_protection or args.retention_revisions or args.retention_saved_copy,

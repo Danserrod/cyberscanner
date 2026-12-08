@@ -17,10 +17,7 @@ func (evidence storedEvidence) reportCSV() ([]byte, error) {
 		return nil, err
 	}
 	var output bytes.Buffer
-	output.WriteString("\ufeff")
-	writer := csv.NewWriter(&output)
-	writer.UseCRLF = true
-	_ = writer.Write([]string{"informe_id", "registrado_utc", "equipo", "direcciones", "nombres", "estado_equipo",
+	writer := newSpreadsheetCSV(&output, []string{"informe_id", "registrado_utc", "equipo", "direcciones", "nombres", "estado_equipo",
 		"tipo_fila", "protocolo", "puerto", "estado_puerto", "servicio", "producto", "version_servicio", "metodo", "tls_sha256", "cantidad"})
 	for index, machine := range inventory.Hosts {
 		addresses := make([]string, 0, len(machine.Addresses))
@@ -34,12 +31,8 @@ func (evidence storedEvidence) reportCSV() ([]byte, error) {
 		base := []string{evidence.Entry.ID, evidence.Entry.ImportedAt.UTC().Format(time.RFC3339Nano), strconv.Itoa(index + 1),
 			strings.Join(addresses, ", "), strings.Join(names, ", "), machine.State.Value}
 		for _, port := range machine.Ports {
-			fingerprint := ""
-			if port.TLSCertificate != nil {
-				fingerprint = port.TLSCertificate.SHA256
-			}
 			writeSpreadsheetRecord(writer, append(base, "puerto", port.Protocol, strconv.Itoa(int(port.Number)), port.State.Value,
-				port.Service.Name, port.Service.Product, port.Service.Version, port.Service.Method, fingerprint, ""))
+				port.Service.Name, port.Service.Product, port.Service.Version, port.Service.Method, csvTLSFingerprint(port), ""))
 		}
 		for _, group := range machine.Grouped {
 			writeSpreadsheetRecord(writer, append(base, "grupo", "", "", group.State, "", "", "", "", "", strconv.Itoa(group.Count)))
@@ -53,6 +46,21 @@ func (evidence storedEvidence) reportCSV() ([]byte, error) {
 		return nil, err
 	}
 	return output.Bytes(), nil
+}
+
+func csvTLSFingerprint(port portObservation) string {
+	if port.TLSCertificate == nil {
+		return ""
+	}
+	return port.TLSCertificate.SHA256
+}
+
+func newSpreadsheetCSV(output *bytes.Buffer, header []string) *csv.Writer {
+	output.WriteString("\ufeff")
+	writer := csv.NewWriter(output)
+	writer.UseCRLF = true
+	_ = writer.Write(header)
+	return writer
 }
 
 func writeSpreadsheetRecord(writer *csv.Writer, fields []string) {

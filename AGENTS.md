@@ -19,6 +19,11 @@ Actualizado el 8 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.105
+
+- Comparar informes puede exportar un CSV con direcciones, cambios de puertos y observaciones de servicio y TLS. La consulta puede limitarse a una IPv6 secundaria y la terminal reproduce el archivo descargado.
+- Pasaron seis tandas en Windows y Kali, con 105 y 104 pruebas por tanda. Se cotejaron las diferencias del CSV con el JSON y una recompilación con caché vacía reprodujo los ZIP y el manifiesto.
+
 ### Candidato local rc.104
 
 - Evidencias ofrece el inventario CSV con puertos, equipos, recuentos agrupados y huellas TLS. La terminal produce los mismos bytes con `-report-csv`.

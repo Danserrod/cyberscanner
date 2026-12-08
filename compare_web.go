@@ -22,7 +22,7 @@ type comparisonReport struct {
 type comparisonPage struct {
 	reportList
 	BaseID, CurrentID, Query, Error string
-	Target, PDFURL, JSONURL         string
+	Target, PDFURL, JSONURL, CSVURL string
 	Previous, Next                  int
 	BaseReport, CurrentReport       comparisonReport
 	Result                          *inventoryComparison
@@ -44,7 +44,7 @@ func (a *app) compareReports(w http.ResponseWriter, r *http.Request) {
 	requestErr := errors.Join(filterErr, numberErr, targetErr)
 	format := query.Get("formato")
 	canCompare := page.BaseID != "" && page.CurrentID != "" && page.BaseID != page.CurrentID
-	isDownload := canCompare && requestErr == nil && !query.Has("pagina") && (format == "pdf" || format == "json")
+	isDownload := canCompare && requestErr == nil && !query.Has("pagina") && (format == "pdf" || format == "json" || format == "csv")
 	var comparison storedComparison
 	var compareErr error
 	if isDownload {
@@ -106,6 +106,7 @@ func (a *app) compareReports(w http.ResponseWriter, r *http.Request) {
 	page.Result = &comparison.Result
 	link := comparisonLink(base.ID, current.ID, target)
 	page.PDFURL, page.JSONURL = link+"&formato=pdf", link+"&formato=json"
+	page.CSVURL = link + "&formato=csv"
 	renderPage(w, http.StatusOK, "compare.html", page)
 }
 
@@ -114,13 +115,22 @@ func downloadComparison(w http.ResponseWriter, comparison storedComparison, targ
 	if target.IsValid() {
 		name += "-" + strings.ReplaceAll(target.String(), ":", "-")
 	}
-	if format == "pdf" {
+	switch format {
+	case "pdf":
 		data, err := comparisonPDF(comparison.Base, comparison.Current, comparison.Result, target)
 		if err != nil {
 			serverError(w, err)
 			return
 		}
 		downloadPDF(w, name+".pdf", data)
+		return
+	case "csv":
+		data, err := comparisonCSV(comparison.Base, comparison.Current, comparison.Result, target)
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		downloadAttachment(w, name+".csv", "text/csv; charset=utf-8", data)
 		return
 	}
 	data, err := comparisonJSON(comparison.Base, comparison.Current, comparison.Result, target)

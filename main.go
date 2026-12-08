@@ -69,10 +69,11 @@ func main() {
 	flag.StringVar(&queries.ReportJSON, "report-json", "", "identificador del informe que se exportará como inventario JSON")
 	flag.StringVar(&queries.ReportCSV, "report-csv", "", "identificador del informe que se exportará como inventario CSV")
 	flag.StringVar(&queries.ReportPDF, "report-pdf", "", "identificador del informe que se exportará como PDF")
-	flag.StringVar(&queries.OutputPath, "report-out", "", "archivo nuevo para exportar informes o generar un PDF de comparación")
+	flag.StringVar(&queries.OutputPath, "report-out", "", "archivo nuevo para exportar informes o comparaciones")
 	flag.StringVar(&queries.Base, "compare-base", "", "identificador del informe base para comparar")
 	flag.StringVar(&queries.Current, "compare-with", "", "identificador del segundo informe para comparar")
 	flag.BoolVar(&queries.ComparePDF, "compare-pdf", false, "generar la comparación en PDF")
+	flag.BoolVar(&queries.CompareCSV, "compare-csv", false, "generar la comparación en CSV")
 	flag.StringVar(&queries.Address, "compare-ip", "", "limitar la comparación a una dirección IP")
 	var imports xmlPaths
 	flag.Var(&imports, "import-xml", "importar un XML local de Nmap; repite la opción para un lote")

@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.105 · 2026-12-08
+
+- La comparación de informes se puede descargar en CSV. Incluye la IP elegida, las direcciones que solo figuran en uno de los informes y las diferencias de puertos, servicios y certificados.
+
 ## v0.1.0-rc.104 · 2026-12-08
 
 - El inventario se puede descargar en CSV desde Evidencias o con `-report-csv`. Incluye los puertos, los recuentos agrupados y las huellas TLS observadas.
