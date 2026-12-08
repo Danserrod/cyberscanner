@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.107 · 2026-12-08
+
+- El verificador de paquetes acepta `--full` para activar toda la batería funcional disponible. Conserva los indicadores individuales para comprobar candidatos anteriores.
+
 ## v0.1.0-rc.106 · 2026-12-08
 
 - Seguimiento de equipos ofrece un CSV con una fila por observación de la página actual al consultar por IP y una fila por dirección observada al consultar por nombre. El archivo conserva el número de informes que no se pudieron verificar.

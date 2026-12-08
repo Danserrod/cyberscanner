@@ -19,6 +19,12 @@ Actualizado el 8 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.107
+
+- `--full` ejecuta la batería funcional completa del verificador. El modo individual sigue disponible para reproducir una comprobación o verificar candidatos anteriores.
+- Windows y Kali emitieron actas completas equivalentes. Pasaron seis tandas en cada plataforma, con 105 y 104 pruebas por tanda. Se reprodujeron ambos ZIP y el manifiesto con caché vacía.
+- Con paquetes de las versiones 30, 77, 87, 97, 100 y 103 se crearon copias ficticias y se recuperaron en Windows y Kali. Se verificaron los bytes antes de abrirlas, la migración al esquema 17, el plazo de caducidad y la protección guardada cuando correspondía. Actas en `qa/rc107`.
+
 ### Candidato local rc.106
 
 - Seguimiento de equipos ofrece un CSV por IP o nombre exacto. Conserva la página, la fecha de referencia, el informe anterior y el recuento de informes que no se pudieron verificar.

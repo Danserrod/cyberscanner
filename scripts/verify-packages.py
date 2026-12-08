@@ -1222,33 +1222,42 @@ def main():
     parser.add_argument("--version", required=True, help="versión del candidato")
     parser.add_argument("--previous", type=Path, help="carpeta del candidato anterior para probar la recuperación")
     parser.add_argument("--previous-version", help="versión del candidato anterior")
-    parser.add_argument("--retention-removal", action="store_true", help="verificar la retirada manual en el candidato")
-    parser.add_argument("--retention-protection", action="store_true", help="verificar los enlaces de protección y la retirada manual")
-    parser.add_argument("--retention-revisions", action="store_true", help="invalidar la retirada y el archivo al cambiar una huella con el mismo tamaño")
-    parser.add_argument("--retention-saved-copy", action="store_true", help="guardar y revisar una copia de caducidad verificada")
-    parser.add_argument("--retention-save-local", action="store_true", help="guardar una copia de caducidad en el volumen del historial")
-    parser.add_argument("--retention-holds", action="store_true", help="verificar protecciones de caducidad guardadas y su recuperación")
-    parser.add_argument("--retention-hold-details", action="store_true", help="guardar y quitar protecciones desde los detalles del registro")
-    parser.add_argument("--retention-hold-export", action="store_true", help="cotejar la lista JSON de protecciones entre navegador y terminal")
-    parser.add_argument("--inventory-csv", action="store_true", help="cotejar inventario CSV entre navegador, terminal y archivo")
-    parser.add_argument("--comparison-csv", action="store_true", help="cotejar comparación CSV completa y limitada a IPv6")
-    parser.add_argument("--host-csv", action="store_true", help="cotejar el seguimiento CSV por IP y nombre")
-    parser.add_argument("--retention-suggestion", action="store_true", help="verificar el plazo sugerido al reiniciar y recuperar una copia")
     parser.add_argument("--source", type=Path, help="raíz de la fuente para cotejar la documentación y los ejemplos")
-    parser.add_argument("--backup-zip", action="store_true", help="verificar las copias ZIP completas y selectivas")
-    parser.add_argument("--backup-zip-direct", action="store_true", help="verificar también la recuperación directa de los ZIP")
-    parser.add_argument("--backup-zip-browser", action="store_true", help="verificar la recuperación de los ZIP desde navegador y terminal")
-    parser.add_argument("--backup-receipt", action="store_true", help="cotejar el acta web de la copia con la terminal")
-    parser.add_argument("--save-recovery", action="store_true", help="guardar sin abrir y recuperar tras reiniciar")
-    parser.add_argument("--export-recovery", action="store_true", help="descargar una recuperación guardada, incluidos cambios del WAL")
-    parser.add_argument("--verify-recovery", action="store_true", help="verificar las evidencias de una recuperación guardada y descargar su acta")
-    parser.add_argument("--recovery-pages", action="store_true", help="verificar la paginación y el acceso a una copia anterior")
-    parser.add_argument("--recovery-search", action="store_true", help="buscar copias por nombre, SHA-256 e identificador")
-    parser.add_argument("--recovery-active", action="store_true", help="guardar y revisar copias mientras otra sesión está abierta")
-    parser.add_argument("--restore-only", action="store_true", help="preparar copias por terminal sin abrir el historial")
-    parser.add_argument("--recovery-name", action="store_true", help="nombrar y buscar copias sin modificar el SQLite")
-    parser.add_argument("--recovery-index", action="store_true", help="cotejar la lista de copias recuperadas entre navegador y terminal")
+    parser.add_argument("--full", action="store_true", help="activar todas las comprobaciones funcionales adicionales")
+    checks = parser.add_argument_group("comprobaciones funcionales adicionales")
+    features = {
+        "retention-removal": "verificar la retirada manual en el candidato",
+        "retention-protection": "verificar los enlaces de protección y la retirada manual",
+        "retention-revisions": "invalidar la retirada y el archivo al cambiar una huella con el mismo tamaño",
+        "retention-saved-copy": "guardar y revisar una copia de caducidad verificada",
+        "retention-save-local": "guardar una copia de caducidad en el volumen del historial",
+        "retention-holds": "verificar protecciones de caducidad guardadas y su recuperación",
+        "retention-hold-details": "guardar y quitar protecciones desde los detalles del registro",
+        "retention-hold-export": "cotejar la lista JSON de protecciones entre navegador y terminal",
+        "retention-suggestion": "verificar el plazo sugerido al reiniciar y recuperar una copia",
+        "inventory-csv": "cotejar inventario CSV entre navegador, terminal y archivo",
+        "comparison-csv": "cotejar comparación CSV completa y limitada a IPv6",
+        "host-csv": "cotejar el seguimiento CSV por IP y nombre",
+        "backup-zip": "verificar las copias ZIP completas y selectivas",
+        "backup-zip-direct": "verificar también la recuperación directa de los ZIP",
+        "backup-zip-browser": "verificar la recuperación de los ZIP desde navegador y terminal",
+        "backup-receipt": "cotejar el acta web de la copia con la terminal",
+        "save-recovery": "guardar sin abrir y recuperar tras reiniciar",
+        "export-recovery": "descargar una recuperación guardada, incluidos cambios del WAL",
+        "verify-recovery": "verificar las evidencias de una recuperación guardada y descargar su acta",
+        "recovery-pages": "verificar la paginación y el acceso a una copia anterior",
+        "recovery-search": "buscar copias por nombre, SHA-256 e identificador",
+        "recovery-active": "guardar y revisar copias mientras otra sesión está abierta",
+        "restore-only": "preparar copias por terminal sin abrir el historial",
+        "recovery-name": "nombrar y buscar copias sin modificar el SQLite",
+        "recovery-index": "cotejar la lista de copias recuperadas entre navegador y terminal",
+    }
+    for option, description in features.items():
+        checks.add_argument("--" + option, action="store_true", help=description)
     args = parser.parse_args()
+    if args.full:
+        for option in features:
+            setattr(args, option.replace("-", "_"), True)
     if bool(args.previous) != bool(args.previous_version):
         parser.error("Usa --previous y --previous-version juntos.")
     platform = "windows" if sys.platform == "win32" else "linux"
