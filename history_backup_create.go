@@ -16,29 +16,57 @@ func createHistoryBackup(ctx context.Context, sourceDir, destination string) (ba
 	if err := ctx.Err(); err != nil {
 		return backupVerification{}, err
 	}
-	source, err := filepath.Abs(filepath.Join(sourceDir, historyFilename))
+	source, err := openHistoryBackupSource(sourceDir)
 	if err != nil {
 		return backupVerification{}, err
 	}
-	info, err := os.Stat(source)
-	if err != nil {
-		return backupVerification{}, fmt.Errorf("leer el historial: %w", err)
-	}
-	if !info.Mode().IsRegular() {
-		return backupVerification{}, errors.New("el historial no es un archivo SQLite")
-	}
+	defer source.db.Close()
 	return saveHistoryBackup(ctx, destination, func(pending string) error {
-		// El historial de origen se abre en modo lectura. SQLite escribe la instantánea en otra carpeta.
-		db, err := sql.Open("sqlite", historyReadOnlyDSN(source))
-		if err != nil {
-			return err
-		}
-		defer db.Close()
-		if _, err := db.ExecContext(ctx, `VACUUM INTO ?`, pending); err != nil {
+		if err := writeHistorySnapshot(ctx, source.db, pending); err != nil {
 			return fmt.Errorf("crear una instantánea del historial: %w", err)
 		}
 		return nil
 	})
+}
+
+func openHistoryBackupSource(sourceDir string) (*historyStore, error) {
+	source, err := filepath.Abs(filepath.Join(sourceDir, historyFilename))
+	if err != nil {
+		return nil, err
+	}
+	info, err := os.Stat(source)
+	if err != nil {
+		return nil, fmt.Errorf("leer el historial: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return nil, errors.New("el historial no es un archivo SQLite")
+	}
+	db, err := sql.Open("sqlite", historyReadOnlyDSN(source))
+	if err != nil {
+		return nil, err
+	}
+	return &historyStore{db: db, path: source}, nil
+}
+
+func saveLocalHistoryBackup(ctx context.Context, directory string) (recoveryIndexEntry, error) {
+	if err := ctx.Err(); err != nil {
+		return recoveryIndexEntry{}, err
+	}
+	source, err := openHistoryBackupSource(directory)
+	if err != nil {
+		return recoveryIndexEntry{}, err
+	}
+	defer source.db.Close()
+	recovery := browserRecovery{root: filepath.Join(filepath.Dir(source.path), "recuperaciones")}
+	id, err := recovery.saveFullHistory(ctx, source)
+	if err != nil {
+		return recoveryIndexEntry{}, err
+	}
+	entry, err := recovery.find(id)
+	if err != nil {
+		return recoveryIndexEntry{}, err
+	}
+	return entry.indexEntry(), nil
 }
 
 func saveHistoryBackup(ctx context.Context, destination string, snapshot func(string) error) (backupVerification, error) {

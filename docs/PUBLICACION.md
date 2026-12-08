@@ -8,7 +8,7 @@ Desde la carpeta del proyecto, con PowerShell 7 y Go instalados, ejecuta:
 go mod verify
 go test ./...
 go vet ./...
-$version = 'v0.1.0-rc.112'
+$version = 'v0.1.0-rc.113'
 pwsh -File ./scripts/package.ps1 -Version $version -OutputDirectory "./dist/paquetes/$version"
 ```
 
@@ -42,7 +42,7 @@ Si el binario viene de una carpeta compartida con VirtualBox, ejecuta las tandas
 Con Python 3.11 o posterior, pasa al verificador la carpeta que contiene ambos ZIP y su manifiesto. Ejecuta el recorrido en cada plataforma de la matriz.
 
 ```sh
-python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.112 --version v0.1.0-rc.112 --previous dist/paquetes/v0.1.0-rc.111 --previous-version v0.1.0-rc.111 --full --source .
+python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.113 --version v0.1.0-rc.113 --previous dist/paquetes/v0.1.0-rc.112 --previous-version v0.1.0-rc.112 --full --source .
 ```
 
 Coteja el candidato con la batería completa mediante `--full`. Las opciones individuales de esta sección permiten repetir una comprobación concreta junto con el recorrido básico. `--source` y la comparación con el paquete anterior necesitan las rutas correspondientes.
@@ -88,6 +88,8 @@ Con `--retention-removal`, verifica la retirada manual en un historial ficticio.
 `--recovery-active` comprueba que guardar, verificar y descargar copias mantenga disponible la sesión recuperada que ya está abierta. También comprueba que abrir una segunda sesión siga requiriendo cerrar la anterior.
 
 `--backup-save-local` comprueba el guardado directo de una copia local, su procedencia y sus evidencias. Prueba también el rechazo de una discrepancia mientras sigue abierta otra recuperación.
+
+`--backup-save-local-cli` comprueba la constancia de la copia de terminal frente al listado y el rechazo de evidencias modificadas o de un historial ausente.
 
 `--restore-only` prueba la preparación por terminal de un ZIP, un SQLite y una carpeta de respaldo. Comprueba los bytes antes de abrir la copia y que un rechazo o reintento conserve el destino y el respaldo.
 

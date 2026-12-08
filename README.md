@@ -122,7 +122,7 @@ El resumen muestra el número de informes guardados, cuánto ocupan sus HTML y X
 
 En **Historial → Copia del historial**, pulsa **Descargar copia del historial**. El archivo SQLite incluye los informes, las ejecuciones y los perfiles guardados hasta ese momento. Si hay un escaneo activo, espera a que cierre para que su resultado entre en la copia.
 
-**Guardar copia local verificada** crea una instantánea completa directamente en **Copias recuperadas**, comprueba sus evidencias y registra la huella SHA-256. La copia queda disponible para abrirla o exportarla en ZIP.
+**Guardar copia local verificada** crea una instantánea completa directamente en **Copias recuperadas**, comprueba sus evidencias y registra la huella SHA-256. La copia queda disponible para abrirla o exportarla en ZIP. Desde terminal, `-save-local-backup` prepara la misma copia y devuelve sus datos en JSON, con el identificador, el tamaño y la huella de origen.
 
 Desde la terminal puedes crear la copia con `-backup-dir "ruta-de-la-carpeta-nueva"`. Usa `-data-dir` para indicar el historial de origen. La carpeta nueva contiene `historial.db` y `SHA256SUMS`.
 

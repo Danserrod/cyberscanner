@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.113 · 2026-12-08
+
+- `-save-local-backup` guarda una copia completa verificada en Copias recuperadas. Devuelve los datos de la copia en el mismo formato que una entrada de `-list-recoveries`.
+
 ## v0.1.0-rc.112 · 2026-12-08
 
 - Si dos instancias intentan guardar un nombre distinto para la misma copia, solo se aplica el primer cambio. La otra instancia conserva el nombre guardado y puede volver a consultarlo antes de editar.

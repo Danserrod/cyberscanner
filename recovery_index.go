@@ -41,6 +41,13 @@ func (entry recoveryEntry) matchesQuery(term string) bool {
 		(entry.Origin != nil && (strings.Contains(strings.ToLower(entry.Origin.Name), term) || strings.Contains(entry.Origin.SHA256, term)))
 }
 
+func (entry recoveryEntry) indexEntry() recoveryIndexEntry {
+	return recoveryIndexEntry{
+		ID: entry.ID, RecoveredAtUTC: entry.recoveredAt(), Bytes: entry.DBBytes,
+		Label: entry.Label, Origin: entry.Origin,
+	}
+}
+
 func (recovery *browserRecovery) recoveryIndexJSON(ctx context.Context, query string) ([]byte, error) {
 	term, err := parseRecoveryQuery(query)
 	if err != nil {
@@ -61,10 +68,7 @@ func (recovery *browserRecovery) recoveryIndexJSON(ctx context.Context, query st
 		}
 		entry.loadMetadata()
 		if entry.matchesQuery(term) {
-			index.Recoveries = append(index.Recoveries, recoveryIndexEntry{
-				ID: entry.ID, RecoveredAtUTC: entry.recoveredAt(), Bytes: entry.DBBytes,
-				Label: entry.Label, Origin: entry.Origin,
-			})
+			index.Recoveries = append(index.Recoveries, entry.indexEntry())
 		}
 	}
 	index.Matched = len(index.Recoveries)

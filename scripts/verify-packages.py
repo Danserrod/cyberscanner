@@ -717,7 +717,7 @@ def exercise_active_recovery(candidate, root):
                 "La segunda copia no quedó disponible para abrir.")
 
 
-def exercise_save_full_history(candidate, root):
+def exercise_save_full_history(candidate, root, check_cli=False):
     data = root / "historial principal"
     copies = data / "recuperaciones"
     database = data / "historial.db"
@@ -755,12 +755,28 @@ def exercise_save_full_history(candidate, root):
                 "La copia local perdió la evidencia verificada.")
         protections = json.loads(command(candidate, "-data-dir", local, "-list-retention-holds"))
         require(protections["protections"][0]["id"] == report["id"], "La copia local perdió la protección guardada.")
+        installed = {earlier, local}
+        if check_cli:
+            absent = root / "historial inexistente"
+            command(candidate, "-data-dir", absent, "-save-local-backup", status=1)
+            require(not absent.exists(), "Intentar el guardado creó un historial que faltaba.")
+            command(candidate, "-data-dir", data, "-save-local-backup", "-list-recoveries", status=1)
+            receipt = json.loads(command(candidate, "-data-dir", data, "-save-local-backup"))
+            installed.add(copies / receipt["id"])
+            copy = copies / receipt["id"] / "historial.db"
+            require(receipt["origin"]["sha256"] == sha256(copy) and receipt["bytes"] == copy.stat().st_size,
+                    "La constancia de terminal perdió la huella o el tamaño.")
+            index = json.loads(command(candidate, "-data-dir", data, "-list-recoveries", "-recovery-query", receipt["id"]))
+            require(index["recoveries"] == [receipt], "La copia de terminal no figura con los mismos datos en la lista.")
+            require(link in request(base), "Guardar desde terminal cerró la sesión anterior.")
         require(sha256(database) == original_digest, "Guardar la copia local modificó el historial de origen.")
 
         with closing(sqlite3.connect(database)) as db, db:
             db.execute("UPDATE imports SET original_xml = ? WHERE id = ?", (b"XML ficticio cambiado", report["id"]))
         refused = request(save, form=form, status=422)
-        require(b"guardada sin abrir." not in refused and set(copies.iterdir()) == {earlier, local},
+        if check_cli:
+            command(candidate, "-data-dir", data, "-save-local-backup", status=1)
+        require(b"guardada sin abrir." not in refused and set(copies.iterdir()) == installed,
                 "La comprobación de evidencias dejó instalada una copia incompleta.")
         require(link in request(base), "Rechazar la copia local cerró la sesión anterior.")
 
@@ -1368,6 +1384,7 @@ def main():
         "recovery-search": "buscar copias por nombre, SHA-256 e identificador",
         "recovery-active": "guardar y revisar copias mientras otra sesión está abierta",
         "backup-save-local": "guardar y verificar una copia completa directamente en el historial",
+        "backup-save-local-cli": "guardar una copia completa desde terminal y comprobar su constancia",
         "restore-only": "preparar copias por terminal sin abrir el historial",
         "recovery-name": "nombrar y buscar copias sin modificar el SQLite",
         "recovery-name-concurrent": "comprobar cambios simultáneos de nombre desde dos instancias",
@@ -1409,8 +1426,8 @@ def main():
                                        args.verify_recovery, args.recovery_pages, args.recovery_search)
             if args.recovery_active:
                 exercise_active_recovery(candidate, root / "recuperación mientras otra está abierta")
-            if args.backup_save_local:
-                exercise_save_full_history(candidate, root / "guardar copia completa local")
+            if args.backup_save_local or args.backup_save_local_cli:
+                exercise_save_full_history(candidate, root / "guardar copia completa local", args.backup_save_local_cli)
             if args.restore_only:
                 exercise_restore_only(candidate, root / "preparación por terminal")
             if args.recovery_name:
@@ -1473,7 +1490,8 @@ def main():
                       "recuperaciones_paginadas": args.recovery_pages or args.recovery_search,
                       "recuperaciones_buscadas": args.recovery_search,
                       "recuperaciones_con_sesion_abierta": args.recovery_active,
-                      "copia_completa_guardada_localmente": args.backup_save_local,
+                      "copia_completa_guardada_localmente": args.backup_save_local or args.backup_save_local_cli,
+                      "copia_local_desde_terminal": args.backup_save_local_cli,
                       "recuperacion_terminal_sin_abrir": args.restore_only,
                       "recuperacion_con_nombre": args.recovery_name,
                       "nombre_concurrente_protegido": args.recovery_name_concurrent,

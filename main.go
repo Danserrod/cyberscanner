@@ -29,6 +29,7 @@ func main() {
 	auditHistory := flag.Bool("audit-history", false, "verificar las huellas de las evidencias del historial en JSON")
 	auditLimit := flag.Int("audit-limit", 0, "máximo de discrepancias detalladas con -audit-history; 0 muestra todas")
 	backupDir := flag.String("backup-dir", "", "crear una copia SQLite y su SHA-256 en una carpeta nueva")
+	saveLocalBackup := flag.Bool("save-local-backup", false, "guardar y verificar una copia completa en Copias recuperadas")
 	restore := flag.String("restore", "", "recuperar una copia SQLite, una carpeta de respaldo o un ZIP en un destino nuevo con -data-dir")
 	restoreOnly := flag.Bool("restore-only", false, "guardar y validar la copia con -restore sin abrir una sesión")
 	listRecoveries := flag.Bool("list-recoveries", false, "listar las copias recuperadas del historial en JSON")
@@ -125,7 +126,7 @@ func main() {
 	operations := 0
 	for _, requested := range []bool{
 		hostHistoryRequested, profilesRequested, retentionRequested, runsRequested, evidenceRequested, queriesRequested, len(imports) != 0,
-		*auditHistory, *backupDir != "", *verifyBackup != "", *restore != "", *listRecoveries, *listRetentionHolds,
+		*auditHistory, *backupDir != "", *saveLocalBackup, *verifyBackup != "", *restore != "", *listRecoveries, *listRetentionHolds,
 	} {
 		if requested {
 			operations++
@@ -135,7 +136,7 @@ func main() {
 		log.Fatal("Usa las operaciones de terminal en comandos separados. Consulta -help.")
 	}
 	needsDataDir := hostHistoryRequested || profilesRequested || retentionRequested || runsRequested || evidenceOptions.exports() ||
-		queriesRequested || len(imports) != 0 || *auditHistory || *backupDir != "" || *listRecoveries || *listRetentionHolds
+		queriesRequested || len(imports) != 0 || *auditHistory || *backupDir != "" || *saveLocalBackup || *listRecoveries || *listRetentionHolds
 	if needsDataDir && *dataDir == "" {
 		*dataDir, err = defaultDataDir()
 		if err != nil {
@@ -259,6 +260,22 @@ func main() {
 			log.Fatal(err)
 		}
 		fmt.Printf("Copia guardada en %s.\nSHA-256 %s\n", *backupDir, details.SHA256)
+		return
+	}
+	if *saveLocalBackup {
+		entry, err := saveLocalHistoryBackup(ctx, *dataDir)
+		if err != nil {
+			if errors.Is(err, context.Canceled) {
+				log.Fatal("Copia cancelada.")
+			}
+			if historyStorageFull(err) {
+				log.Fatal(recoveryStorageFullMessage)
+			}
+			log.Fatal(err)
+		}
+		if err := json.NewEncoder(os.Stdout).Encode(entry); err != nil {
+			log.Fatal(err)
+		}
 		return
 	}
 	if *verifyBackup != "" {
