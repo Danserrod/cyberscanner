@@ -5,21 +5,22 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/url"
 	"time"
 )
 
 type historyCLIOptions struct {
-	List                   bool
-	Query, From, To, Ports string
-	Page                   string
-	BySize                 bool
-	Base, Current          string
-	Address                string
-	ReportPDF, ReportJSON  string
-	ComparePDF             bool
-	OutputPath             string
+	List                             bool
+	Query, From, To, Ports           string
+	Page                             string
+	BySize                           bool
+	Base, Current                    string
+	Address                          string
+	ReportPDF, ReportJSON, ReportCSV string
+	ComparePDF                       bool
+	OutputPath                       string
 }
 
 type historyReportListItem struct {
@@ -32,7 +33,7 @@ type historyReportListItem struct {
 }
 
 func (options historyCLIOptions) requested() bool {
-	return options.List || options.hasListFilters() || options.ReportPDF != "" || options.ReportJSON != "" || options.OutputPath != "" || options.comparisonRequested()
+	return options.List || options.hasListFilters() || options.ReportPDF != "" || options.ReportJSON != "" || options.ReportCSV != "" || options.OutputPath != "" || options.comparisonRequested()
 }
 
 func (options historyCLIOptions) hasListFilters() bool {
@@ -44,13 +45,23 @@ func (options historyCLIOptions) comparisonRequested() bool {
 }
 
 func (options historyCLIOptions) write(ctx context.Context, output io.Writer, directory string) error {
-	exportID := options.ReportPDF
-	export := storedEvidence.reportPDF
-	if options.ReportJSON != "" {
-		if exportID != "" {
-			return errors.New("Usa -report-pdf y -report-json en comandos separados.")
+	var exportID, exportFlag string
+	var export func(storedEvidence) ([]byte, error)
+	for _, format := range []struct {
+		id, flag string
+		encode   func(storedEvidence) ([]byte, error)
+	}{
+		{options.ReportPDF, "-report-pdf", storedEvidence.reportPDF},
+		{options.ReportJSON, "-report-json", storedEvidence.reportJSON},
+		{options.ReportCSV, "-report-csv", storedEvidence.reportCSV},
+	} {
+		if format.id == "" {
+			continue
 		}
-		exportID, export = options.ReportJSON, storedEvidence.reportJSON
+		if exportID != "" {
+			return fmt.Errorf("Usa %s y %s en comandos separados.", exportFlag, format.flag)
+		}
+		exportID, exportFlag, export = format.id, format.flag, format.encode
 	}
 	if options.List && (options.comparisonRequested() || exportID != "") ||
 		exportID != "" && options.comparisonRequested() {
@@ -60,7 +71,7 @@ func (options historyCLIOptions) write(ctx context.Context, output io.Writer, di
 		return errors.New("Usa los filtros de informes junto con -list-reports.")
 	}
 	if options.OutputPath != "" && exportID == "" && !options.ComparePDF {
-		return errors.New("Usa -report-out junto con -report-pdf, -report-json o -compare-pdf.")
+		return errors.New("Usa -report-out junto con -report-pdf, -report-json, -report-csv o -compare-pdf.")
 	}
 	if options.comparisonRequested() && (options.Base == "" || options.Current == "" || options.Base == options.Current) {
 		return errors.New("Indica dos informes diferentes con -compare-base y -compare-with.")

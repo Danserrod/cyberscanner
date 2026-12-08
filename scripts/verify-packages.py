@@ -1,6 +1,7 @@
 """Comprueba los archivos de un candidato y recorre su binario nativo con inventarios ficticios."""
 
 import argparse
+import csv
 from contextlib import closing, contextmanager
 import datetime
 import hashlib
@@ -302,7 +303,7 @@ def exercise_backup_receipt(candidate, root):
             "Descargar el acta abrió un historial recuperado.")
 
 
-def exercise_candidate(candidate, root, backup_zip=None):
+def exercise_candidate(candidate, root, backup_zip=None, check_inventory_csv=False):
     data = root / "historial de prueba"
     args = ("-data-dir", str(data))
     report_xml, comparison_xml = [candidate.parent / name for name in EXAMPLES]
@@ -334,6 +335,18 @@ def exercise_candidate(candidate, root, backup_zip=None):
         require(json.loads(command(candidate, "-verify-evidence", archive))["valid"], "No se verificaron las huellas del ZIP.")
         exported = command(candidate, *args, "-report-json", original)
         require(exported == request(f"/informes/{original}/inventario.json"), "El inventario web y el de terminal difieren.")
+        if check_inventory_csv:
+            path = root / "inventario exportado.csv"
+            raw = request(f"/informes/{original}/inventario.csv")
+            require(raw == command(candidate, *args, "-report-csv", original), "El CSV web y de terminal difieren.")
+            command(candidate, *args, "-report-csv", original, "-report-out", path)
+            require(path.read_bytes() == raw, "El CSV guardado no coincide con la descarga.")
+            command(candidate, *args, "-report-csv", original, "-report-out", path, status=1)
+            require(path.read_bytes() == raw, "Reintentar sustituyó el CSV guardado.")
+            observations = list(csv.DictReader(io.StringIO(raw.decode("utf-8-sig"))))
+            ports = [(row["protocolo"], int(row["puerto"])) for row in observations if row["tipo_fila"] == "puerto"]
+            expected = [(port["protocol"], port["number"]) for host in json.loads(exported)["hosts"] for port in host.get("ports", [])]
+            require(ports and ports == expected, "El CSV perdió puertos de la evidencia original.")
         with zipfile.ZipFile(archive) as bundle:
             require(exported == bundle.read("evidencias.json"), "El inventario difiere del que conserva el ZIP.")
         page = json.loads(command(candidate, *args, "-list-reports", "-report-page", "2"))
@@ -1178,6 +1191,7 @@ def main():
     parser.add_argument("--retention-holds", action="store_true", help="verificar protecciones de caducidad guardadas y su recuperación")
     parser.add_argument("--retention-hold-details", action="store_true", help="guardar y quitar protecciones desde los detalles del registro")
     parser.add_argument("--retention-hold-export", action="store_true", help="cotejar la lista JSON de protecciones entre navegador y terminal")
+    parser.add_argument("--inventory-csv", action="store_true", help="cotejar inventario CSV entre navegador, terminal y archivo")
     parser.add_argument("--retention-suggestion", action="store_true", help="verificar el plazo sugerido al reiniciar y recuperar una copia")
     parser.add_argument("--source", type=Path, help="raíz de la fuente para cotejar la documentación y los ejemplos")
     parser.add_argument("--backup-zip", action="store_true", help="verificar las copias ZIP completas y selectivas")
@@ -1213,7 +1227,7 @@ def main():
             require(command(candidate, "-version").decode().strip() == f"CyberScanner {args.version}",
                     "La versión del binario difiere de la anunciada.")
             exercise_clean_restart(candidate, root)
-            exercise_candidate(candidate, root, backup_zip)
+            exercise_candidate(candidate, root, backup_zip, args.inventory_csv)
             if backup_zip in ("direct", "browser"):
                 exercise_backup_rejection(candidate, root / "rechazo seguro de copias", backup_zip == "browser")
             if args.backup_receipt:
@@ -1256,6 +1270,7 @@ def main():
                       "recuperacion_rechaza_evidencia_modificada": True,
                       "copia_selectiva_verificada": True, "manifiesto_de_respaldo_verificado": True,
                       "inventario_json_coincide": True, "informes_paginados": True, "seguimiento_json_coincide": True,
+                      "inventario_csv_coincide": args.inventory_csv,
                       "limite_auditoria_conserva_totales": True, "auditoria_json_coincide": True,
                       "perfil_web_y_terminal_coinciden": True, "lista_y_zip_de_ejecuciones_coinciden": True,
                       "retirada_manual": args.retention_removal or args.retention_protection or args.retention_revisions or args.retention_saved_copy,

@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.104 · 2026-12-08
+
+- El inventario se puede descargar en CSV desde Evidencias o con `-report-csv`. Incluye los puertos, los recuentos agrupados y las huellas TLS observadas.
+
 ## v0.1.0-rc.103 · 2026-12-08
 
 - **Descargar lista JSON** exporta las protecciones guardadas de todas las páginas. `-list-retention-holds` genera el mismo archivo desde terminal.

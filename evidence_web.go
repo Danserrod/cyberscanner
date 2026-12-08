@@ -86,11 +86,15 @@ func (a *app) downloadEvidence(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *app) downloadReportJSON(w http.ResponseWriter, r *http.Request) {
+	a.downloadReportData(w, r, "json", "application/json", storedEvidence.reportJSON)
+}
+
+func (a *app) downloadReportData(w http.ResponseWriter, r *http.Request, extension, contentType string, encode func(storedEvidence) ([]byte, error)) {
 	evidence, err := a.history.evidence(r.Context(), r.PathValue("id"), false)
 	if respondLookupError(w, r, err) {
 		return
 	}
-	data, err := evidence.reportJSON()
+	data, err := encode(evidence)
 	switch {
 	case isArtifactError(err):
 		respondArtifactError(w, r, err)
@@ -99,12 +103,16 @@ func (a *app) downloadReportJSON(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		serverError(w, err)
 	default:
-		downloadJSON(w, "inventario-"+evidence.Entry.ID+".json", data)
+		downloadAttachment(w, "inventario-"+evidence.Entry.ID+"."+extension, contentType, data)
 	}
 }
 
 func downloadJSON(w http.ResponseWriter, filename string, data []byte) {
-	w.Header().Set("Content-Type", "application/json")
+	downloadAttachment(w, filename, "application/json", data)
+}
+
+func downloadAttachment(w http.ResponseWriter, filename, contentType string, data []byte) {
+	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": filename}))
 	w.Write(data)
 }

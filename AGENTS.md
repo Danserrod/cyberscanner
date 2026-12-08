@@ -19,6 +19,11 @@ Actualizado el 8 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.104
+
+- Evidencias ofrece el inventario CSV con puertos, equipos, recuentos agrupados y huellas TLS. La terminal produce los mismos bytes con `-report-csv`.
+- El inventario se cotejó con el JSON de origen y con los bytes guardados en disco. Pasaron seis tandas en Windows y Kali, con 104 y 103 pruebas por tanda. Una compilación con caché vacía reprodujo los ZIP y el manifiesto.
+
 ### Candidato local rc.103
 
 - Las protecciones guardadas se descargan en JSON desde Caducidad y se consultan con `-list-retention-holds`. El documento recoge los identificadores, las fechas UTC y las referencias histÃ³ricas.

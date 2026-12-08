@@ -145,6 +145,7 @@ func (a *app) handler() http.Handler {
 	routes.HandleFunc("GET /informes/{id}/descargar", a.withSession(a.downloadReport))
 	routes.HandleFunc("GET /informes/{id}/informe.pdf", a.withSession(a.downloadReportPDF))
 	routes.HandleFunc("GET /informes/{id}/inventario.json", a.withSession(a.downloadReportJSON))
+	routes.HandleFunc("GET /informes/{id}/inventario.csv", a.withSession(a.downloadReportCSV))
 	routes.HandleFunc("GET /informes/{id}/xml", a.withSession(a.downloadOriginal))
 	routes.HandleFunc("GET /informes/{id}/evidencias", a.withSession(a.viewEvidence))
 	routes.HandleFunc("GET /informes/{id}/evidencias.zip", a.withSession(a.downloadEvidence))

@@ -208,6 +208,8 @@ En **Historial**, pulsa **Evidencias** en la fila del informe. CyberScanner comp
 
 Usa **Descargar inventario JSON** en la página de evidencias o `-report-json ID -report-out "inventario.json"` para guardar el inventario normalizado directamente. La exportación comprueba la huella del XML y genera el mismo `evidencias.json` que el ZIP sin diagnóstico.
 
+**Descargar inventario CSV** y `-report-csv ID -report-out "inventario.csv"` ofrecen una tabla en UTF-8 separada por comas. La tabla incluye una fila por puerto observado, los recuentos agrupados y los equipos sin puertos detallados. Se verifica la huella del XML antes de descargar.
+
 **Descargar ZIP** entrega `informe.html`, `nmap/resultado.xml`, `evidencias.json` y `hashes.sha256`. El JSON incluye la versión del formato, las fechas disponibles y las observaciones de equipos, puertos y servicios. El manifiesto contiene las huellas de los archivos exportados. En **Historial → Verificar ZIP** puedes comprobar un paquete de hasta 20 MiB y consultar el resultado por archivo.
 
 Si el escaneo completado tiene diagnóstico guardado, puedes marcar **Incluir diagnóstico de Nmap** antes de descargar el ZIP. Esta opción añade al JSON el código de salida disponible y si se recortó el diagnóstico. Cuando hay mensajes guardados, añade también `nmap/diagnostico.txt`, su enlace en el HTML y su huella SHA-256.
