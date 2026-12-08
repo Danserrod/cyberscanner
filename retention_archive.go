@@ -52,20 +52,20 @@ func fingerprintArchiveCandidates(rows *sql.Rows, cutoff int64) (retentionTotals
 	if err := encoder.Encode(cutoff); err != nil {
 		return totals, "", err
 	}
+	var entry struct {
+		ID, Name                                  string
+		ReferenceAt, Report, Partial, Diagnostics int64
+		IsReport                                  bool
+		XMLHash, HTMLHash, PartialHash            string
+		LinkedReport, State, Diagnostic           string
+	}
 	for rows.Next() {
-		var entry struct {
-			ID, Name                                  string
-			ReferenceAt, Report, Partial, Diagnostics int64
-			IsReport                                  bool
-			XMLHash, HTMLHash, PartialHash            string
-			LinkedReport, State, Diagnostic           string
-		}
 		if err := rows.Scan(&entry.ID, &entry.Name, &entry.ReferenceAt, &entry.IsReport,
 			&entry.Report, &entry.Partial, &entry.Diagnostics, &entry.XMLHash, &entry.HTMLHash, &entry.PartialHash,
 			&entry.LinkedReport, &entry.State, &entry.Diagnostic); err != nil {
 			return totals, "", err
 		}
-		if err := encoder.Encode(entry); err != nil {
+		if err := encoder.Encode(&entry); err != nil {
 			return totals, "", err
 		}
 		if entry.IsReport {

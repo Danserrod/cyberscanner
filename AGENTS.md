@@ -19,6 +19,11 @@ Actualizado el 8 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.110
+
+- El cálculo de la revisión reutiliza una fila al recorrer la selección. En nueve mediciones sobre 60.000 informes y 60.000 ejecuciones ficticios, coincidió el JSON completo con rc.109. La mediana de la descarga bajó de 797 a 760 ms en Windows.
+- Pasaron seis tandas en Windows y Kali, con 105 y 104 pruebas por tanda. Se reprodujeron ambos ZIP y el manifiesto con caché vacía. Actas y mediciones en `qa/rc110`.
+
 ### Candidato local rc.109
 
 - Ejecuciones ofrece el CSV de todas las coincidencias e incluye la duración disponible, el estado, el nombre registrado y los datos de las evidencias. La terminal puede exportar la lista o una página.

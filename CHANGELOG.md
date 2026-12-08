@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.110 · 2026-12-08
+
+- La comprobación de caducidad reutiliza los datos temporales de cada fila al calcular la revisión. Conserva el valor de la revisión para selecciones idénticas.
+
 ## v0.1.0-rc.109 · 2026-12-08
 
 - Ejecuciones descarga una lista CSV con todas las coincidencias de los filtros. Conserva el nombre registrado, los tiempos en UTC, el estado, la duración conocida y los datos de las evidencias.
