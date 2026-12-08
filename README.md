@@ -146,6 +146,8 @@ Usa **Poner nombre** en una copia recuperada para identificarla en la lista y en
 
 Usa `-verify-recovery ID` para comprobar una copia guardada desde terminal mediante su identificador de `-list-recoveries`. El comando emite el acta JSON y devuelve un código de error si hay discrepancias. La instantánea incluye los cambios de SQLite ya confirmados.
 
+`-export-recovery ID -recovery-out RUTA` guarda esa instantánea como ZIP con su manifiesto SHA-256 en un archivo nuevo.
+
 Con una sesión recuperada abierta, puedes seguir guardando copias con **Recuperar sin abrir**, descargarlas o comprobar sus evidencias. La sesión abierta sigue disponible. Cierra esa sesión cuando quieras abrir otra.
 
 Después de seleccionar la copia, pulsa **Descargar acta de verificación (JSON)** para guardar la fecha UTC, el SHA-256 de la base, los recuentos y las discrepancias detectadas. El acta no restaura la copia ni incluye las evidencias. Si detecta ausencias o cambios, el resultado figura como `discrepancies` aunque el archivo se descargue correctamente. Una copia antigua con huellas no registradas indica `unrecorded_fingerprints` en vez de indicar que todas se comprobaron. El acta no es una firma digital ni acredita la procedencia de la copia.

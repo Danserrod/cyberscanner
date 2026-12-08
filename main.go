@@ -34,6 +34,8 @@ func main() {
 	restoreOnly := flag.Bool("restore-only", false, "guardar y validar la copia con -restore sin abrir una sesión")
 	listRecoveries := flag.Bool("list-recoveries", false, "listar las copias recuperadas del historial en JSON")
 	verifyRecovery := flag.String("verify-recovery", "", "verificar una copia recuperada por identificador y emitir el acta JSON")
+	exportRecovery := flag.String("export-recovery", "", "exportar una copia recuperada por identificador en ZIP")
+	recoveryOut := flag.String("recovery-out", "", "archivo ZIP nuevo para -export-recovery")
 	listRetentionHolds := flag.Bool("list-retention-holds", false, "listar las protecciones de caducidad guardadas en JSON")
 	recoveryQuery := flag.String("recovery-query", "", "filtrar -list-recoveries por nombre, SHA-256 de origen o identificador")
 	verifyBackup := flag.String("verify-backup", "", "verificar una copia SQLite, una carpeta de respaldo o un ZIP de CyberScanner y mostrar el SHA-256 de la base")
@@ -112,6 +114,9 @@ func main() {
 	if *recoveryQuery != "" && !*listRecoveries {
 		log.Fatal("Usa -recovery-query junto con -list-recoveries.")
 	}
+	if (*exportRecovery == "") != (*recoveryOut == "") {
+		log.Fatal("Usa -export-recovery y -recovery-out juntos.")
+	}
 	if *auditLimit < 0 || (*auditLimit > 0 && !*auditHistory) {
 		log.Fatal("Usa un límite no negativo con -audit-history.")
 	}
@@ -127,7 +132,8 @@ func main() {
 	operations := 0
 	for _, requested := range []bool{
 		hostHistoryRequested, profilesRequested, retentionRequested, runsRequested, evidenceRequested, queriesRequested, len(imports) != 0,
-		*auditHistory, *backupDir != "", *saveLocalBackup, *verifyBackup != "", *restore != "", *listRecoveries, *verifyRecovery != "", *listRetentionHolds,
+		*auditHistory, *backupDir != "", *saveLocalBackup, *verifyBackup != "", *restore != "",
+		*listRecoveries, *verifyRecovery != "", *exportRecovery != "", *listRetentionHolds,
 	} {
 		if requested {
 			operations++
@@ -138,7 +144,7 @@ func main() {
 	}
 	needsDataDir := hostHistoryRequested || profilesRequested || retentionRequested || runsRequested || evidenceOptions.exports() ||
 		queriesRequested || len(imports) != 0 || *auditHistory || *backupDir != "" || *saveLocalBackup ||
-		*listRecoveries || *verifyRecovery != "" || *listRetentionHolds
+		*listRecoveries || *verifyRecovery != "" || *exportRecovery != "" || *listRetentionHolds
 	if needsDataDir && *dataDir == "" {
 		*dataDir, err = defaultDataDir()
 		if err != nil {
@@ -178,6 +184,20 @@ func main() {
 		if details.Evidence.HasIssues() {
 			os.Exit(1)
 		}
+		return
+	}
+	if *exportRecovery != "" {
+		recovery := browserRecovery{root: filepath.Join(*dataDir, "recuperaciones")}
+		if err := recovery.exportZIP(ctx, *exportRecovery, *recoveryOut); err != nil {
+			if errors.Is(err, context.Canceled) {
+				log.Fatal("Exportación cancelada.")
+			}
+			if historyStorageFull(err) {
+				log.Fatal("No hay espacio suficiente para preparar o guardar el ZIP.")
+			}
+			log.Fatal(err)
+		}
+		fmt.Printf("Copia exportada en %s.\n", *recoveryOut)
 		return
 	}
 	if *listRetentionHolds {

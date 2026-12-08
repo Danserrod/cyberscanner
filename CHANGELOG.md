@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.115 · 2026-12-08
+
+- `-export-recovery ID -recovery-out RUTA` exporta una copia recuperada como ZIP con manifiesto SHA-256. Incluye los cambios confirmados en SQLite y falla si el destino ya existe.
+
 ## v0.1.0-rc.114 · 2026-12-08
 
 - `-verify-recovery ID` comprueba una copia guardada sin abrir otra sesión. El acta JSON incluye el identificador, la fecha, la huella de la instantánea y las discrepancias detectadas.

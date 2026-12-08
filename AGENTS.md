@@ -19,6 +19,11 @@ Actualizado el 8 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.115
+
+- `-export-recovery` genera el ZIP de una copia recuperada y solo lo instala si el archivo de destino sigue libre. La instantánea incorpora cambios confirmados en SQLite y coincide con la descarga web.
+- Pasaron seis tandas en Windows y Kali, con 106 y 105 pruebas por tanda. En cada plataforma, dos procesos compitieron por el mismo destino durante 36 exportaciones y se emitieron 12 actas con escrituras simultáneas. También se copiaron y abrieron los historiales ficticios de rc.30, rc.87 y rc.103 sin cambiar los originales. Paquetes en `dist/paquetes/v0.1.0-rc.115` y actas en `qa/rc115`.
+
 ### Candidato local rc.114
 
 - `-verify-recovery` emite el acta de una copia guardada sin iniciar otra sesión. La instantánea incorpora cambios confirmados en el WAL y la terminal devuelve un estado de error cuando detecta una discrepancia.
