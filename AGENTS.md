@@ -19,6 +19,11 @@ Actualizado el 8 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.112
+
+- Las instancias coordinan los cambios de nombre en las copias recuperadas. Un formulario anterior conserva el primer cambio confirmado. Windows vuelve a intentar el reemplazo si el archivo del nombre está abierto brevemente.
+- La prueba nativa de rc.111 reprodujo que dos instancias aceptaban el mismo nombre anterior. Con rc.112, doce cambios simultáneos por plataforma conservaron un solo resultado y la huella del SQLite. Pasaron seis tandas en Windows y Kali, con 106 y 105 pruebas por tanda. Se reprodujeron los ZIP y el manifiesto.
+
 ### Candidato local rc.111
 
 - **Guardar copia local verificada** escribe una instantánea completa en el volumen del historial. Comprueba los datos antes de instalarla y registra su origen y SHA-256. Tanto el guardado como el rechazo por una evidencia modificada conservan las sesiones recuperadas ya abiertas.

@@ -128,6 +128,7 @@ func (a *app) renderBackupResult(w http.ResponseWriter, r *http.Request, status 
 		if a.recovery.mu.TryLock() {
 			if a.recovery.active != nil {
 				activeEntry := a.recovery.active.entry
+				activeEntry.Label = readRecoveryLabel(activeEntry.Folder)
 				page.Active = &activeEntry
 				page.OpenURL = a.recovery.active.app.launchURL()
 			}

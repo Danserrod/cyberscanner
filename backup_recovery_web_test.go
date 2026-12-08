@@ -21,6 +21,45 @@ type recoveryTestInput struct {
 	beforeRead func()
 }
 
+func TestRecoveryRenameHonorsOtherInstanceLock(t *testing.T) {
+	t.Parallel()
+	first := browserRecovery{root: t.TempDir()}
+	second := browserRecovery{root: first.root}
+	entry, err := first.newEntry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(entry.Folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(entry.Folder, historyFilename), []byte("historial ficticio"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	lock, err := os.OpenFile(filepath.Join(first.root, recoveryNamesLock), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+	if err := tryFileLock(lock); err != nil {
+		t.Fatal(err)
+	}
+	if err := second.rename(entry.ID, "", "Nombre en espera"); !errors.Is(err, errRecoveryBusy) {
+		t.Fatalf("se esperaba un conflicto mientras la otra instancia tiene el bloqueo: %v", err)
+	}
+	if err := lock.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := first.rename(entry.ID, "", "Nombre guardado"); err != nil {
+		t.Fatal(err)
+	}
+	if err := second.rename(entry.ID, "", "Nombre obsoleto"); !errors.Is(err, errRecoveryRenamed) {
+		t.Fatalf("se esperaba un conflicto con el nombre guardado: %v", err)
+	}
+	if got := readRecoveryLabel(entry.Folder); got != "Nombre guardado" {
+		t.Fatalf("se reemplazó el nombre guardado: %q", got)
+	}
+}
+
 func (input *recoveryTestInput) Read(buffer []byte) (int, error) {
 	if callback := input.beforeRead; callback != nil {
 		input.beforeRead = nil

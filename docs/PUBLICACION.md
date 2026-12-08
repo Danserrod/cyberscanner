@@ -8,7 +8,7 @@ Desde la carpeta del proyecto, con PowerShell 7 y Go instalados, ejecuta:
 go mod verify
 go test ./...
 go vet ./...
-$version = 'v0.1.0-rc.111'
+$version = 'v0.1.0-rc.112'
 pwsh -File ./scripts/package.ps1 -Version $version -OutputDirectory "./dist/paquetes/$version"
 ```
 
@@ -42,7 +42,7 @@ Si el binario viene de una carpeta compartida con VirtualBox, ejecuta las tandas
 Con Python 3.11 o posterior, pasa al verificador la carpeta que contiene ambos ZIP y su manifiesto. Ejecuta el recorrido en cada plataforma de la matriz.
 
 ```sh
-python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.111 --version v0.1.0-rc.111 --previous dist/paquetes/v0.1.0-rc.110 --previous-version v0.1.0-rc.110 --full --source .
+python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.112 --version v0.1.0-rc.112 --previous dist/paquetes/v0.1.0-rc.111 --previous-version v0.1.0-rc.111 --full --source .
 ```
 
 Coteja el candidato con la batería completa mediante `--full`. Las opciones individuales de esta sección permiten repetir una comprobación concreta junto con el recorrido básico. `--source` y la comparación con el paquete anterior necesitan las rutas correspondientes.
@@ -92,6 +92,8 @@ Con `--retention-removal`, verifica la retirada manual en un historial ficticio.
 `--restore-only` prueba la preparación por terminal de un ZIP, un SQLite y una carpeta de respaldo. Comprueba los bytes antes de abrir la copia y que un rechazo o reintento conserve el destino y el respaldo.
 
 `--recovery-name` comprueba que el nombre de una copia se pueda editar, buscar y quitar, y que un formulario anterior conserve el nombre guardado en el servidor.
+
+`--recovery-name-concurrent` intenta nombrar la misma copia desde dos instancias y comprueba que se conserve el único cambio confirmado y la huella de la base.
 
 `--recovery-index` coteja el mismo JSON entre navegador y terminal para listados completos, filtrados y vacíos, incluidos resultados que ocupan varias páginas.
 

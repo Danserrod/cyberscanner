@@ -16,6 +16,7 @@ const (
 	recoveryOriginFile = "origen.json"
 	maxRecoveryOrigin  = 64 << 10
 	recoveryLabelFile  = "nombre.txt"
+	recoveryNamesLock  = "nombres.lock"
 	maxRecoveryLabel   = 80
 )
 
@@ -55,7 +56,7 @@ func saveRecoveryMetadata(folder, name string, data []byte, replace bool) error 
 	}
 	target := filepath.Join(folder, name)
 	if replace {
-		return os.Rename(pending.Name(), target)
+		return replaceBackupMetadataFile(pending.Name(), target)
 	}
 	return installNewBackupFile(pending.Name(), target)
 }
@@ -107,6 +108,11 @@ func parseRecoveryLabel(value string) (string, error) {
 
 func (entry *recoveryEntry) loadMetadata() {
 	entry.Origin = readRecoveryOrigin(entry.Folder)
-	data := readRecoveryMetadata(entry.Folder, recoveryLabelFile, maxRecoveryLabel*utf8.UTFMax)
-	entry.Label, _ = parseRecoveryLabel(string(data))
+	entry.Label = readRecoveryLabel(entry.Folder)
+}
+
+func readRecoveryLabel(folder string) string {
+	data := readRecoveryMetadata(folder, recoveryLabelFile, maxRecoveryLabel*utf8.UTFMax)
+	label, _ := parseRecoveryLabel(string(data))
+	return label
 }

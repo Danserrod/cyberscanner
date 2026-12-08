@@ -274,19 +274,26 @@ func (recovery *browserRecovery) rename(id, previous, value string) error {
 	if err != nil {
 		return err
 	}
-	if entry.Label != previous {
-		return errRecoveryRenamed
-	}
-	if entry.Label == label {
-		return nil
-	}
-	if err := saveRecoveryMetadata(entry.Folder, recoveryLabelFile, []byte(label), true); err != nil {
+	lock, err := os.OpenFile(filepath.Join(recovery.root, recoveryNamesLock), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
 		return err
 	}
-	if recovery.active != nil && recovery.active.entry.ID == id {
-		recovery.active.entry.Label = label
+	defer lock.Close()
+	if err := tryFileLock(lock); err != nil {
+		if errors.Is(err, errFileLocked) {
+			return errRecoveryBusy
+		}
+		return err
 	}
-	return nil
+	// Lee el nombre con el bloqueo tomado para coordinar también otras instancias.
+	current := readRecoveryLabel(entry.Folder)
+	if current != previous {
+		return errRecoveryRenamed
+	}
+	if current == label {
+		return nil
+	}
+	return saveRecoveryMetadata(entry.Folder, recoveryLabelFile, []byte(label), true)
 }
 
 func (recovery *browserRecovery) snapshot(ctx context.Context, id string) (string, func(), error) {

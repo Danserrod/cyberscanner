@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.112 · 2026-12-08
+
+- Si dos instancias intentan guardar un nombre distinto para la misma copia, solo se aplica el primer cambio. La otra instancia conserva el nombre guardado y puede volver a consultarlo antes de editar.
+
 ## v0.1.0-rc.111 · 2026-12-08
 
 - **Guardar copia local verificada** guarda una instantánea completa del historial en Copias recuperadas y comprueba su estructura y evidencias antes de mostrarla en la lista. La operación conserva la sesión recuperada que esté abierta.

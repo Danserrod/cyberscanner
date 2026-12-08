@@ -2,6 +2,7 @@
 
 import argparse
 import csv
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
 import datetime
 import hashlib
@@ -189,7 +190,8 @@ def web_session(binary, directory, *args):
                 except HTTPError as error:
                     response = error
                 with response:
-                    require(response.code == status, f"{path} devolvió HTTP {response.code}, se esperaba {status}.")
+                    expected = status if isinstance(status, tuple) else (status,)
+                    require(response.code in expected, f"{path} devolvió HTTP {response.code}, se esperaba {status}.")
                     return response.read()
 
             yield fetch
@@ -843,6 +845,38 @@ def exercise_recovery_name(candidate, root):
             "Nombrar una copia cambió su origen o el SQLite.")
 
 
+def exercise_recovery_name_concurrently(candidate, root):
+    base = "/historial/copia"
+    route = base + "/nombrar-recuperacion"
+    data = root / "historial compartido"
+    with web_session(candidate, data) as first, web_session(candidate, data) as second, ThreadPoolExecutor(2) as pool:
+        tokens = [read_csrf(request(base)) for request in (first, second)]
+        first(base + "/guardar-local", form={"csrf": tokens[0]})
+        copy, = (data / "recuperaciones").iterdir()
+        label = copy / "nombre.txt"
+        origin = (copy / "origen.json").read_bytes()
+        digest = sha256(copy / "historial.db")
+        previous = ""
+        for index in range(12):
+            start = threading.Barrier(2)
+            choices = [f"Nombre {index} A", f"Nombre {index} B"]
+
+            def submit(request, csrf, name):
+                start.wait(timeout=5)
+                return request(route, form={"csrf": csrf, "copia": copy.name, "anterior": previous, "nombre": name},
+                               status=(200, 409))
+
+            results = [pool.submit(submit, request, token, name)
+                       for request, token, name in zip((first, second), tokens, choices, strict=True)]
+            accepted = [name for name, result in zip(choices, results, strict=True)
+                        if b"Nombre de la copia actualizado." in result.result(timeout=20)]
+            require(len(accepted) == 1, "Dos instancias aceptaron cambios sobre el mismo nombre anterior.")
+            previous, = accepted
+            require(label.read_text(encoding="utf-8") == previous, "Se perdió el nombre confirmado.")
+        require((copy / "origen.json").read_bytes() == origin and sha256(copy / "historial.db") == digest,
+                "Editar el nombre desde dos instancias modificó el origen o el SQLite.")
+
+
 def exercise_recovery_index(candidate, root):
     base = "/historial/copia"
     route = base + "/recuperaciones.json"
@@ -1336,6 +1370,7 @@ def main():
         "backup-save-local": "guardar y verificar una copia completa directamente en el historial",
         "restore-only": "preparar copias por terminal sin abrir el historial",
         "recovery-name": "nombrar y buscar copias sin modificar el SQLite",
+        "recovery-name-concurrent": "comprobar cambios simultáneos de nombre desde dos instancias",
         "recovery-index": "cotejar la lista de copias recuperadas entre navegador y terminal",
     }
     for option, description in features.items():
@@ -1380,6 +1415,8 @@ def main():
                 exercise_restore_only(candidate, root / "preparación por terminal")
             if args.recovery_name:
                 exercise_recovery_name(candidate, root / "nombre de recuperación")
+            if args.recovery_name_concurrent:
+                exercise_recovery_name_concurrently(candidate, root / "nombres de recuperación concurrentes")
             if args.recovery_index:
                 exercise_recovery_index(candidate, root / "lista de recuperaciones")
             exercise_saved_runs_and_profiles(candidate, root, args.run_list_csv)
@@ -1439,6 +1476,7 @@ def main():
                       "copia_completa_guardada_localmente": args.backup_save_local,
                       "recuperacion_terminal_sin_abrir": args.restore_only,
                       "recuperacion_con_nombre": args.recovery_name,
+                      "nombre_concurrente_protegido": args.recovery_name_concurrent,
                       "lista_de_recuperaciones_coincide": args.recovery_index,
                       "recuperacion_anterior": bool(args.previous)}, ensure_ascii=False))
     return 0
