@@ -164,6 +164,8 @@ Desde terminal, `-retention-days 90` genera la misma vista previa en JSON. Añad
 
 Para guardar una copia de esa selección desde terminal, ejecuta `-retention-days 30 -retention-cutoff AAAA-MM-DD -retention-key CLAVE -retention-archive "carpeta-nueva"`. Usa la antigüedad, la fecha de corte y el valor `archive_key` del JSON. La carpeta contiene `historial.db` y `SHA256SUMS`. Puedes comprobar la copia con `-verify-backup` y abrirla en otra carpeta con `-restore`.
 
+La clave de selección incluye las huellas registradas de los informes y XML parciales, y los diagnósticos, estados y vínculos de las ejecuciones seleccionadas. Si alguno cambia o actualizas CyberScanner, genera otra vista previa antes de descargar o retirar los registros.
+
 ## Seguir una dirección IP en el historial
 
 Abre **Historial → Seguimiento de equipos** e introduce una IPv4, una IPv6 o el nombre exacto de un equipo. La búsqueda por nombre consulta los informes guardados y muestra sus IP observadas. Elige una para abrir su historial.

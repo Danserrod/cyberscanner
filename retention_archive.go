@@ -32,7 +32,8 @@ func readRetentionArchiveKey(key string) (string, error) {
 	return strings.ToLower(key), nil
 }
 
-const archiveCandidateColumns = "id, name, retained_at, is_report, report_bytes, partial_bytes, diagnostic_bytes"
+const archiveCandidateColumns = `id, name, retained_at, is_report, report_bytes, partial_bytes, diagnostic_bytes,
+	xml_hash, html_hash, partial_hash, linked_report, run_state, run_diagnostic`
 
 func summarizeRetentionCandidates(ctx context.Context, tx *sql.Tx, cutoff int64, excluded string) (retentionTotals, string, error) {
 	query := retentionCandidates + "SELECT " + archiveCandidateColumns + " FROM candidates ORDER BY is_report, id"
@@ -56,9 +57,12 @@ func fingerprintArchiveCandidates(rows *sql.Rows, cutoff int64) (retentionTotals
 			ID, Name                                  string
 			ReferenceAt, Report, Partial, Diagnostics int64
 			IsReport                                  bool
+			XMLHash, HTMLHash, PartialHash            string
+			LinkedReport, State, Diagnostic           string
 		}
 		if err := rows.Scan(&entry.ID, &entry.Name, &entry.ReferenceAt, &entry.IsReport,
-			&entry.Report, &entry.Partial, &entry.Diagnostics); err != nil {
+			&entry.Report, &entry.Partial, &entry.Diagnostics, &entry.XMLHash, &entry.HTMLHash, &entry.PartialHash,
+			&entry.LinkedReport, &entry.State, &entry.Diagnostic); err != nil {
 			return totals, "", err
 		}
 		if err := encoder.Encode(entry); err != nil {

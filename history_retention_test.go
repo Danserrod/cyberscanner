@@ -417,6 +417,66 @@ func TestRetentionArchiveRejectsAReplacementWithMatchingTotals(t *testing.T) {
 	}
 }
 
+func TestRetentionRevisionTracksSelectedEvidenceAndRunChanges(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, err := openHistory(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+	cutoff := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -90)
+	old := cutoff.UnixMilli() - 1
+	exec := func(statement string, args ...any) {
+		t.Helper()
+		if _, err := store.db.ExecContext(ctx, statement, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range []string{"primero", "segundo", "protegido"} {
+		exec(`INSERT INTO imports (id,source,version,imported_at,hosts,open_ports,xml_sha256,original_xml,report_html)
+			VALUES (?,?,'',?,0,0,'',X'58',X'59')`, id, id, old)
+	}
+	exec(`INSERT INTO scan_runs (id,target,ports,profile_name,state,started_at,finished_at,report_id,diagnostic)
+		VALUES ('ejecucion','192.0.2.20','443','','completado',?,?,'primero','antes')`, old, old)
+	selection := retentionSelection{Days: 90, Cutoff: cutoff, Excluded: []string{"protegido"}}
+	preview := func() retentionPreview {
+		t.Helper()
+		view, err := store.retentionPreview(ctx, selection, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return view
+	}
+	previous := preview()
+	exec("UPDATE imports SET report_html = X'5A', html_sha256 = ? WHERE id = 'protegido'", sha256Hex([]byte("Z")))
+	if current := preview(); current.ArchiveKey != previous.ArchiveKey {
+		t.Fatal("cambió la revisión al modificar un informe protegido")
+	}
+	for _, change := range []struct {
+		sql  string
+		args []any
+	}{
+		{"UPDATE imports SET report_html = X'5A', html_sha256 = ? WHERE id = 'primero'", []any{sha256Hex([]byte("Z"))}},
+		{"UPDATE scan_runs SET report_id = 'segundo' WHERE id = 'ejecucion'", nil},
+		{"UPDATE scan_runs SET state = 'fallido' WHERE id = 'ejecucion'", nil},
+		{"UPDATE scan_runs SET diagnostic = 'luego' WHERE id = 'ejecucion'", nil},
+	} {
+		exec(change.sql, change.args...)
+		current := preview()
+		if current.retentionTotals != previous.retentionTotals || current.ArchiveKey == previous.ArchiveKey {
+			t.Fatalf("cambio con recuentos iguales no invalidó la revisión: %s", change.sql)
+		}
+		if _, err := store.retentionArchive(ctx, t.TempDir(), selection, previous.ArchiveKey); !errors.Is(err, errChangedRetentionArchive) {
+			t.Fatalf("se permitió archivar una selección anterior: %v", err)
+		}
+		if err := store.removeRetentionSelection(ctx, selection, previous.ArchiveKey); !errors.Is(err, errRetentionRemovalChanged) {
+			t.Fatalf("se permitió retirar una selección anterior: %v", err)
+		}
+		previous = current
+	}
+}
+
 func TestSelectiveArchiveUsesOneSmallDatabaseAndPreservesMetadata(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()

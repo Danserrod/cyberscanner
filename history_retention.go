@@ -122,13 +122,16 @@ func retentionCandidatesSQL(prefix string) string {
 	FROM ` + prefix + `scan_runs WHERE report_id IS NOT NULL GROUP BY report_id
 ), candidates AS (
 	SELECT imports.id, source AS name, coalesce(linked_reports.finished_at, imported_at) AS retained_at,
-		1 AS is_report, ` + historyEvidenceSize + ` AS report_bytes, 0 AS partial_bytes, 0 AS diagnostic_bytes
+		1 AS is_report, ` + historyEvidenceSize + ` AS report_bytes, 0 AS partial_bytes, 0 AS diagnostic_bytes,
+		xml_sha256 AS xml_hash, coalesce(html_sha256, '') AS html_hash, '' AS partial_hash,
+		'' AS linked_report, '' AS run_state, '' AS run_diagnostic
 	FROM ` + prefix + `imports LEFT JOIN linked_reports ON linked_reports.report_id = imports.id
 	WHERE coalesce(linked_reports.finished_at, imported_at) < ?1
 		AND imports.id NOT IN (SELECT id FROM protected_reports)
 	UNION ALL
 	SELECT id, target, finished_at, 0, 0,
-		coalesce(octet_length(partial_xml), 0), coalesce(octet_length(diagnostic), 0)
+		coalesce(octet_length(partial_xml), 0), coalesce(octet_length(diagnostic), 0),
+		'', '', partial_xml_sha256, coalesce(report_id, ''), state, diagnostic
 	FROM ` + prefix + `scan_runs WHERE state <> 'en curso' AND finished_at < ?1
 		AND id NOT IN (SELECT id FROM protected_ids)
 		AND (report_id IS NULL OR report_id NOT IN (SELECT id FROM protected_reports))

@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.98 · 2026-12-08
+
+- La revisión de caducidad caduca si cambia una huella registrada de las evidencias, un diagnóstico, el estado de una ejecución o el informe al que está vinculada. Se vuelve a pedir la revisión aunque los recuentos y tamaños sean iguales.
+
 ## v0.1.0-rc.97 · 2026-12-03
 
 - Al crear o recuperar una copia, CyberScanner conserva el SQLite y el manifiesto que otra operación haya creado en el destino mientras se preparaba la copia.

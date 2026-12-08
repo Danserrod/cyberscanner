@@ -834,7 +834,7 @@ def exercise_retention_table(request, query, kept):
     require(row in request(undo), "El informe dejó de aparecer tras quitar la protección.")
 
 
-def exercise_retention_removal(candidate, root, use_protection_links=False):
+def exercise_retention_removal(candidate, root, use_protection_links=False, evidence_revision=False):
     data = root / "caducidad de prueba"
     args = ("-data-dir", data)
     paths = [candidate.parent / name for name in EXAMPLES]
@@ -865,12 +865,19 @@ def exercise_retention_removal(candidate, root, use_protection_links=False):
             form = {"csrf": read_csrf(page), "revision": revision.group(1).decode("ascii"), "confirmar": "si"}
             return path, search, form
 
-        path, _, form = review()
+        path, search, form = review()
         request(path, form={"confirmar": "si", "revision": form["revision"]}, status=403)
         request(path, form={"csrf": form["csrf"], "revision": form["revision"]}, status=422)
         with closing(sqlite3.connect(database)) as db, db:
-            db.execute("UPDATE imports SET imported_at = ? WHERE id = ?", (cutoff_ms - 2, removed))
+            if evidence_revision:
+                html, = db.execute("SELECT report_html FROM imports WHERE id = ?", (removed,)).fetchone()
+                altered = html[:-1] + (b" " if html[-1:] != b" " else b"\n")
+                db.execute("UPDATE imports SET report_html = ?, html_sha256 = ? WHERE id = ?",
+                           (altered, hashlib.sha256(altered).hexdigest(), removed))
+            else:
+                db.execute("UPDATE imports SET imported_at = ? WHERE id = ?", (cutoff_ms - 2, removed))
         request(path, form=form, status=409)
+        request(route + ".db?" + search, form={"csrf": form["csrf"]}, status=409)
         request(f"/informes/{removed}/xml")
 
         path, search, form = review()
@@ -984,6 +991,7 @@ def main():
     parser.add_argument("--previous-version", help="versión del candidato anterior")
     parser.add_argument("--retention-removal", action="store_true", help="verificar la retirada manual en el candidato")
     parser.add_argument("--retention-protection", action="store_true", help="verificar los enlaces de protección y la retirada manual")
+    parser.add_argument("--retention-revisions", action="store_true", help="invalidar la retirada y el archivo al cambiar una huella con el mismo tamaño")
     parser.add_argument("--retention-suggestion", action="store_true", help="verificar el plazo sugerido al reiniciar y recuperar una copia")
     parser.add_argument("--source", type=Path, help="raíz de la fuente para cotejar la documentación y los ejemplos")
     parser.add_argument("--backup-zip", action="store_true", help="verificar las copias ZIP completas y selectivas")
@@ -1036,8 +1044,8 @@ def main():
             if args.recovery_index:
                 exercise_recovery_index(candidate, root / "lista de recuperaciones")
             exercise_saved_runs_and_profiles(candidate, root)
-            if args.retention_removal or args.retention_protection:
-                exercise_retention_removal(candidate, root, args.retention_protection)
+            if args.retention_removal or args.retention_protection or args.retention_revisions:
+                exercise_retention_removal(candidate, root, args.retention_protection, args.retention_revisions)
             if args.retention_suggestion:
                 exercise_retention_suggestion(candidate, root)
             if args.previous:
@@ -1058,7 +1066,8 @@ def main():
                       "inventario_json_coincide": True, "informes_paginados": True, "seguimiento_json_coincide": True,
                       "limite_auditoria_conserva_totales": True, "auditoria_json_coincide": True,
                       "perfil_web_y_terminal_coinciden": True, "lista_y_zip_de_ejecuciones_coinciden": True,
-                      "retirada_manual": args.retention_removal or args.retention_protection,
+                      "retirada_manual": args.retention_removal or args.retention_protection or args.retention_revisions,
+                      "retirada_rechaza_huella_cambiada": args.retention_revisions,
                       "plazo_sugerido_persistente": args.retention_suggestion,
                       "proteccion_desde_tabla": args.retention_protection, "archivos_cotejados_con_fuente": args.source is not None,
                       "copias_zip": bool(backup_zip), "recuperacion_zip_directa": backup_zip in ("direct", "browser"),

@@ -8,7 +8,7 @@ Desde la carpeta del proyecto, con PowerShell 7 y Go instalados, ejecuta:
 go mod verify
 go test ./...
 go vet ./...
-$version = 'v0.1.0-rc.97'
+$version = 'v0.1.0-rc.98'
 pwsh -File ./scripts/package.ps1 -Version $version -OutputDirectory "./dist/paquetes/$version"
 ```
 
@@ -42,7 +42,7 @@ Si el binario viene de una carpeta compartida con VirtualBox, ejecuta las tandas
 Con Python 3.11 o posterior, pasa al verificador la carpeta que contiene ambos ZIP y su manifiesto. Ejecuta el recorrido en cada plataforma de la matriz.
 
 ```sh
-python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.97 --version v0.1.0-rc.97 --previous dist/paquetes/v0.1.0-rc.96 --previous-version v0.1.0-rc.96 --retention-protection --retention-suggestion --backup-zip-browser --backup-receipt --verify-recovery --recovery-search --recovery-active --restore-only --recovery-name --recovery-index --source .
+python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.98 --version v0.1.0-rc.98 --previous dist/paquetes/v0.1.0-rc.97 --previous-version v0.1.0-rc.97 --retention-protection --retention-revisions --retention-suggestion --backup-zip-browser --backup-receipt --verify-recovery --recovery-search --recovery-active --restore-only --recovery-name --recovery-index --source .
 ```
 
 Cambia las rutas por las carpetas de los paquetes que estás comprobando. Si omites `--previous` y `--previous-version`, el recorrido usa únicamente el candidato. El verificador comprueba los manifiestos, la integridad de los archivos ZIP, la arquitectura de ambos ejecutables y los avisos de cada módulo declarado. Ejecuta el binario nativo en una carpeta temporal con XML ficticios y verifica la importación, la comparación, los PDF, las evidencias y las copias. También coteja la salida del navegador y la terminal al exportar perfiles, listados de ejecuciones y evidencias parciales. Emite un acta JSON al completar las comprobaciones.
@@ -52,6 +52,8 @@ El recorrido también arranca el binario desde el ZIP extraído con un historial
 Con `--retention-removal`, verifica la retirada manual en un historial ficticio. Comprueba la confirmación, el rechazo de una revisión obsoleta, la copia anterior a la retirada y la conservación de un informe protegido.
 
 `--retention-protection` añade el recorrido por los enlaces de la tabla. `--retention-suggestion` comprueba el plazo guardado después de reiniciar y recuperar una copia. `--backup-zip` comprueba la copia completa y la selectiva. `--backup-zip-direct` verifica y recupera el ZIP por terminal, y `--backup-zip-browser` prueba el recorrido en ambos medios. `--source` coteja la documentación y los ejemplos de ambos ZIP con la fuente indicada.
+
+`--retention-revisions` comprueba que un cambio de huella sin cambio de tamaño invalide tanto la retirada como la descarga de la selección anterior.
 
 `--save-recovery` guarda y reabre una copia tras reiniciar. `--export-recovery` añade la descarga ZIP de esa copia, con una prueba de cambios pendientes de incorporar al archivo principal pero ya confirmados en el WAL de SQLite.
 

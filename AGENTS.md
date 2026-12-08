@@ -2,7 +2,7 @@
 
 ## Estado del proyecto
 
-Actualizado el 3 de diciembre de 2026.
+Actualizado el 8 de diciembre de 2026.
 
 - **Versión previa publicada.** `v0.1.0-rc.77` está disponible en GitHub desde el 2 de diciembre de 2026 con los ZIP x86-64 de Windows y Linux y el manifiesto `SHA256SUMS`. Se descargaron los tres archivos públicos y se verificaron sus huellas. [Versión previa en GitHub](https://github.com/Danserrod/cyberscanner/releases/tag/v0.1.0-rc.77)
 - **Fuente y compilación.** La etiqueta `v0.1.0-rc.77` apunta a `75c65b6` en la rama de desarrollo `codex/consolidar-rc16`. Los 129 archivos del commit coincidieron con la fuente validada. Los ZIP se reprodujeron con la caché vacía. Los paquetes locales están en `dist/paquetes/v0.1.0-rc.77` del espacio de entregas.
@@ -18,6 +18,11 @@ Actualizado el 3 de diciembre de 2026.
 
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
+
+### Candidato local rc.98
+
+- La revisión de caducidad incluye las huellas registradas de las evidencias y el diagnóstico, estado y vínculo de cada ejecución seleccionada. Cambiar cualquiera de ellos invalida la clave aunque el tamaño y los recuentos se mantengan.
+- Se reprodujo el caso con rc.97. Los paquetes rc.98 rechazaron la retirada y la descarga de la selección anterior. Pasaron seis tandas en Windows y Kali, con 102 y 101 pruebas por tanda, y se reprodujeron ambos ZIP con la caché vacía. Paquetes y actas en `dist/paquetes/v0.1.0-rc.98` y `qa/rc98`.
 
 ### Candidato local rc.97
 
@@ -417,6 +422,8 @@ Actualizado el 3 de diciembre de 2026.
 - **Distribución.** El código propio está bajo MIT. `scripts/package.ps1` compila para Windows y Linux x86-64 con `CGO_ENABLED=0` y empaqueta los avisos de terceros. Nmap y Npcap se instalan por separado. Consulta [las licencias](docs/LICENCIAS.md) al cambiar dependencias o el contenido de los paquetes.
 
 ## Desarrollo y validación
+
+- Prioriza las pruebas funcionales de interfaz con HTTP local. Si un cambio o una incidencia requiere revisión visual, usa Chrome.
 
 - La matriz activa del PRD para este ciclo es **Windows 11 Pro 26H2 x64 en el equipo principal** y **Kali GNU/Linux Rolling x86-64 en la VM existente**. Cuando ambas plataformas pasen, continúa con el siguiente trabajo acordado y reúne los avances hasta el siguiente hito relevante.
 - Desde la raíz, usa `go test ./...`, `go vet ./...` y `go mod verify` según el cambio. En la VM de Kali se puede ejecutar la batería compilada para Linux desde Windows. Una compilación cruzada confirma que el código compila, y el resultado en Kali se registra al ejecutar la batería dentro de la VM.
