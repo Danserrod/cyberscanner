@@ -8,7 +8,7 @@ Desde la carpeta del proyecto, con PowerShell 7 y Go instalados, ejecuta:
 go mod verify
 go test ./...
 go vet ./...
-$version = 'v0.1.0-rc.110'
+$version = 'v0.1.0-rc.111'
 pwsh -File ./scripts/package.ps1 -Version $version -OutputDirectory "./dist/paquetes/$version"
 ```
 
@@ -42,7 +42,7 @@ Si el binario viene de una carpeta compartida con VirtualBox, ejecuta las tandas
 Con Python 3.11 o posterior, pasa al verificador la carpeta que contiene ambos ZIP y su manifiesto. Ejecuta el recorrido en cada plataforma de la matriz.
 
 ```sh
-python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.110 --version v0.1.0-rc.110 --previous dist/paquetes/v0.1.0-rc.109 --previous-version v0.1.0-rc.109 --full --source .
+python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.111 --version v0.1.0-rc.111 --previous dist/paquetes/v0.1.0-rc.110 --previous-version v0.1.0-rc.110 --full --source .
 ```
 
 Coteja el candidato con la batería completa mediante `--full`. Las opciones individuales de esta sección permiten repetir una comprobación concreta junto con el recorrido básico. `--source` y la comparación con el paquete anterior necesitan las rutas correspondientes.
@@ -86,6 +86,8 @@ Con `--retention-removal`, verifica la retirada manual en un historial ficticio.
 `--recovery-search` añade búsquedas por nombre, huella e identificador, junto con los casos sin coincidencias y el filtro conservado al volver de la verificación.
 
 `--recovery-active` comprueba que guardar, verificar y descargar copias mantenga disponible la sesión recuperada que ya está abierta. También comprueba que abrir una segunda sesión siga requiriendo cerrar la anterior.
+
+`--backup-save-local` comprueba el guardado directo de una copia local, su procedencia y sus evidencias. Prueba también el rechazo de una discrepancia mientras sigue abierta otra recuperación.
 
 `--restore-only` prueba la preparación por terminal de un ZIP, un SQLite y una carpeta de respaldo. Comprueba los bytes antes de abrir la copia y que un rechazo o reintento conserve el destino y el respaldo.
 

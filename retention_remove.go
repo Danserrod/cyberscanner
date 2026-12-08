@@ -102,7 +102,7 @@ func (a *app) retentionSavedCopyLink(r *http.Request, selection retentionSelecti
 	if _, err := a.recovery.find(id); err != nil {
 		return ""
 	}
-	return "/historial/copia?guardada=" + url.QueryEscape(id) + "#copia-" + id
+	return recoverySavedLink(id)
 }
 
 func (a *app) confirmRetentionRemoval(w http.ResponseWriter, r *http.Request) {

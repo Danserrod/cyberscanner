@@ -82,6 +82,7 @@
         <input type="hidden" name="csrf" value="{{.CSRF}}">
         <button type="submit">Descargar copia del historial</button>
         <button class="secondary" type="submit" name="formato" value="zip">Descargar ZIP con SHA-256</button>
+        {{if .RestoreAvailable}}<button class="secondary" type="submit" formaction="/historial/copia/guardar-local">Guardar copia local verificada</button>{{end}}
       </form>
     </section>
     <section class="panel scan-panel history" aria-labelledby="restore-title">
@@ -153,7 +154,7 @@
           <ul class="address-list">
           {{range .Entries}}
             <li id="copia-{{.ID}}">
-              {{if eq .ID $.SavedRecoveryID}}<p class="notice-ok" role="status">Copia recuperada y guardada sin abrir. Usa Abrir cuando quieras revisarla.</p>{{end}}
+              {{if eq .ID $.SavedRecoveryID}}<p class="notice-ok" role="status">Copia guardada sin abrir. Usa Abrir cuando quieras revisarla.</p>{{end}}
               {{if eq .ID $.NamedRecoveryID}}<p class="notice-ok" role="status">Nombre de la copia actualizado.</p>{{end}}
               {{if .Label}}<p><strong>{{.Label}}</strong></p>{{end}}
               <form class="actions" action="/historial/copia/abrir" method="post">

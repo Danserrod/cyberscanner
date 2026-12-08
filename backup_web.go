@@ -75,12 +75,17 @@ func temporaryHistorySnapshot(ctx context.Context, db *sql.DB) (string, func(), 
 		return "", nil, err
 	}
 
-	// SQLite genera una instantánea consistente aunque otras instancias usen el historial.
-	if _, err := db.ExecContext(ctx, `VACUUM INTO ?`, path); err != nil {
+	if err := writeHistorySnapshot(ctx, db, path); err != nil {
 		cleanup()
 		return "", nil, err
 	}
 	return path, cleanup, nil
+}
+
+func writeHistorySnapshot(ctx context.Context, db *sql.DB, path string) error {
+	// SQLite genera una instantánea consistente aunque otras instancias usen el historial.
+	_, err := db.ExecContext(ctx, `VACUUM INTO ?`, path)
+	return err
 }
 
 func sendHistoryBackup(w http.ResponseWriter, ctx context.Context, path, name string, asZip bool) {

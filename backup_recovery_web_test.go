@@ -533,9 +533,9 @@ func TestBrowserSaveRecoveryWithoutOpening(t *testing.T) {
 		t.Fatalf("la recuperación perdió la referencia o la huella: %q %+v", location, entry.Origin)
 	}
 	assertResponse(t, call(http.MethodGet, strings.SplitN(location, "#", 2)[0], nil).Result(), http.StatusOK,
-		"id=\"copia-"+entry.ID+"\"", "Copia recuperada y guardada sin abrir.")
+		"id=\"copia-"+entry.ID+"\"", "Copia guardada sin abrir.")
 	fake := assertResponse(t, call(http.MethodGet, path+"?guardada=ignorada", nil).Result(), http.StatusOK)
-	if strings.Contains(fake, "Copia recuperada y guardada sin abrir.") {
+	if strings.Contains(fake, "Copia guardada sin abrir.") {
 		t.Fatal("se confirmó una copia que no existe")
 	}
 

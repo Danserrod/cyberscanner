@@ -122,6 +122,8 @@ El resumen muestra el número de informes guardados, cuánto ocupan sus HTML y X
 
 En **Historial → Copia del historial**, pulsa **Descargar copia del historial**. El archivo SQLite incluye los informes, las ejecuciones y los perfiles guardados hasta ese momento. Si hay un escaneo activo, espera a que cierre para que su resultado entre en la copia.
 
+**Guardar copia local verificada** crea una instantánea completa directamente en **Copias recuperadas**, comprueba sus evidencias y registra la huella SHA-256. La copia queda disponible para abrirla o exportarla en ZIP.
+
 Desde la terminal puedes crear la copia con `-backup-dir "ruta-de-la-carpeta-nueva"`. Usa `-data-dir` para indicar el historial de origen. La carpeta nueva contiene `historial.db` y `SHA256SUMS`.
 
 En esa pantalla, **Verificar copia** comprueba la compatibilidad, la estructura y la integridad de un archivo SQLite y muestra su huella SHA-256, el esquema y los recuentos de informes, ejecuciones y perfiles. **Verificar copia y evidencias** también contrasta las huellas guardadas de los informes y los XML parciales. Usa **Recuperar copia** cuando quieras abrir la base en una sesión separada. CyberScanner verifica la base SQLite y guarda los datos en una carpeta nueva dentro de `recuperaciones`, en la carpeta del historial. Pulsa **Abrir historial recuperado** para abrir esa sesión en otra pestaña. Puedes cerrar la sesión y volver a abrir la carpeta desde **Copias recuperadas**. Las copias nuevas muestran el nombre y el SHA-256 del archivo que se cargó. El historial recuperado tiene sus propios informes y perfiles. La página indica cuánto ocupan los archivos SQLite de las copias recuperadas en conjunto y cuánto ocupa cada uno.

@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.111 · 2026-12-08
+
+- **Guardar copia local verificada** guarda una instantánea completa del historial en Copias recuperadas y comprueba su estructura y evidencias antes de mostrarla en la lista. La operación conserva la sesión recuperada que esté abierta.
+
 ## v0.1.0-rc.110 · 2026-12-08
 
 - La comprobación de caducidad reutiliza los datos temporales de cada fila al calcular la revisión. Conserva el valor de la revisión para selecciones idénticas.

@@ -256,12 +256,25 @@ func (a *app) saveBackupInBrowser(w http.ResponseWriter, r *http.Request) {
 	a.restoreUploadedBackup(w, r, false)
 }
 
+func (a *app) saveFullHistoryInBrowser(w http.ResponseWriter, r *http.Request) {
+	if !a.checkForm(w, r) {
+		return
+	}
+	extendBackupTransfer(w, false)
+	id, err := a.recovery.saveFullHistory(r.Context(), a.history)
+	if err != nil {
+		a.recoveryResult(w, r, err)
+		return
+	}
+	http.Redirect(w, r, recoverySavedLink(id), http.StatusSeeOther)
+}
+
 func (a *app) restoreUploadedBackup(w http.ResponseWriter, r *http.Request, openNow bool) {
 	if upload := a.readBackupUpload(w, r); upload != nil {
 		upload.options.issueLimit = webEvidenceIssueLimit
 		id, err := a.recovery.restore(r.Context(), upload, openNow)
 		if err == nil && !openNow {
-			http.Redirect(w, r, "/historial/copia?guardada="+url.QueryEscape(id)+"#copia-"+id, http.StatusSeeOther)
+			http.Redirect(w, r, recoverySavedLink(id), http.StatusSeeOther)
 			return
 		}
 		if errors.Is(err, errRecoveryBusy) || errors.Is(err, errRecoveryOpen) {
@@ -270,6 +283,10 @@ func (a *app) restoreUploadedBackup(w http.ResponseWriter, r *http.Request, open
 		}
 		a.recoveryResult(w, r, err)
 	}
+}
+
+func recoverySavedLink(id string) string {
+	return "/historial/copia?guardada=" + url.QueryEscape(id) + "#copia-" + id
 }
 
 type backupVerificationReceipt struct {

@@ -156,6 +156,21 @@ func (recovery *browserRecovery) newEntry() (recoveryEntry, error) {
 }
 
 func (recovery *browserRecovery) saveRetentionSelection(ctx context.Context, history *historyStore, selection retentionSelection, key string) (string, error) {
+	name := "CyberScanner-seleccion-" + selection.Cutoff.Format(time.DateOnly) + ".db"
+	return recovery.saveGeneratedBackup(ctx, name, func(path string) error {
+		_, err := history.writeRetentionArchive(ctx, path, selection, key)
+		return err
+	})
+}
+
+func (recovery *browserRecovery) saveFullHistory(ctx context.Context, history *historyStore) (string, error) {
+	name := "CyberScanner-historial-" + time.Now().UTC().Format(recoveryDate) + ".db"
+	return recovery.saveGeneratedBackup(ctx, name, func(path string) error {
+		return writeHistorySnapshot(ctx, history.db, path)
+	})
+}
+
+func (recovery *browserRecovery) saveGeneratedBackup(ctx context.Context, name string, generate func(string) error) (string, error) {
 	if !recovery.mu.TryLock() {
 		return "", errRecoveryBusy
 	}
@@ -169,14 +184,14 @@ func (recovery *browserRecovery) saveRetentionSelection(ctx context.Context, his
 	}
 	options := restoreOptions{
 		checkEvidence: true, issueLimit: webEvidenceIssueLimit,
-		originName: "CyberScanner-seleccion-" + selection.Cutoff.Format(time.DateOnly) + ".db",
+		originName: name,
 	}
 	_, err = stageHistoryRestore(ctx, entry.Folder, options, func(output *os.File) (string, error) {
 		path := output.Name()
 		if err := output.Close(); err != nil {
 			return "", err
 		}
-		if _, err := history.writeRetentionArchive(ctx, path, selection, key); err != nil {
+		if err := generate(path); err != nil {
 			return "", err
 		}
 		file, err := os.OpenFile(path, os.O_RDWR, 0)

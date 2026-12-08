@@ -514,7 +514,7 @@ def exercise_save_recovery(candidate, root, export=False, verify=False, paginate
         request("/historial/copia/guardar-recuperacion", form=rejected, backup_zip=backup, status=422)
         require(not recovered.exists() or not list(recovered.iterdir()), "Una copia rechazada dejó un destino.")
         result = request("/historial/copia/guardar-recuperacion", form=form, backup_zip=backup)
-        require(b"Copia recuperada y guardada sin abrir." in result and b"Abrir historial recuperado" not in result,
+        require(b"guardada sin abrir." in result and b"Abrir historial recuperado" not in result,
                 "La interfaz no confirmó el guardado sin abrir.")
         entries = list(recovered.iterdir())
         require(len(entries) == 1, "La recuperación no guardó exactamente una copia.")
@@ -573,7 +573,7 @@ def exercise_recovery_pages(request, form, restored, search=False):
             "Una página alta no llevó al último resultado.")
     request(base + "?pagina-copias=0", status=400)
     saved = request(base + "?guardada=" + restored.name)
-    require(row_ids(saved) == expected[50:] and b"Copia recuperada y guardada sin abrir." in saved,
+    require(row_ids(saved) == expected[50:] and b"guardada sin abrir." in saved,
             "El enlace a la recuperación guardada no abrió su página.")
     verified = request(base + "/verificar-recuperacion", form=form)
     require(row_ids(verified) == expected[50:] and f'href="#copia-{restored.name}"'.encode() in verified,
@@ -691,7 +691,7 @@ def exercise_active_recovery(candidate, root):
         request(base + "/recuperar", form=upload, backup_zip=two, status=409)
         before = sha256(data / "historial.db")
         saved = request(base + "/guardar-recuperacion", form=upload, backup_zip=two)
-        require(b"Copia recuperada y guardada sin abrir." in saved and link.group(1) in saved,
+        require(b"guardada sin abrir." in saved and link.group(1) in saved,
                 "Guardar otra copia cambió la sesión abierta o perdió la confirmación.")
         pending, = set(copies.iterdir()) - {entry}
         require(re.search(active_link, request(base)).group(1) == link.group(1), "Cambió el enlace de sesión.")
@@ -713,6 +713,54 @@ def exercise_active_recovery(candidate, root):
         opened = request(base + "/abrir", form={"csrf": csrf, "copia": pending.name})
         require(re.search(active_link, opened) is not None and pending.name.encode() in opened,
                 "La segunda copia no quedó disponible para abrir.")
+
+
+def exercise_save_full_history(candidate, root):
+    data = root / "historial principal"
+    copies = data / "recuperaciones"
+    database = data / "historial.db"
+    base = "/historial/copia"
+    save = base + "/guardar-local"
+    with web_session(candidate, data) as request:
+        page = request(base)
+        csrf = read_csrf(page)
+        form = {"csrf": csrf}
+        require(b'formaction="/historial/copia/guardar-local"' in page, "Falta la opción de guardar una copia local.")
+        request("/importar-ejemplo", form=form)
+        request(save, form={"csrf": "incorrecto"}, status=403)
+        require(not copies.exists(), "Una solicitud rechazada creó una carpeta de copias.")
+        backup = request(base, form=dict(form, formato="zip"))
+        active = request(base + "/recuperar", form=dict(form, comprobar_evidencias="1"), backup_zip=backup)
+        pattern = rb'href="(http://127\.0\.0\.1:[0-9]+/inicio/[A-Z2-7]+)"'
+        link = re.search(pattern, active).group(1)
+        earlier, = copies.iterdir()
+
+        report, = json.loads(command(candidate, "-data-dir", data, "-list-reports"))["reports"]
+        request(base + "/protecciones", form=dict(form, id=report["id"], tipo="informe", accion="guardar"))
+        original_digest = sha256(database)
+        saved = request(save, form=form)
+        require(b"Copia guardada sin abrir." in saved and link in saved,
+                "Guardar la copia local cambió la sesión abierta o perdió la confirmación.")
+        local, = set(copies.iterdir()) - {earlier}
+        require({file.name for file in local.iterdir()} == {"historial.db", "origen.json"},
+                "El guardado local dejó archivos pendientes.")
+        origin = json.loads((local / "origen.json").read_text(encoding="utf-8"))
+        require(origin["filename"].startswith("CyberScanner-historial-") and origin["sha256"] == sha256(local / "historial.db"),
+                "El origen de la copia local perdió su huella o nombre.")
+        checked = json.loads(command(candidate, "-verify-backup", local / "historial.db", "-backup-sha256", origin["sha256"],
+                                     "-backup-json", "-backup-evidence"))
+        require(checked["reports"] == 1 and checked["evidence"]["verified"] == 2,
+                "La copia local perdió la evidencia verificada.")
+        protections = json.loads(command(candidate, "-data-dir", local, "-list-retention-holds"))
+        require(protections["protections"][0]["id"] == report["id"], "La copia local perdió la protección guardada.")
+        require(sha256(database) == original_digest, "Guardar la copia local modificó el historial de origen.")
+
+        with closing(sqlite3.connect(database)) as db, db:
+            db.execute("UPDATE imports SET original_xml = ? WHERE id = ?", (b"XML ficticio cambiado", report["id"]))
+        refused = request(save, form=form, status=422)
+        require(b"guardada sin abrir." not in refused and set(copies.iterdir()) == {earlier, local},
+                "La comprobación de evidencias dejó instalada una copia incompleta.")
+        require(link in request(base), "Rechazar la copia local cerró la sesión anterior.")
 
 
 def exercise_restore_only(candidate, root):
@@ -1285,6 +1333,7 @@ def main():
         "recovery-pages": "verificar la paginación y el acceso a una copia anterior",
         "recovery-search": "buscar copias por nombre, SHA-256 e identificador",
         "recovery-active": "guardar y revisar copias mientras otra sesión está abierta",
+        "backup-save-local": "guardar y verificar una copia completa directamente en el historial",
         "restore-only": "preparar copias por terminal sin abrir el historial",
         "recovery-name": "nombrar y buscar copias sin modificar el SQLite",
         "recovery-index": "cotejar la lista de copias recuperadas entre navegador y terminal",
@@ -1325,6 +1374,8 @@ def main():
                                        args.verify_recovery, args.recovery_pages, args.recovery_search)
             if args.recovery_active:
                 exercise_active_recovery(candidate, root / "recuperación mientras otra está abierta")
+            if args.backup_save_local:
+                exercise_save_full_history(candidate, root / "guardar copia completa local")
             if args.restore_only:
                 exercise_restore_only(candidate, root / "preparación por terminal")
             if args.recovery_name:
@@ -1385,6 +1436,7 @@ def main():
                       "recuperaciones_paginadas": args.recovery_pages or args.recovery_search,
                       "recuperaciones_buscadas": args.recovery_search,
                       "recuperaciones_con_sesion_abierta": args.recovery_active,
+                      "copia_completa_guardada_localmente": args.backup_save_local,
                       "recuperacion_terminal_sin_abrir": args.restore_only,
                       "recuperacion_con_nombre": args.recovery_name,
                       "lista_de_recuperaciones_coincide": args.recovery_index,
