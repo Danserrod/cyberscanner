@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -22,8 +23,10 @@ const createRetentionHoldsSQL = `CREATE TABLE retention_holds (
 var errUnknownRetentionHold = errors.New("Ese registro ya no está en el historial.")
 
 type retentionHold struct {
-	ID, Name, Kind string
-	ProtectedAt    time.Time
+	ID          string    `json:"id"`
+	Name        string    `json:"name"`
+	Kind        string    `json:"kind"`
+	ProtectedAt time.Time `json:"protected_at_utc"`
 }
 
 func (entry retentionHold) Date() string { return entry.ProtectedAt.Format(dateLayout) }
@@ -99,28 +102,62 @@ func (store *historyStore) retentionHolds(ctx context.Context, page int) (retent
 	}
 	view.Pages = max(1, (view.Total+retentionPerPage-1)/retentionPerPage)
 	view.Page = min(max(page, 1), view.Pages)
-	rows, err := tx.QueryContext(ctx, `SELECT coalesce(holds.report_id, holds.run_id) AS id,
-		coalesce(imports.source, scan_runs.target), CASE WHEN holds.report_id IS NULL THEN 'ejecucion' ELSE 'informe' END AS kind,
-		holds.protected_at FROM retention_holds AS holds
-		LEFT JOIN imports ON imports.id = holds.report_id LEFT JOIN scan_runs ON scan_runs.id = holds.run_id
-		ORDER BY holds.protected_at DESC, kind, id LIMIT ? OFFSET ?`, retentionPerPage, (view.Page-1)*retentionPerPage)
+	view.Entries, err = readRetentionHolds(ctx, tx, retentionPerPage, (view.Page-1)*retentionPerPage)
 	if err != nil {
 		return view, err
 	}
+	return view, tx.Commit()
+}
+
+func readRetentionHolds(ctx context.Context, db interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}, limit, offset int) ([]retentionHold, error) {
+	rows, err := db.QueryContext(ctx, `SELECT coalesce(holds.report_id, holds.run_id) AS id,
+		coalesce(imports.source, scan_runs.target), CASE WHEN holds.report_id IS NULL THEN 'ejecucion' ELSE 'informe' END AS kind,
+		holds.protected_at FROM retention_holds AS holds
+		LEFT JOIN imports ON imports.id = holds.report_id LEFT JOIN scan_runs ON scan_runs.id = holds.run_id
+		ORDER BY holds.protected_at DESC, kind, id LIMIT ? OFFSET ?`, limit, offset)
+	if err != nil {
+		return nil, err
+	}
 	defer rows.Close()
+	entries := []retentionHold{}
 	for rows.Next() {
 		var entry retentionHold
 		var stamp int64
 		if err := rows.Scan(&entry.ID, &entry.Name, &entry.Kind, &stamp); err != nil {
-			return view, err
+			return nil, err
 		}
 		entry.ProtectedAt = time.UnixMilli(stamp).UTC()
-		view.Entries = append(view.Entries, entry)
+		entries = append(entries, entry)
 	}
-	if err := rows.Err(); err != nil {
-		return view, err
+	return entries, rows.Err()
+}
+
+func (store *historyStore) retentionHoldsJSON(ctx context.Context) ([]byte, error) {
+	entries, err := readRetentionHolds(ctx, store.db, -1, 0)
+	if err != nil {
+		return nil, err
 	}
-	return view, tx.Commit()
+	document := struct {
+		SchemaVersion int             `json:"schema_version"`
+		Total         int             `json:"total"`
+		Protections   []retentionHold `json:"protections"`
+	}{SchemaVersion: 1, Total: len(entries), Protections: entries}
+	data, err := json.Marshal(document)
+	if err != nil {
+		return nil, err
+	}
+	return append(data, '\n'), nil
+}
+
+func (a *app) downloadRetentionHolds(w http.ResponseWriter, r *http.Request) {
+	data, err := a.history.retentionHoldsJSON(r.Context())
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	downloadJSON(w, "protecciones-caducidad.json", data)
 }
 
 func (a *app) viewRetentionHolds(w http.ResponseWriter, r *http.Request) {

@@ -19,6 +19,11 @@ Actualizado el 8 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.103
+
+- Las protecciones guardadas se descargan en JSON desde Caducidad y se consultan con `-list-retention-holds`. El documento recoge los identificadores, las fechas UTC y las referencias histÃ³ricas.
+- Pasaron seis tandas en Windows y Kali, con 103 y 102 pruebas por tanda. Se cotejÃ³ el JSON web con el de terminal y se reprodujeron ambos ZIP con cachÃ© vacÃ­a. En Kali se conservÃ³ el intento interrumpido en `qa/rc103/kali-primer-intento`. La repeticiÃ³n de las mismas semillas pasÃ³.
+
 ### Candidato local rc.102
 
 - El detalle de informes y ejecuciones muestra el estado de su protecciÃ³n de caducidad y permite activarla o retirarla desde distintos puntos del historial. La vista distingue las protecciones directas de las heredadas.

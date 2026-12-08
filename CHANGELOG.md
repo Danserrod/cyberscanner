@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.103 · 2026-12-08
+
+- **Descargar lista JSON** exporta las protecciones guardadas de todas las páginas. `-list-retention-holds` genera el mismo archivo desde terminal.
+
 ## v0.1.0-rc.102 · 2026-12-08
 
 - Puedes guardar y quitar protecciones desde las evidencias de un informe y el detalle de una ejecución. La pantalla indica cuándo se aplica la protección de otro registro vinculado.

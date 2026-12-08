@@ -32,6 +32,7 @@ func main() {
 	restore := flag.String("restore", "", "recuperar una copia SQLite, una carpeta de respaldo o un ZIP en un destino nuevo con -data-dir")
 	restoreOnly := flag.Bool("restore-only", false, "guardar y validar la copia con -restore sin abrir una sesión")
 	listRecoveries := flag.Bool("list-recoveries", false, "listar las copias recuperadas del historial en JSON")
+	listRetentionHolds := flag.Bool("list-retention-holds", false, "listar las protecciones de caducidad guardadas en JSON")
 	recoveryQuery := flag.String("recovery-query", "", "filtrar -list-recoveries por nombre, SHA-256 de origen o identificador")
 	verifyBackup := flag.String("verify-backup", "", "verificar una copia SQLite, una carpeta de respaldo o un ZIP de CyberScanner y mostrar el SHA-256 de la base")
 	backupEvidence := flag.Bool("backup-evidence", false, "comprobar las huellas de las evidencias al verificar o recuperar una copia")
@@ -120,7 +121,7 @@ func main() {
 	operations := 0
 	for _, requested := range []bool{
 		hostHistoryRequested, profilesRequested, retentionRequested, runsRequested, evidenceRequested, queriesRequested, len(imports) != 0,
-		*auditHistory, *backupDir != "", *verifyBackup != "", *restore != "", *listRecoveries,
+		*auditHistory, *backupDir != "", *verifyBackup != "", *restore != "", *listRecoveries, *listRetentionHolds,
 	} {
 		if requested {
 			operations++
@@ -130,7 +131,7 @@ func main() {
 		log.Fatal("Usa las operaciones de terminal en comandos separados. Consulta -help.")
 	}
 	needsDataDir := hostHistoryRequested || profilesRequested || retentionRequested || runsRequested || evidenceOptions.exports() ||
-		queriesRequested || len(imports) != 0 || *auditHistory || *backupDir != "" || *listRecoveries
+		queriesRequested || len(imports) != 0 || *auditHistory || *backupDir != "" || *listRecoveries || *listRetentionHolds
 	if needsDataDir && *dataDir == "" {
 		*dataDir, err = defaultDataDir()
 		if err != nil {
@@ -146,6 +147,21 @@ func main() {
 	if *listRecoveries {
 		recovery := browserRecovery{root: filepath.Join(*dataDir, "recuperaciones")}
 		document, err := recovery.recoveryIndexJSON(ctx, *recoveryQuery)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if _, err := os.Stdout.Write(document); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	if *listRetentionHolds {
+		store, err := openHistoryReadOnly(ctx, *dataDir)
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer store.db.Close()
+		document, err := store.retentionHoldsJSON(ctx)
 		if err != nil {
 			log.Fatal(err)
 		}
