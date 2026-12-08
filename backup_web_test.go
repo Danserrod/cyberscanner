@@ -530,7 +530,7 @@ func TestHistoryRestoreRejectsInvalidBackups(t *testing.T) {
 }
 
 func TestRestoreBackupsFromEarlierSchemas(t *testing.T) {
-	for _, schema := range []int{6, 7, 8, 9, 10, 11, 12, 13, 14, 15} {
+	for _, schema := range []int{6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16} {
 		t.Run(fmt.Sprint(schema), func(t *testing.T) {
 			ctx, root := t.Context(), t.TempDir()
 			source, err := openHistory(ctx, filepath.Join(root, "original"))
@@ -560,16 +560,16 @@ func TestRestoreBackupsFromEarlierSchemas(t *testing.T) {
 			if schema < 15 {
 				dropHistoryIndexes(t, source.db)
 			}
-			var changes string
+			changes := `DROP TABLE retention_holds;`
 			if schema < 14 {
-				changes = `ALTER TABLE scan_profiles DROP COLUMN edit_revision; ALTER TABLE scan_profiles DROP COLUMN modified_at;`
+				changes += `ALTER TABLE scan_profiles DROP COLUMN edit_revision; ALTER TABLE scan_profiles DROP COLUMN modified_at;`
 			}
 			if schema < 13 {
 				changes += `ALTER TABLE scan_runs DROP COLUMN partial_xml_sha256;`
 			}
 			if schema < 12 {
 				changes += `DROP TABLE scan_settings;`
-			} else {
+			} else if schema < 16 {
 				changes += `ALTER TABLE scan_settings DROP COLUMN retention_days;`
 			}
 			if schema < 11 {

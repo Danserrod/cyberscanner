@@ -19,6 +19,11 @@ Actualizado el 8 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.101
+
+- **Guardar protección** conserva el informe o la ejecución en revisiones futuras. La protección se aplica a los registros vinculados, se guarda por historial y se restaura con una copia completa.
+- La migración al esquema 17 se probó con los esquemas 6 a 16. Pasaron seis tandas en Windows y Kali, con 103 y 102 pruebas por tanda. Se verificaron la protección tras reiniciar y restaurar, el rechazo de una revisión anterior y la reproducción con caché vacía. Paquetes y actas en `dist/paquetes/v0.1.0-rc.101` y `qa/rc101`.
+
 ### Candidato local rc.100
 
 - **Guardar copia comprobada** prepara un único SQLite en el volumen de Copias recuperadas. La selección se comprueba antes de instalar el archivo y guardar su procedencia.
@@ -423,7 +428,7 @@ Actualizado el 8 de diciembre de 2026.
 ## Decisiones técnicas
 
 - **Aplicación local.** Go 1.26 o posterior, servidor HTTP en `127.0.0.1`, plantillas HTML, CSS y JavaScript integrados en el binario. El arranque imprime el enlace de sesión. Conserva las comprobaciones de sesión, origen y CSRF, especialmente al añadir rutas que modifican el historial.
-- **Persistencia.** SQLite mediante `modernc.org/sqlite`, con esquema 16. `historial.db` guarda el historial y sus evidencias, con índices por fecha, IP y relación entre ejecución e informe. Las migraciones son transaccionales y el informe se registra en la misma transacción que la finalización del escaneo. La copia usa `VACUUM INTO` y la recuperación valida el esquema, los índices esperados y la integridad de la base antes de instalarla.
+- **Persistencia.** SQLite mediante `modernc.org/sqlite`, con esquema 17. `historial.db` guarda el historial, sus evidencias y las protecciones de caducidad. Las migraciones son transaccionales y el informe se registra en la misma transacción que la finalización del escaneo. La copia usa `VACUUM INTO` y la recuperación valida el esquema, los índices esperados y la integridad de la base antes de instalarla.
 - **Perfiles y trazabilidad.** La edición y la eliminación comprueban la revisión del perfil para evitar aplicar formularios obsoletos. Cada ejecución conserva su configuración revisada, incluidos los argumentos de Nmap, el destino efectivo, la versión de Nmap, la plataforma, la declaración de permiso en UTC y, si procede, el DNS resuelto y el identificador y la revisión del perfil. Los perfiles importados se abren como borradores y pasan por la validación al guardarse.
 - **Alcance de escaneo.** Cada ejecución revisa y confirma manualmente una IPv4 o IPv6 y hasta 32 puertos TCP distintos. Las listas y los rangos cortos se convierten en puertos individuales. En un destino DNS se elige una única IP y se comprueba la resolución otra vez al confirmar. En Configuración se puede guardar una lista de IP permitidas para el historial, que se aplica antes de iniciar.
 - **Ejecución de Nmap.** CyberScanner genera los argumentos a partir de las opciones revisadas y los pasa al proceso directamente. Se permite una ejecución activa por carpeta de datos. El límite configurable va de 5 a 60 segundos y el valor por defecto es 60 segundos. El diagnóstico se guarda con un máximo de 2 KiB. Windows usa un objeto de trabajo. En Linux, un supervisor termina el grupo privado de la ejecución al cerrarse el canal de la aplicación.

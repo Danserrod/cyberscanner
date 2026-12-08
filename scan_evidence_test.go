@@ -94,7 +94,7 @@ func TestScanPartialXMLChecksSavedFingerprint(t *testing.T) {
 	if _, err := store.db.ExecContext(ctx, "UPDATE scan_runs SET partial_xml = ? WHERE id = ?", partial, job.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.db.ExecContext(ctx, `ALTER TABLE scan_runs DROP COLUMN partial_xml_sha256; ALTER TABLE scan_profiles DROP COLUMN edit_revision; ALTER TABLE scan_profiles DROP COLUMN modified_at; ALTER TABLE scan_settings DROP COLUMN retention_days; PRAGMA user_version = 12`); err != nil {
+	if _, err := store.db.ExecContext(ctx, `ALTER TABLE scan_runs DROP COLUMN partial_xml_sha256; ALTER TABLE scan_profiles DROP COLUMN edit_revision; ALTER TABLE scan_profiles DROP COLUMN modified_at; ALTER TABLE scan_settings DROP COLUMN retention_days; DROP TABLE retention_holds; PRAGMA user_version = 12`); err != nil {
 		t.Fatal(err)
 	}
 	backup := filepath.Join(root, "copia-12.db")

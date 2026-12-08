@@ -468,6 +468,9 @@ func checkHistoryDates(ctx context.Context, tx *sql.Tx, schema int) error {
 	if schema >= 14 {
 		query += " OR EXISTS(SELECT 1 FROM scan_profiles WHERE " + invalidDate("modified_at", true) + ")"
 	}
+	if schema >= 17 {
+		query += " OR EXISTS(SELECT 1 FROM retention_holds WHERE " + invalidDate("protected_at", false) + ")"
+	}
 	var unreadable bool
 	if err := tx.QueryRowContext(ctx, query, earliest, latest).Scan(&unreadable); err != nil {
 		return err

@@ -210,9 +210,11 @@
     <section id="caducidad" class="panel history" aria-labelledby="retention-title">
       <h2 id="retention-title">Vista previa de caducidad</h2>
       <p class="hint" id="retention-hint">Consulta qué registros podrías retirar del historial. La retirada requiere confirmación manual.</p>
+      <p><a href="/historial/copia/protecciones">Protecciones guardadas</a></p>
       {{with .Retention}}
       {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
       {{if .Removed}}<p class="notice" role="status">Se retiraron los registros de la selección confirmada.</p>{{end}}
+      {{if .HoldSaved}}<p class="notice" role="status">Protección guardada en el historial.</p>{{end}}
       <form class="history-filters" action="/historial/copia#caducidad" method="get" aria-describedby="retention-hint">
         <div class="compare-grid">
           <div class="field">
@@ -233,6 +235,7 @@
       </form>
       <div id="resultado-caducidad">
         {{with .Preview}}
+        {{$holdAction := .HoldAction}}
         <p class="hint">Registros anteriores al <strong>{{.Cutoff}}</strong>. Para una ejecución y su informe se usa la fecha de finalización. Para un informe importado se usa la fecha de importación.</p>
         <dl class="metadata history-summary">
           <div><dt>Informes afectados</dt><dd>{{.Reports}}</dd></div>
@@ -289,6 +292,12 @@
                   {{if .IsReport}}<a href="/informes/{{.ID}}">{{.Name}}</a>{{else}}<a href="/escaneos/{{.ID}}">{{.Name}}</a>{{end}}
                   <br><code>{{.ID}}</code>
                   {{if .ProtectLink}}<br><a aria-label="Conservar {{.ID}}" href="{{.ProtectLink}}">Conservar</a>{{end}}
+                  <form action="{{$holdAction}}" method="post">
+                    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                    <input type="hidden" name="id" value="{{.ID}}">
+                    <input type="hidden" name="tipo" value="{{if .IsReport}}informe{{else}}ejecucion{{end}}">
+                    <button class="secondary" name="accion" value="guardar" type="submit" aria-label="Guardar protección de {{.ID}}">Guardar protección</button>
+                  </form>
                 </th>
                 <td>{{.Date}}</td><td>{{.Size}}</td>
               </tr>

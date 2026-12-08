@@ -96,6 +96,8 @@ func (a *app) handler() http.Handler {
 	routes.HandleFunc("POST /historial/copia/revisar-evidencias", a.withSession(a.auditCurrentHistory))
 	routes.HandleFunc("GET /historial/copia/caducidad.json", a.withSession(a.downloadRetentionPreview))
 	routes.HandleFunc("POST /historial/copia/caducidad.db", a.withSession(a.downloadRetentionArchive))
+	routes.HandleFunc("GET "+retentionHoldsPath, a.withSession(a.viewRetentionHolds))
+	routes.HandleFunc("POST "+retentionHoldsPath, a.withSession(a.changeRetentionHold))
 	routes.HandleFunc("GET "+retentionRemovalPath, a.withSession(a.reviewRetentionRemoval))
 	routes.HandleFunc("POST "+retentionRemovalPath, a.withSession(a.confirmRetentionRemoval))
 	routes.HandleFunc("GET /historial/equipo", a.withSession(a.viewHostHistory))

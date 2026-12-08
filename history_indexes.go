@@ -29,6 +29,9 @@ func validateHistoryObjects(ctx context.Context, tx *sql.Tx, schema int) error {
 	if schema >= 12 {
 		tables["scan_settings"] = true
 	}
+	if schema >= 17 {
+		tables["retention_holds"] = true
+	}
 	indexes := make(map[string]string)
 	if schema >= 15 {
 		for _, index := range historyIndexes {
@@ -49,6 +52,9 @@ func validateHistoryObjects(ctx context.Context, tx *sql.Tx, schema int) error {
 		switch kind {
 		case "table":
 			if !tables[name] || !strings.HasPrefix(strings.ToUpper(strings.TrimLeft(definition, " ")), "CREATE TABLE ") {
+				return errHistoryObjects
+			}
+			if name == "retention_holds" && definition != createRetentionHoldsSQL {
 				return errHistoryObjects
 			}
 			delete(tables, name)

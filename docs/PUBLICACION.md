@@ -8,7 +8,7 @@ Desde la carpeta del proyecto, con PowerShell 7 y Go instalados, ejecuta:
 go mod verify
 go test ./...
 go vet ./...
-$version = 'v0.1.0-rc.100'
+$version = 'v0.1.0-rc.101'
 pwsh -File ./scripts/package.ps1 -Version $version -OutputDirectory "./dist/paquetes/$version"
 ```
 
@@ -42,7 +42,7 @@ Si el binario viene de una carpeta compartida con VirtualBox, ejecuta las tandas
 Con Python 3.11 o posterior, pasa al verificador la carpeta que contiene ambos ZIP y su manifiesto. Ejecuta el recorrido en cada plataforma de la matriz.
 
 ```sh
-python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.100 --version v0.1.0-rc.100 --previous dist/paquetes/v0.1.0-rc.99 --previous-version v0.1.0-rc.99 --retention-protection --retention-revisions --retention-saved-copy --retention-save-local --retention-suggestion --backup-zip-browser --backup-receipt --verify-recovery --recovery-search --recovery-active --restore-only --recovery-name --recovery-index --source .
+python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.101 --version v0.1.0-rc.101 --previous dist/paquetes/v0.1.0-rc.100 --previous-version v0.1.0-rc.100 --retention-protection --retention-revisions --retention-saved-copy --retention-save-local --retention-holds --retention-suggestion --backup-zip-browser --backup-receipt --verify-recovery --recovery-search --recovery-active --restore-only --recovery-name --recovery-index --source .
 ```
 
 Cambia las rutas por las carpetas de los paquetes que estás comprobando. Si omites `--previous` y `--previous-version`, el recorrido usa únicamente el candidato. El verificador comprueba los manifiestos, la integridad de los archivos ZIP, la arquitectura de ambos ejecutables y los avisos de cada módulo declarado. Ejecuta el binario nativo en una carpeta temporal con XML ficticios y verifica la importación, la comparación, los PDF, las evidencias y las copias. También coteja la salida del navegador y la terminal al exportar perfiles, listados de ejecuciones y evidencias parciales. Emite un acta JSON al completar las comprobaciones.
@@ -58,6 +58,8 @@ Con `--retention-removal`, verifica la retirada manual en un historial ficticio.
 `--retention-saved-copy` comprueba que una selección con discrepancias se rechace y que la copia comprobada quede disponible sin abrir una sesión. También coteja su origen y los informes protegidos antes de confirmar la retirada.
 
 `--retention-save-local` guarda y verifica un informe grande en Copias recuperadas. Observa los temporales de la instancia durante la operación y comprueba los dos archivos finales.
+
+`--retention-holds` prueba guardar una protección y conservar sus registros vinculados, rechazar una revisión anterior a la protección y restaurar el ajuste en otra carpeta desde el ZIP completo.
 
 `--save-recovery` guarda y reabre una copia tras reiniciar. `--export-recovery` añade la descarga ZIP de esa copia, con una prueba de cambios pendientes de incorporar al archivo principal pero ya confirmados en el WAL de SQLite.
 

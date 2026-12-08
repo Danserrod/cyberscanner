@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Protecciones guardadas · CyberScanner</title>
+  <link rel="stylesheet" href="/estilos.css">
+</head>
+<body>
+  <header class="bar"><div class="wrap brand"><a href="/">CyberScanner</a></div></header>
+  <main class="wrap content">
+    <div class="page-heading">
+      <h1>Protecciones guardadas</h1>
+      <a href="/historial/copia#caducidad">Volver a caducidad</a>
+    </div>
+    <section class="panel scan-panel" aria-label="Protecciones de caducidad del historial">
+      {{if .Error}}
+      <p class="error" role="alert">{{.Error}}</p>
+      {{else}}
+      <p>La caducidad conserva estos registros y sus evidencias vinculadas hasta que quites la protección.</p>
+      {{if .Saved}}<p class="notice" role="status">Protección guardada.</p>{{end}}
+      {{if .Released}}<p class="notice" role="status">Protección quitada. El registro sigue en el historial.</p>{{end}}
+      <details class="scan-parameters">
+        <summary>Añadir protección por identificador</summary>
+        <form class="actions" action="/historial/copia/protecciones" method="post">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <label for="hold-kind">Tipo de registro</label>
+          <select id="hold-kind" name="tipo"><option value="informe">Informe</option><option value="ejecucion">Ejecución</option></select>
+          <label for="hold-id">Identificador</label>
+          <input id="hold-id" name="id" type="text" maxlength="80" spellcheck="false" required>
+          <button class="secondary" name="accion" value="guardar" type="submit">Guardar protección</button>
+        </form>
+      </details>
+      {{if .Entries}}
+      <div class="table-frame">
+        <table>
+          <caption class="visually-hidden">Registros con protección de caducidad guardada</caption>
+          <thead><tr><th scope="col">Registro</th><th scope="col">Protegido desde</th><th scope="col">Acción</th></tr></thead>
+          <tbody>
+            {{range .Entries}}
+            <tr>
+              <th scope="row">
+                {{if eq .Kind "informe"}}<a href="/informes/{{.ID}}">{{.Name}}</a>{{else}}<a href="/escaneos/{{.ID}}">{{.Name}}</a>{{end}}
+                <br><code>{{.ID}}</code>
+              </th>
+              <td>{{.Date}}</td>
+              <td>
+                <form action="/historial/copia/protecciones" method="post">
+                  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                  <input type="hidden" name="id" value="{{.ID}}">
+                  <input type="hidden" name="tipo" value="{{.Kind}}">
+                  <button class="secondary" name="accion" value="quitar" type="submit" aria-label="Quitar protección guardada de {{.ID}}">Quitar protección</button>
+                </form>
+              </td>
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </div>
+      {{if gt .Pages 1}}
+      <nav class="actions history" aria-label="Páginas de protecciones guardadas">
+        {{if .Previous}}<a href="{{.Previous}}">Página anterior</a>{{end}}
+        <span>Página {{.Page}} de {{.Pages}}</span>
+        {{if .Next}}<a href="{{.Next}}">Página siguiente</a>{{end}}
+      </nav>
+      {{end}}
+      {{else}}
+      <p class="empty">Este historial todavía no tiene protecciones guardadas.</p>
+      {{end}}
+      {{end}}
+    </section>
+  </main>
+</body>
+</html>

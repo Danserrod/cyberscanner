@@ -1,0 +1,164 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"net/http"
+	"strconv"
+	"time"
+)
+
+const retentionHoldsPath = "/historial/copia/protecciones"
+
+const createRetentionHoldsSQL = `CREATE TABLE retention_holds (
+	report_id TEXT UNIQUE REFERENCES imports(id) ON DELETE CASCADE,
+	run_id TEXT UNIQUE REFERENCES scan_runs(id) ON DELETE CASCADE,
+	protected_at INTEGER NOT NULL CHECK (typeof(protected_at) = 'integer'),
+	CHECK ((report_id IS NULL) <> (run_id IS NULL))
+)`
+
+var errUnknownRetentionHold = errors.New("Ese registro ya no está en el historial.")
+
+type retentionHold struct {
+	ID, Name, Kind string
+	ProtectedAt    time.Time
+}
+
+func (entry retentionHold) Date() string { return entry.ProtectedAt.Format(dateLayout) }
+
+type retentionHoldsPage struct {
+	CSRF, Error        string
+	Saved, Released    bool
+	Page, Pages, Total int
+	Previous, Next     string
+	Entries            []retentionHold
+}
+
+func (store *historyStore) changeRetentionHold(ctx context.Context, id, kind string, keep bool) error {
+	var column, table string
+	switch kind {
+	case "informe":
+		column, table = "report_id", "imports"
+	case "ejecucion":
+		column, table = "run_id", "scan_runs"
+	default:
+		return errUnknownRetentionHold
+	}
+	if !keep {
+		_, err := store.db.ExecContext(ctx, "DELETE FROM retention_holds WHERE "+column+" = ?", id)
+		return err
+	}
+	var protected int64
+	err := store.db.QueryRowContext(ctx, "INSERT INTO retention_holds ("+column+", protected_at) "+
+		"SELECT id, ? FROM "+table+" WHERE id = ? ON CONFLICT("+column+") DO UPDATE SET protected_at = retention_holds.protected_at "+
+		"RETURNING protected_at", time.Now().UTC().UnixMilli(), id).Scan(&protected)
+	if errors.Is(err, sql.ErrNoRows) {
+		return errUnknownRetentionHold
+	}
+	return err
+}
+
+func (store *historyStore) retentionHolds(ctx context.Context, page int) (retentionHoldsPage, error) {
+	tx, err := store.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return retentionHoldsPage{}, err
+	}
+	defer tx.Rollback()
+	var view retentionHoldsPage
+	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM retention_holds").Scan(&view.Total); err != nil {
+		return view, err
+	}
+	view.Pages = max(1, (view.Total+retentionPerPage-1)/retentionPerPage)
+	view.Page = min(max(page, 1), view.Pages)
+	rows, err := tx.QueryContext(ctx, `SELECT coalesce(holds.report_id, holds.run_id) AS id,
+		coalesce(imports.source, scan_runs.target), CASE WHEN holds.report_id IS NULL THEN 'ejecucion' ELSE 'informe' END AS kind,
+		holds.protected_at FROM retention_holds AS holds
+		LEFT JOIN imports ON imports.id = holds.report_id LEFT JOIN scan_runs ON scan_runs.id = holds.run_id
+		ORDER BY holds.protected_at DESC, kind, id LIMIT ? OFFSET ?`, retentionPerPage, (view.Page-1)*retentionPerPage)
+	if err != nil {
+		return view, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var entry retentionHold
+		var stamp int64
+		if err := rows.Scan(&entry.ID, &entry.Name, &entry.Kind, &stamp); err != nil {
+			return view, err
+		}
+		entry.ProtectedAt = time.UnixMilli(stamp).UTC()
+		view.Entries = append(view.Entries, entry)
+	}
+	if err := rows.Err(); err != nil {
+		return view, err
+	}
+	return view, tx.Commit()
+}
+
+func (a *app) viewRetentionHolds(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	page, err := readHistoryPage(query.Get("pagina"))
+	if err != nil {
+		renderPage(w, http.StatusBadRequest, "retention-holds.html", retentionHoldsPage{Error: err.Error()})
+		return
+	}
+	view, err := a.history.retentionHolds(r.Context(), page)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	view.CSRF = a.csrfKey
+	view.Saved = query.Get("guardada") == "1"
+	view.Released = query.Get("retirada") == "1"
+	if view.Page > 1 {
+		view.Previous = retentionHoldsPath + "?pagina=" + strconv.Itoa(view.Page-1)
+	}
+	if view.Page < view.Pages {
+		view.Next = retentionHoldsPath + "?pagina=" + strconv.Itoa(view.Page+1)
+	}
+	renderPage(w, http.StatusOK, "retention-holds.html", view)
+}
+
+func (a *app) changeRetentionHold(w http.ResponseWriter, r *http.Request) {
+	if !a.checkForm(w, r) {
+		return
+	}
+	id, kind, action := r.PostForm.Get("id"), r.PostForm.Get("tipo"), r.PostForm.Get("accion")
+	if !retentionIDPattern.MatchString(id) || (action != "guardar" && action != "quitar") {
+		renderPage(w, http.StatusBadRequest, "retention-holds.html", retentionHoldsPage{Error: "Selecciona una protección y vuelve a intentarlo."})
+		return
+	}
+	query := r.URL.Query()
+	location := retentionHoldsPath + "?retirada=1"
+	if action == "guardar" {
+		location = retentionHoldsPath + "?guardada=1"
+		if query.Has("antiguedad") {
+			selection, err := readRetentionSelection(query, time.Now())
+			if err != nil {
+				renderPage(w, http.StatusBadRequest, "retention-holds.html", retentionHoldsPage{Error: err.Error()})
+				return
+			}
+			page, err := readHistoryPage(query.Get("pagina"))
+			if err != nil {
+				renderPage(w, http.StatusBadRequest, "retention-holds.html", retentionHoldsPage{Error: err.Error()})
+				return
+			}
+			params := selection.query()
+			params.Set("pagina", strconv.Itoa(page))
+			params.Set("proteccion", "guardada")
+			location = "/historial/copia?" + params.Encode() + "#resultado-caducidad"
+		}
+	}
+	if err := a.history.changeRetentionHold(r.Context(), id, kind, action == "guardar"); err != nil {
+		switch {
+		case errors.Is(err, errUnknownRetentionHold):
+			renderPage(w, http.StatusNotFound, "retention-holds.html", retentionHoldsPage{Error: err.Error()})
+		case historyStorageFull(err):
+			renderPage(w, http.StatusInsufficientStorage, "retention-holds.html", retentionHoldsPage{Error: historyWriteSpaceMessage})
+		default:
+			serverError(w, err)
+		}
+		return
+	}
+	http.Redirect(w, r, location, http.StatusSeeOther)
+}

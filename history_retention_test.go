@@ -477,6 +477,59 @@ func TestRetentionRevisionTracksSelectedEvidenceAndRunChanges(t *testing.T) {
 	}
 }
 
+func TestSavedRetentionHoldsCoverLinkedRecordsAndFollowManualDeletion(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, err := openHistory(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+	cutoff := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -90)
+	old := cutoff.UnixMilli() - 1
+	for _, id := range []string{"compartido", "pendiente"} {
+		if _, err := store.db.ExecContext(ctx, `INSERT INTO imports(id,source,version,imported_at,hosts,open_ports,xml_sha256,original_xml,report_html)
+			VALUES (?,?,'',?,0,0,'',X'58',X'59')`, id, id, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range []string{"primera", "segunda"} {
+		if _, err := store.db.ExecContext(ctx, `INSERT INTO scan_runs(id,target,ports,profile_name,state,started_at,finished_at,report_id)
+			VALUES (?,'192.0.2.20','443','','completado',?,?,'compartido')`, id, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	selection := retentionSelection{Days: 90, Cutoff: cutoff}
+	oldView, err := store.retentionPreview(ctx, selection, 1)
+	if err != nil || len(oldView.Entries) != 4 {
+		t.Fatalf("selección inicial: %+v (%v)", oldView.Entries, err)
+	}
+	if err := store.changeRetentionHold(ctx, "primera", "ejecucion", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.changeRetentionHold(ctx, "primera", "ejecucion", true); err != nil {
+		t.Fatal(err)
+	}
+	holds, err := store.retentionHolds(ctx, 1)
+	if err != nil || holds.Total != 1 || holds.Entries[0].ID != "primera" {
+		t.Fatalf("protección guardada: %+v (%v)", holds, err)
+	}
+	protected, err := store.retentionPreview(ctx, selection, 1)
+	if err != nil || len(protected.Entries) != 1 || protected.Entries[0].ID != "pendiente" {
+		t.Fatalf("las evidencias vinculadas quedaron en la selección: %+v (%v)", protected.Entries, err)
+	}
+	if err := store.removeRetentionSelection(ctx, selection, oldView.ArchiveKey); !errors.Is(err, errRetentionRemovalChanged) {
+		t.Fatalf("la retirada mantuvo una revisión anterior a la protección: %v", err)
+	}
+	if _, err := store.db.ExecContext(ctx, "DELETE FROM scan_runs WHERE id = 'primera'"); err != nil {
+		t.Fatal(err)
+	}
+	holds, err = store.retentionHolds(ctx, 1)
+	if err != nil || holds.Total != 0 {
+		t.Fatalf("la retirada manual dejó una protección huérfana: %+v (%v)", holds, err)
+	}
+}
+
 func TestSelectiveArchiveUsesOneSmallDatabaseAndPreservesMetadata(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()

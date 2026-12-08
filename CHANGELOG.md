@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.101 · 2026-12-08
+
+- **Guardar protección** conserva un informe o una ejecución en las revisiones de caducidad posteriores. Las protecciones se guardan por historial desde el esquema 17 y se incluyen en las copias completas.
+
 ## v0.1.0-rc.100 · 2026-12-08
 
 - La copia comprobada de caducidad se prepara en el volumen de Copias recuperadas. La selección se escribe y verifica en un único SQLite antes de instalarlo.

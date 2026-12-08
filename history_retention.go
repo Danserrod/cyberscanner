@@ -36,7 +36,7 @@ func (store *historyStore) saveSuggestedRetentionDays(ctx context.Context, days 
 
 type retentionPage struct {
 	Days, CompareDays, Exclude, Error string
-	Removed                           bool
+	Removed, HoldSaved                bool
 	MaxDays                           int
 	Preview                           *retentionPreview
 }
@@ -49,6 +49,7 @@ type retentionPreview struct {
 	Protected                 []retentionProtection
 	Previous, Next, Download  string
 	SortLink, Archive, Review string
+	HoldAction                string
 	ArchiveKey                string
 	BySize                    bool
 	Comparison                *retentionComparison
@@ -114,8 +115,10 @@ func retentionCandidatesSQL(prefix string) string {
 	SELECT value AS id FROM json_each(?2) WHERE type = 'text'
 ), protected_reports AS (
 	SELECT id FROM protected_ids
+	UNION SELECT report_id FROM ` + prefix + `retention_holds WHERE report_id IS NOT NULL
 	UNION SELECT report_id FROM ` + prefix + `scan_runs
-		WHERE report_id IS NOT NULL AND id IN (SELECT id FROM protected_ids)
+		WHERE report_id IS NOT NULL AND (id IN (SELECT id FROM protected_ids)
+			OR id IN (SELECT run_id FROM ` + prefix + `retention_holds WHERE run_id IS NOT NULL))
 ), linked_reports AS (
 	SELECT report_id, max(CASE WHEN state = 'en curso' OR finished_at IS NULL
 		THEN ?1 ELSE finished_at END) AS finished_at
@@ -134,6 +137,7 @@ func retentionCandidatesSQL(prefix string) string {
 		'', '', partial_xml_sha256, coalesce(report_id, ''), state, diagnostic
 	FROM ` + prefix + `scan_runs WHERE state <> 'en curso' AND finished_at < ?1
 		AND id NOT IN (SELECT id FROM protected_ids)
+		AND id NOT IN (SELECT run_id FROM ` + prefix + `retention_holds WHERE run_id IS NOT NULL)
 		AND (report_id IS NULL OR report_id NOT IN (SELECT id FROM protected_reports))
 ) `
 }
@@ -214,6 +218,7 @@ func (store *historyStore) retentionPreview(ctx context.Context, selection reten
 func (a *app) viewRetention(r *http.Request, view *retentionPage) int {
 	query := r.URL.Query()
 	view.Removed = query.Get("retirada") == "1"
+	view.HoldSaved = query.Get("proteccion") == "guardada"
 	if !query.Has("antiguedad") {
 		return http.StatusOK
 	}
@@ -251,6 +256,9 @@ func (a *app) viewRetention(r *http.Request, view *retentionPage) int {
 	archiveQuery.Set("seleccion", preview.ArchiveKey)
 	preview.Archive = "/historial/copia/caducidad.db?" + archiveQuery.Encode()
 	preview.Review = "/historial/copia/caducidad/retirar?" + archiveQuery.Encode()
+	holdQuery := selection.query()
+	holdQuery.Set("pagina", strconv.Itoa(preview.Page))
+	preview.HoldAction = retentionHoldsPath + "?" + holdQuery.Encode()
 	selection.linkProtectionChanges(&preview)
 	selection.BySize = !selection.BySize
 	preview.SortLink = selection.pageLink(1)
