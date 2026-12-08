@@ -33,6 +33,7 @@ func main() {
 	restore := flag.String("restore", "", "recuperar una copia SQLite, una carpeta de respaldo o un ZIP en un destino nuevo con -data-dir")
 	restoreOnly := flag.Bool("restore-only", false, "guardar y validar la copia con -restore sin abrir una sesión")
 	listRecoveries := flag.Bool("list-recoveries", false, "listar las copias recuperadas del historial en JSON")
+	verifyRecovery := flag.String("verify-recovery", "", "verificar una copia recuperada por identificador y emitir el acta JSON")
 	listRetentionHolds := flag.Bool("list-retention-holds", false, "listar las protecciones de caducidad guardadas en JSON")
 	recoveryQuery := flag.String("recovery-query", "", "filtrar -list-recoveries por nombre, SHA-256 de origen o identificador")
 	verifyBackup := flag.String("verify-backup", "", "verificar una copia SQLite, una carpeta de respaldo o un ZIP de CyberScanner y mostrar el SHA-256 de la base")
@@ -126,7 +127,7 @@ func main() {
 	operations := 0
 	for _, requested := range []bool{
 		hostHistoryRequested, profilesRequested, retentionRequested, runsRequested, evidenceRequested, queriesRequested, len(imports) != 0,
-		*auditHistory, *backupDir != "", *saveLocalBackup, *verifyBackup != "", *restore != "", *listRecoveries, *listRetentionHolds,
+		*auditHistory, *backupDir != "", *saveLocalBackup, *verifyBackup != "", *restore != "", *listRecoveries, *verifyRecovery != "", *listRetentionHolds,
 	} {
 		if requested {
 			operations++
@@ -136,7 +137,8 @@ func main() {
 		log.Fatal("Usa las operaciones de terminal en comandos separados. Consulta -help.")
 	}
 	needsDataDir := hostHistoryRequested || profilesRequested || retentionRequested || runsRequested || evidenceOptions.exports() ||
-		queriesRequested || len(imports) != 0 || *auditHistory || *backupDir != "" || *saveLocalBackup || *listRecoveries || *listRetentionHolds
+		queriesRequested || len(imports) != 0 || *auditHistory || *backupDir != "" || *saveLocalBackup ||
+		*listRecoveries || *verifyRecovery != "" || *listRetentionHolds
 	if needsDataDir && *dataDir == "" {
 		*dataDir, err = defaultDataDir()
 		if err != nil {
@@ -157,6 +159,24 @@ func main() {
 		}
 		if _, err := os.Stdout.Write(document); err != nil {
 			log.Fatal(err)
+		}
+		return
+	}
+	if *verifyRecovery != "" {
+		recovery := browserRecovery{root: filepath.Join(*dataDir, "recuperaciones")}
+		details, err := recovery.verify(ctx, *verifyRecovery)
+		if err != nil {
+			if errors.Is(err, context.Canceled) {
+				log.Fatal("Verificación cancelada.")
+			}
+			log.Fatal(err)
+		}
+		receipt := newBackupVerificationReceipt(details, *verifyRecovery)
+		if err := json.NewEncoder(os.Stdout).Encode(receipt); err != nil {
+			log.Fatal(err)
+		}
+		if details.Evidence.HasIssues() {
+			os.Exit(1)
 		}
 		return
 	}

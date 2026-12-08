@@ -8,7 +8,7 @@ Desde la carpeta del proyecto, con PowerShell 7 y Go instalados, ejecuta:
 go mod verify
 go test ./...
 go vet ./...
-$version = 'v0.1.0-rc.113'
+$version = 'v0.1.0-rc.114'
 pwsh -File ./scripts/package.ps1 -Version $version -OutputDirectory "./dist/paquetes/$version"
 ```
 
@@ -42,7 +42,7 @@ Si el binario viene de una carpeta compartida con VirtualBox, ejecuta las tandas
 Con Python 3.11 o posterior, pasa al verificador la carpeta que contiene ambos ZIP y su manifiesto. Ejecuta el recorrido en cada plataforma de la matriz.
 
 ```sh
-python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.113 --version v0.1.0-rc.113 --previous dist/paquetes/v0.1.0-rc.112 --previous-version v0.1.0-rc.112 --full --source .
+python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.114 --version v0.1.0-rc.114 --previous dist/paquetes/v0.1.0-rc.113 --previous-version v0.1.0-rc.113 --full --source .
 ```
 
 Coteja el candidato con la batería completa mediante `--full`. Las opciones individuales de esta sección permiten repetir una comprobación concreta junto con el recorrido básico. `--source` y la comparación con el paquete anterior necesitan las rutas correspondientes.
@@ -80,6 +80,8 @@ Con `--retention-removal`, verifica la retirada manual en un historial ficticio.
 `--save-recovery` guarda y reabre una copia tras reiniciar. `--export-recovery` añade la descarga ZIP de esa copia, con una prueba de cambios pendientes de incorporar al archivo principal pero ya confirmados en el WAL de SQLite.
 
 `--verify-recovery` añade la auditoría de la copia guardada sin iniciar una sesión. El recorrido comprueba que la vista y el acta JSON registren una evidencia modificada en el WAL y, tras reparar la evidencia, coteja el acta con la verificación del ZIP en terminal.
+
+`--verify-recovery-cli` coteja el acta del navegador con la de la terminal antes y después de resolver una discrepancia en el WAL.
 
 `--recovery-pages` prueba una lista de más de dos páginas, el acceso a una copia anterior y el regreso a la página donde figura después de verificarla.
 

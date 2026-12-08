@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.114 · 2026-12-08
+
+- `-verify-recovery ID` comprueba una copia guardada sin abrir otra sesión. El acta JSON incluye el identificador, la fecha, la huella de la instantánea y las discrepancias detectadas.
+
 ## v0.1.0-rc.113 · 2026-12-08
 
 - `-save-local-backup` guarda una copia completa verificada en Copias recuperadas. Devuelve los datos de la copia en el mismo formato que una entrada de `-list-recoveries`.

@@ -19,6 +19,11 @@ Actualizado el 8 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.114
+
+- `-verify-recovery` emite el acta de una copia guardada sin iniciar otra sesión. La instantánea incorpora cambios confirmados en el WAL y la terminal devuelve un estado de error cuando detecta una discrepancia.
+- Pasaron seis tandas en Windows y Kali, con 106 y 105 pruebas por tanda. Se cotejaron las actas de los dos medios antes y después de corregir una evidencia ficticia. Los ZIP y el manifiesto se reprodujeron con caché vacía.
+
 ### Candidato local rc.113
 
 - `-save-local-backup` prepara una copia completa verificada y devuelve la entrada JSON que aparece en Copias recuperadas. La terminal rechazó una huella cambiada y un historial ausente.

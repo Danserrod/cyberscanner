@@ -298,7 +298,7 @@ type backupVerificationReceipt struct {
 	Verification  backupVerification `json:"verification"`
 }
 
-func downloadBackupVerification(w http.ResponseWriter, details backupVerification, recoveryID string) {
+func newBackupVerificationReceipt(details backupVerification, recoveryID string) backupVerificationReceipt {
 	result := "structural_only"
 	if details.Evidence != nil {
 		result = "verified"
@@ -309,13 +309,17 @@ func downloadBackupVerification(w http.ResponseWriter, details backupVerificatio
 			result = "discrepancies"
 		}
 	}
-	receipt := backupVerificationReceipt{
+	return backupVerificationReceipt{
 		SchemaVersion: 1,
 		VerifiedAtUTC: time.Now().UTC(),
 		Result:        result,
 		RecoveryID:    recoveryID,
 		Verification:  details,
 	}
+}
+
+func downloadBackupVerification(w http.ResponseWriter, details backupVerification, recoveryID string) {
+	receipt := newBackupVerificationReceipt(details, recoveryID)
 	data, err := json.Marshal(receipt)
 	if err != nil {
 		serverError(w, err)
@@ -491,15 +495,9 @@ func (a *app) verifyRecoveredHistory(w http.ResponseWriter, r *http.Request) {
 	}
 	extendBackupTransfer(w, false)
 	id := r.PostForm.Get("copia")
-	path, cleanup, err := a.recovery.snapshot(r.Context(), id)
+	verified, err := a.recovery.verify(r.Context(), id)
 	if err != nil {
 		a.snapshotRecoveryError(w, r, err)
-		return
-	}
-	defer cleanup()
-	verified, err := verifyHistoryBackupFileLimited(r.Context(), path, "", true, webEvidenceIssueLimit)
-	if err != nil {
-		a.recoveryResult(w, r, err)
 		return
 	}
 	a.showBackupVerification(w, r, verified, id)

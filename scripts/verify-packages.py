@@ -493,7 +493,7 @@ def verify_backup_zip(candidate, content, directory, reports, mode):
             require(len(listing["reports"]) == reports, "La recuperación desde el navegador perdió informes.")
 
 
-def exercise_save_recovery(candidate, root, export=False, verify=False, paginate=False, search=False):
+def exercise_save_recovery(candidate, root, export=False, verify=False, paginate=False, search=False, verify_cli=False):
     """Guarda un ZIP verificado y comprueba su reapertura tras reiniciar."""
     data = root / "historial principal"
     recovered = data / "recuperaciones"
@@ -532,8 +532,8 @@ def exercise_save_recovery(candidate, root, export=False, verify=False, paginate
         form = {"csrf": read_csrf(page), "copia": restored.name}
         if paginate or search:
             exercise_recovery_pages(request, form, restored, search)
-        if export or verify:
-            exercise_recovery_export(candidate, request, form, restored, original_id, root, verify)
+        if export or verify or verify_cli:
+            exercise_recovery_export(candidate, request, form, restored, original_id, root, verify, verify_cli)
         opened = request("/historial/copia/abrir", form=form)
         require(b"Abrir historial recuperado" in opened, "No se pudo abrir la copia guardada.")
         request("/historial/copia/cerrar", form={"csrf": read_csrf(opened)})
@@ -605,7 +605,7 @@ def exercise_recovery_search(request, form, base, expected, row_ids, origin):
             "Verificar una copia perdió el filtro que se estaba usando.")
 
 
-def exercise_recovery_export(candidate, request, form, restored, report_id, root, verify=False):
+def exercise_recovery_export(candidate, request, form, restored, report_id, root, verify=False, verify_cli=False):
     route = "/historial/copia/descargar-recuperacion"
     page = request("/historial/copia")
     require(f'formaction="{route}"'.encode() in page, "Falta la descarga de la copia guardada.")
@@ -622,8 +622,17 @@ def exercise_recovery_export(candidate, request, form, restored, report_id, root
         date = 1704067201000
         writer.execute("UPDATE imports SET imported_at = ?", (date,))
         writer.commit()
-        if verify:
-            exercise_recovery_verification(request, form, writer)
+        cli_check = None
+        if verify_cli:
+            args = ("-data-dir", restored.parent.parent)
+            command(candidate, *args, "-verify-recovery", "../historial.db", status=1)
+            command(candidate, *args, "-verify-recovery", restored.name, "-list-recoveries", status=1)
+            cli_check = lambda status: json.loads(command(candidate, *args, "-verify-recovery", restored.name, status=status))
+        if verify or verify_cli:
+            exercise_recovery_verification(request, form, writer, cli_check)
+        if cli_check:
+            web_receipt = json.loads(request("/historial/copia/verificar-recuperacion?formato=json", form=form))
+            require(compare_recovery_receipts(cli_check(0), web_receipt), "El acta de terminal difiere de la comprobación web.")
         wal = database.with_name("historial.db-wal")
         wal_hash = sha256(wal)
         zip_data = request(route, form=form)
@@ -652,7 +661,7 @@ def exercise_recovery_export(candidate, request, form, restored, report_id, root
                 "El acta de la recuperación difiere de la verificación del ZIP de esa instantánea.")
 
 
-def exercise_recovery_verification(request, form, writer):
+def exercise_recovery_verification(request, form, writer, cli_check=None):
     route = "/historial/copia/verificar-recuperacion"
     page = request("/historial/copia")
     require(f'formaction="{route}"'.encode() in page, "Falta la comprobación de la copia recuperada.")
@@ -669,8 +678,18 @@ def exercise_recovery_verification(request, form, writer):
     require(receipt["result"] == "discrepancies" and receipt["recovery_id"] == form["copia"] and
             receipt["verification"]["evidence"]["changed"] == 1,
             "El acta no registró la evidencia modificada.")
+    if cli_check:
+        require(compare_recovery_receipts(cli_check(1), receipt), "El acta de terminal perdió la discrepancia en el WAL.")
     writer.execute("UPDATE imports SET original_xml = ?", (xml,))
     writer.commit()
+
+
+def compare_recovery_receipts(first, second):
+    for receipt in (first, second):
+        timestamp = datetime.datetime.fromisoformat(receipt.pop("verified_at_utc"))
+        if timestamp.utcoffset() != datetime.timedelta(0):
+            return False
+    return first == second
 
 
 def exercise_active_recovery(candidate, root):
@@ -1380,6 +1399,7 @@ def main():
         "save-recovery": "guardar sin abrir y recuperar tras reiniciar",
         "export-recovery": "descargar una recuperación guardada, incluidos cambios del WAL",
         "verify-recovery": "verificar las evidencias de una recuperación guardada y descargar su acta",
+        "verify-recovery-cli": "cotejar el acta de recuperación entre navegador y terminal con cambios confirmados en WAL",
         "recovery-pages": "verificar la paginación y el acceso a una copia anterior",
         "recovery-search": "buscar copias por nombre, SHA-256 e identificador",
         "recovery-active": "guardar y revisar copias mientras otra sesión está abierta",
@@ -1421,9 +1441,10 @@ def main():
                 exercise_backup_rejection(candidate, root / "rechazo seguro de copias", backup_zip == "browser")
             if args.backup_receipt:
                 exercise_backup_receipt(candidate, root / "acta de copia")
-            if args.save_recovery or args.export_recovery or args.verify_recovery or args.recovery_pages or args.recovery_search:
+            if (args.save_recovery or args.export_recovery or args.verify_recovery or args.verify_recovery_cli or
+                    args.recovery_pages or args.recovery_search):
                 exercise_save_recovery(candidate, root / "guardado sin abrir", args.export_recovery,
-                                       args.verify_recovery, args.recovery_pages, args.recovery_search)
+                                       args.verify_recovery, args.recovery_pages, args.recovery_search, args.verify_recovery_cli)
             if args.recovery_active:
                 exercise_active_recovery(candidate, root / "recuperación mientras otra está abierta")
             if args.backup_save_local or args.backup_save_local_cli:
@@ -1484,9 +1505,10 @@ def main():
                       "copias_danadas_rechazadas_terminal": backup_zip in ("direct", "browser"),
                       "copias_danadas_rechazadas_web": args.backup_zip_browser,
                       "acta_de_copia_coincide_con_terminal": args.backup_receipt,
-                      "recuperacion_guardada_sin_abrir": args.save_recovery or args.export_recovery or args.verify_recovery or args.recovery_pages or args.recovery_search,
-                      "recuperacion_guardada_exportada": args.export_recovery or args.verify_recovery,
-                      "recuperacion_guardada_verificada": args.verify_recovery,
+                      "recuperacion_guardada_sin_abrir": args.save_recovery or args.export_recovery or args.verify_recovery or args.verify_recovery_cli or args.recovery_pages or args.recovery_search,
+                      "recuperacion_guardada_exportada": args.export_recovery or args.verify_recovery or args.verify_recovery_cli,
+                      "recuperacion_guardada_verificada": args.verify_recovery or args.verify_recovery_cli,
+                      "acta_recuperada_coincide_con_terminal": args.verify_recovery_cli,
                       "recuperaciones_paginadas": args.recovery_pages or args.recovery_search,
                       "recuperaciones_buscadas": args.recovery_search,
                       "recuperaciones_con_sesion_abierta": args.recovery_active,

@@ -316,6 +316,15 @@ func (recovery *browserRecovery) snapshot(ctx context.Context, id string) (strin
 	return temporaryHistorySnapshot(ctx, db)
 }
 
+func (recovery *browserRecovery) verify(ctx context.Context, id string) (backupVerification, error) {
+	path, cleanup, err := recovery.snapshot(ctx, id)
+	if err != nil {
+		return backupVerification{}, err
+	}
+	defer cleanup()
+	return verifyHistoryBackupFileLimited(ctx, path, "", true, webEvidenceIssueLimit)
+}
+
 func (recovery *browserRecovery) closeSession() error {
 	if !recovery.mu.TryLock() {
 		return errRecoveryBusy
