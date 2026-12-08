@@ -46,20 +46,23 @@ func (page hostHistoryPage) document() hostHistoryDocument {
 		doc.Lookup = "hostname"
 	}
 	for _, report := range page.Reports {
-		dateKind := "scan_started_at"
-		if report.ByImport {
-			dateKind = "recorded_at"
-		}
 		doc.Observations = append(doc.Observations, hostObservationDocument{
-			ReportID: report.ID, Source: report.Source, ReferenceAt: report.Date.UTC(), ReferenceKind: dateKind,
+			ReportID: report.ID, Source: report.Source, ReferenceAt: report.Date.UTC(), ReferenceKind: report.referenceKind(),
 			PreviousReport: report.PreviousReport, Hosts: report.Hosts,
 		})
 	}
 	return doc
 }
 
-func (page hostHistoryPage) DownloadURL() string {
-	query := url.Values{"q": {page.Target}, "formato": {"json"}}
+func (report hostHistoryReport) referenceKind() string {
+	if report.ByImport {
+		return "recorded_at"
+	}
+	return "scan_started_at"
+}
+
+func (page hostHistoryPage) DownloadURL(format string) string {
+	query := url.Values{"q": {page.Target}, "formato": {format}}
 	if page.Page > 1 {
 		query.Set("pagina", strconv.Itoa(page.Page))
 	}
@@ -77,15 +80,17 @@ func sendHostHistoryJSON(w http.ResponseWriter, page hostHistoryPage) {
 
 type hostHistoryCLIOptions struct {
 	Target, Page string
+	CSV          bool
 }
 
 func (options *hostHistoryCLIOptions) register(flags *flag.FlagSet) {
 	flags.StringVar(&options.Target, "host-history", "", "consultar el seguimiento por IP o nombre exacto en JSON")
 	flags.StringVar(&options.Page, "host-page", "", "número de página al consultar una IP con -host-history")
+	flags.BoolVar(&options.CSV, "host-csv", false, "exportar el resultado de -host-history en CSV")
 }
 
 func (options hostHistoryCLIOptions) requested() bool {
-	return options.Target != "" || options.Page != ""
+	return options.Target != "" || options.Page != "" || options.CSV
 }
 
 func (options hostHistoryCLIOptions) write(ctx context.Context, output io.Writer, directory string) error {
@@ -103,6 +108,14 @@ func (options hostHistoryCLIOptions) write(ctx context.Context, output io.Writer
 	}
 	if page.Error != "" {
 		return errors.New(page.Error)
+	}
+	if options.CSV {
+		data, err := page.csv()
+		if err != nil {
+			return err
+		}
+		_, err = output.Write(data)
+		return err
 	}
 	return json.NewEncoder(output).Encode(page.document())
 }

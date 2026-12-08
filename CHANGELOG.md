@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.106 · 2026-12-08
+
+- Seguimiento de equipos ofrece un CSV con una fila por observación de la página actual al consultar por IP y una fila por dirección observada al consultar por nombre. El archivo conserva el número de informes que no se pudieron verificar.
+
 ## v0.1.0-rc.105 · 2026-12-08
 
 - La comparación de informes se puede descargar en CSV. Incluye la IP elegida, las direcciones que solo figuran en uno de los informes y las diferencias de puertos, servicios y certificados.

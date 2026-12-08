@@ -53,6 +53,8 @@ func (a *app) viewHostHistory(w http.ResponseWriter, r *http.Request) {
 		renderPage(w, http.StatusUnprocessableEntity, "host-history.html", page)
 	case page.Target != "" && query.Get("formato") == "json":
 		sendHostHistoryJSON(w, page)
+	case page.Target != "" && query.Get("formato") == "csv":
+		sendHostHistoryCSV(w, page)
 	default:
 		renderPage(w, http.StatusOK, "host-history.html", page)
 	}

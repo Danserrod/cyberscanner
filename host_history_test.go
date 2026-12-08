@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/csv"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -129,6 +130,24 @@ func TestHostHistoryFindsExactNameAndPaginatesObservationDates(t *testing.T) {
 	pageTwo, err := upgraded.hostHistory(ctx, "192.0.2.30", "2", true)
 	if err != nil || pageTwo.Unreadable != 1 || len(pageTwo.Reports) != 1 || pageTwo.Reports[0].ID != first {
 		t.Fatalf("la segunda página no señala la evidencia modificada: %+v (%v)", pageTwo, err)
+	}
+	output.Reset()
+	if err := (hostHistoryCLIOptions{Target: "192.0.2.30", Page: "2", CSV: true}).write(ctx, &output, dir); err != nil {
+		t.Fatal(err)
+	}
+	response := call(http.MethodGet, route+"?q=192.0.2.30&pagina=2&formato=csv", nil)
+	if response.Code != http.StatusOK || response.Header().Get("Content-Type") != "text/csv; charset=utf-8" ||
+		response.Body.String() != output.String() {
+		t.Fatalf("la segunda página en CSV difiere entre web y terminal: %d", response.Code)
+	}
+	records, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(output.String(), "\ufeff"))).ReadAll()
+	if err != nil || len(records) != 2 || records[1][1] != "2" || records[1][2] != "1" || records[1][5] != first {
+		t.Fatalf("el CSV perdió la página, el aviso o el informe verificado: %v (%v)", records, err)
+	}
+	response = call(http.MethodGet, route+"?q=198.51.100.55&formato=csv", nil)
+	records, err = csv.NewReader(strings.NewReader(strings.TrimPrefix(response.Body.String(), "\ufeff"))).ReadAll()
+	if err != nil || len(records) != 2 || records[1][0] != "198.51.100.55" || records[1][3] != "consulta_sin_resultados" {
+		t.Fatalf("el CSV de una consulta vacía perdió el resultado: %v (%v)", records, err)
 	}
 }
 
