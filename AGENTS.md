@@ -19,6 +19,11 @@ Actualizado el 8 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.99
+
+- **Guardar copia comprobada** guarda la selección de caducidad en Copias recuperadas y vuelve a la revisión. Comprueba las huellas antes de instalar el SQLite y muestra un enlace que corresponde a la revisión.
+- Pasaron seis tandas en Windows y Kali, con 102 y 101 pruebas por tanda. Se conservó el registro de un primer intento interrumpido en Kali y se repitió con la misma semilla. Los paquetes verificaron una copia de rc.98, el rechazo de evidencias alteradas y la reproducción con caché vacía. Paquetes y actas en `dist/paquetes/v0.1.0-rc.99` y `qa/rc99`.
+
 ### Candidato local rc.98
 
 - La revisión de caducidad incluye las huellas registradas de las evidencias y el diagnóstico, estado y vínculo de cada ejecución seleccionada. Cambiar cualquiera de ellos invalida la clave aunque el tamaño y los recuentos se mantengan.

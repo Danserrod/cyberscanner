@@ -193,11 +193,42 @@ func (a *app) downloadRetentionArchive(w http.ResponseWriter, r *http.Request) {
 		a.retentionArchiveError(w, r, err)
 		return
 	}
+	if r.PostForm.Get("formato") == "guardar" {
+		a.saveRetentionRecovery(w, r, file, selection, expectedKey)
+		return
+	}
 	if err := checkHistoryBackup(r.Context(), file, nil); err != nil {
 		a.retentionArchiveError(w, r, err)
 		return
 	}
 	sendHistoryBackup(w, r.Context(), file, "CyberScanner-seleccion-"+selection.Cutoff.Format(time.DateOnly)+".db", r.PostForm.Get("formato") == "zip")
+}
+
+func (a *app) saveRetentionRecovery(w http.ResponseWriter, r *http.Request, file string, selection retentionSelection, key string) {
+	if a.recovery == nil {
+		a.renderBackup(w, r, http.StatusConflict, "Guarda la copia desde el historial principal.")
+		return
+	}
+	archive, err := os.Open(file)
+	if err != nil {
+		a.retentionArchiveError(w, r, err)
+		return
+	}
+	defer archive.Close()
+	upload := &backupUpload{
+		data: archive, filename: "CyberScanner-seleccion-" + selection.Cutoff.Format(time.DateOnly) + ".db",
+		options: restoreOptions{checkEvidence: true, issueLimit: webEvidenceIssueLimit},
+	}
+	id, err := a.recovery.restore(r.Context(), upload, false)
+	if err != nil {
+		a.recoveryResult(w, r, err)
+		return
+	}
+	query := selection.query()
+	query.Set("seleccion", key)
+	query.Set("copia", id)
+	query.Set("copia_revisionada", a.retentionSavedProof(selection, key, id))
+	http.Redirect(w, r, retentionRemovalPath+"?"+query.Encode()+"#copia-previa", http.StatusSeeOther)
 }
 
 func removeRetentionArchiveDirectory(directory string) {

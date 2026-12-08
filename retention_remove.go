@@ -20,13 +20,23 @@ type retentionRemovalPage struct {
 	Totals                                                retentionTotals
 	Day, Review, Back, Archive, CSRF, Confirmation, Error string
 	Excluded                                              []string
+	CanSave                                               bool
+	SavedCopy                                             string
 }
 
 func (a *app) retentionConfirmation(selection retentionSelection, archiveKey string) string {
+	return a.retentionProof("retirar-caducidad", selection, archiveKey)
+}
+
+func (a *app) retentionSavedProof(selection retentionSelection, archiveKey, copyID string) string {
+	return a.retentionProof("copia-caducidad", selection, archiveKey+"\n"+copyID)
+}
+
+func (a *app) retentionProof(purpose string, selection retentionSelection, value string) string {
 	mac := hmac.New(sha256.New, []byte(a.csrfKey))
-	io.WriteString(mac, "retirar-caducidad\n")
+	io.WriteString(mac, purpose+"\n")
 	io.WriteString(mac, selection.query().Encode())
-	io.WriteString(mac, "\n"+archiveKey)
+	io.WriteString(mac, "\n"+value)
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
@@ -48,20 +58,21 @@ func readRetentionRemoval(query url.Values) (retentionSelection, string, error) 
 func (a *app) reviewRetentionRemoval(w http.ResponseWriter, r *http.Request) {
 	selection, key, err := readRetentionRemoval(r.URL.Query())
 	if err != nil {
-		retentionRemovalError(w, selection, http.StatusUnprocessableEntity, err)
+		retentionRemovalError(w, selection, http.StatusUnprocessableEntity, err, "")
 		return
 	}
+	savedCopy := a.retentionSavedCopyLink(r, selection, key)
 	preview, err := a.history.retentionPreview(r.Context(), selection, 1)
 	if err != nil {
 		if errors.Is(err, errRetentionUnknownExclusion) {
-			retentionRemovalError(w, selection, http.StatusConflict, err)
+			retentionRemovalError(w, selection, http.StatusConflict, err, savedCopy)
 			return
 		}
 		serverError(w, err)
 		return
 	}
 	if preview.ArchiveKey != key {
-		retentionRemovalError(w, selection, http.StatusConflict, errRetentionRemovalChanged)
+		retentionRemovalError(w, selection, http.StatusConflict, errRetentionRemovalChanged, savedCopy)
 		return
 	}
 	query := selection.query()
@@ -71,7 +82,27 @@ func (a *app) reviewRetentionRemoval(w http.ResponseWriter, r *http.Request) {
 		Review: retentionRemovalPath + "?" + query.Encode(), Back: selection.pageLink(1),
 		Archive: "/historial/copia/caducidad.db?" + query.Encode(),
 		CSRF:    a.csrfKey, Confirmation: a.retentionConfirmation(selection, key),
+		CanSave: a.recovery != nil, SavedCopy: savedCopy,
 	})
+}
+
+func (a *app) retentionSavedCopyLink(r *http.Request, selection retentionSelection, key string) string {
+	if a.recovery == nil {
+		return ""
+	}
+	query := r.URL.Query()
+	id := query.Get("copia")
+	if !isRecoveryName(id) || !sameToken(query.Get("copia_revisionada"), a.retentionSavedProof(selection, key, id)) {
+		return ""
+	}
+	if !a.recovery.mu.TryLock() {
+		return ""
+	}
+	defer a.recovery.mu.Unlock()
+	if _, err := a.recovery.find(id); err != nil {
+		return ""
+	}
+	return "/historial/copia?guardada=" + url.QueryEscape(id) + "#copia-" + id
 }
 
 func (a *app) confirmRetentionRemoval(w http.ResponseWriter, r *http.Request) {
@@ -80,20 +111,20 @@ func (a *app) confirmRetentionRemoval(w http.ResponseWriter, r *http.Request) {
 	}
 	selection, key, err := readRetentionRemoval(r.URL.Query())
 	if err != nil {
-		retentionRemovalError(w, selection, http.StatusUnprocessableEntity, err)
+		retentionRemovalError(w, selection, http.StatusUnprocessableEntity, err, "")
 		return
 	}
 	if r.PostForm.Get("confirmar") != "si" ||
 		!sameToken(r.PostForm.Get("revision"), a.retentionConfirmation(selection, key)) {
-		retentionRemovalError(w, selection, http.StatusUnprocessableEntity, errors.New("Abre la revisión y confirma la retirada de los registros."))
+		retentionRemovalError(w, selection, http.StatusUnprocessableEntity, errors.New("Abre la revisión y confirma la retirada de los registros."), "")
 		return
 	}
 	if err := a.history.removeRetentionSelection(r.Context(), selection, key); err != nil {
 		switch {
 		case errors.Is(err, errRetentionRemovalChanged), errors.Is(err, errRetentionUnknownExclusion):
-			retentionRemovalError(w, selection, http.StatusConflict, err)
+			retentionRemovalError(w, selection, http.StatusConflict, err, "")
 		case historyStorageFull(err):
-			retentionRemovalError(w, selection, http.StatusInsufficientStorage, errors.New(historyWriteSpaceMessage))
+			retentionRemovalError(w, selection, http.StatusInsufficientStorage, errors.New(historyWriteSpaceMessage), "")
 		default:
 			serverError(w, err)
 		}
@@ -104,12 +135,12 @@ func (a *app) confirmRetentionRemoval(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/historial/copia?"+query.Encode()+"#resultado-caducidad", http.StatusSeeOther)
 }
 
-func retentionRemovalError(w http.ResponseWriter, selection retentionSelection, status int, err error) {
+func retentionRemovalError(w http.ResponseWriter, selection retentionSelection, status int, err error, savedCopy string) {
 	back := "/historial/copia#caducidad"
 	if selection.Days > 0 {
 		back = selection.pageLink(1)
 	}
-	renderPage(w, status, "retention-remove.html", retentionRemovalPage{Back: back, Error: err.Error()})
+	renderPage(w, status, "retention-remove.html", retentionRemovalPage{Back: back, Error: err.Error(), SavedCopy: savedCopy})
 }
 
 func (store *historyStore) removeRetentionSelection(ctx context.Context, selection retentionSelection, expectedKey string) error {

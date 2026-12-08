@@ -156,6 +156,8 @@ En **Copia del historial → Vista previa de caducidad**, el plazo sugerido inic
 
 Para proteger evidencias de un incidente, usa **Conservar** junto al informe o la ejecución en la tabla. También puedes introducir sus identificadores. Se conservan los registros vinculados. Puedes retirar cada protección con **Quitar protección**. Usa **Revisar retirada** para comprobar el corte y los totales. Puedes descargar una copia y confirmar la retirada de forma explícita. Si cambió la selección, vuelve a revisarla. La caducidad se aplica mediante confirmación manual.
 
+En la revisión, **Guardar copia comprobada** verifica las huellas de las evidencias disponibles y guarda la selección en **Copias recuperadas**. Puedes abrirla más tarde. La retirada se confirma por separado en la revisión.
+
 **Descargar ZIP con SHA-256** guarda el historial completo y **Descargar ZIP de la selección** guarda solo los registros del corte. Puedes abrir el ZIP desde **Verificar copia** o **Recuperar copia** en el navegador, o pasarlo a `-verify-backup` o `-restore`. CyberScanner coteja la huella de `historial.db` con `SHA256SUMS`.
 
 El manifiesto del ZIP comprueba la integridad de la base, pero no identifica quién creó la copia. Para evidencias de un incidente, conserva la huella SHA-256 de historial.db por separado junto a la fecha, el origen y la persona que hizo la copia. Comprueba esa huella al recuperar y mantén una copia fuera de la carpeta de trabajo. Una copia selectiva no sustituye al respaldo completo.

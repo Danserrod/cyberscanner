@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.99 · 2026-12-08
+
+- **Guardar copia comprobada** guarda la selección de caducidad en Copias recuperadas, con su huella de origen. La revisión sigue abierta para que el usuario decida si confirma la retirada.
+
 ## v0.1.0-rc.98 · 2026-12-08
 
 - La revisión de caducidad caduca si cambia una huella registrada de las evidencias, un diagnóstico, el estado de una ejecución o el informe al que está vinculada. Se vuelve a pedir la revisión aunque los recuentos y tamaños sean iguales.

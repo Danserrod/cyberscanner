@@ -29,6 +29,7 @@
         <input type="hidden" name="csrf" value="{{.CSRF}}">
         <button class="secondary" type="submit">Descargar copia de la selección</button>
         <button class="secondary" type="submit" name="formato" value="zip">Descargar ZIP de la selección</button>
+        {{if .CanSave}}<button class="secondary" type="submit" name="formato" value="guardar">Guardar copia comprobada</button>{{end}}
       </form>
       <form action="{{.Review}}" method="post">
         <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -36,6 +37,9 @@
         <label class="check"><input type="checkbox" name="confirmar" value="si" required> Confirmo la retirada permanente de esta selección.</label>
         <button class="danger" type="submit">Retirar registros seleccionados</button>
       </form>
+      {{end}}
+      {{if .SavedCopy}}
+      <p class="notice-ok" id="copia-previa" role="status">Copia comprobada y guardada. <a href="{{.SavedCopy}}">Ver copia guardada</a></p>
       {{end}}
       <p><a href="{{.Back}}">Volver a la vista previa</a></p>
     </section>
