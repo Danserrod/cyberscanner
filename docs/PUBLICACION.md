@@ -8,7 +8,7 @@ Desde la carpeta del proyecto, con PowerShell 7 y Go instalados, ejecuta:
 go mod verify
 go test ./...
 go vet ./...
-$version = 'v0.1.0-rc.107'
+$version = 'v0.1.0-rc.108'
 pwsh -File ./scripts/package.ps1 -Version $version -OutputDirectory "./dist/paquetes/$version"
 ```
 
@@ -42,7 +42,7 @@ Si el binario viene de una carpeta compartida con VirtualBox, ejecuta las tandas
 Con Python 3.11 o posterior, pasa al verificador la carpeta que contiene ambos ZIP y su manifiesto. Ejecuta el recorrido en cada plataforma de la matriz.
 
 ```sh
-python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.107 --version v0.1.0-rc.107 --previous dist/paquetes/v0.1.0-rc.106 --previous-version v0.1.0-rc.106 --full --source .
+python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.108 --version v0.1.0-rc.108 --previous dist/paquetes/v0.1.0-rc.107 --previous-version v0.1.0-rc.107 --full --source .
 ```
 
 Coteja el candidato con la batería completa mediante `--full`. Las opciones individuales de esta sección permiten repetir una comprobación concreta junto con el recorrido básico. `--source` y la comparación con el paquete anterior necesitan las rutas correspondientes.
@@ -72,6 +72,8 @@ Con `--retention-removal`, verifica la retirada manual en un historial ficticio.
 `--comparison-csv` coteja las diferencias del CSV con el JSON en una comparación completa y otra limitada a una IPv6 secundaria.
 
 `--host-csv` coteja el seguimiento CSV del navegador con el de la terminal para una dirección IPv6 y para un nombre exacto de equipo.
+
+`--report-list-csv` comprueba que la lista de informes exportada conserva los filtros y coincide con la terminal y con el archivo guardado.
 
 `--save-recovery` guarda y reabre una copia tras reiniciar. `--export-recovery` añade la descarga ZIP de esa copia, con una prueba de cambios pendientes de incorporar al archivo principal pero ya confirmados en el WAL de SQLite.
 

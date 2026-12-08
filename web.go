@@ -102,6 +102,7 @@ func (a *app) handler() http.Handler {
 	routes.HandleFunc("GET "+retentionRemovalPath, a.withSession(a.reviewRetentionRemoval))
 	routes.HandleFunc("POST "+retentionRemovalPath, a.withSession(a.confirmRetentionRemoval))
 	routes.HandleFunc("GET /historial/equipo", a.withSession(a.viewHostHistory))
+	routes.HandleFunc("GET /historial/informes.csv", a.withSession(a.downloadReportListCSV))
 	routes.HandleFunc("POST /historial/copia", a.withSession(a.downloadHistoryBackup))
 	if a.recovery != nil {
 		routes.HandleFunc("POST /historial/copia/recuperar", a.withSession(a.restoreBackupInBrowser))

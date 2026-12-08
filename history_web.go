@@ -120,8 +120,8 @@ func readHistoryPage(value string) (int, error) {
 	return int(number), nil
 }
 
-func (filter historyFilter) pageLink(page int) string {
-	query := url.Values{"pagina": {strconv.Itoa(page)}}
+func (filter historyFilter) queryValues() url.Values {
+	query := make(url.Values)
 	for name, value := range map[string]string{"q": filter.Query, "desde": filter.From, "hasta": filter.To, "puertos": filter.Ports} {
 		if value != "" {
 			query.Set(name, value)
@@ -130,6 +130,12 @@ func (filter historyFilter) pageLink(page int) string {
 	if filter.BySize {
 		query.Set("orden", "tamano")
 	}
+	return query
+}
+
+func (filter historyFilter) pageLink(page int) string {
+	query := filter.queryValues()
+	query.Set("pagina", strconv.Itoa(page))
 	return "/?" + query.Encode() + "#historial"
 }
 
@@ -141,6 +147,10 @@ type homeHistory struct {
 	FilterError      string
 	Deleted          bool
 	Imported         int
+}
+
+func (view homeHistory) ReportListCSVURL() string {
+	return (&url.URL{Path: "/historial/informes.csv", RawQuery: view.Filter.queryValues().Encode()}).String()
 }
 
 func (a *app) homeHistory(r *http.Request) (homeHistory, error) {

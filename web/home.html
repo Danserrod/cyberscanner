@@ -94,6 +94,7 @@
         <div class="actions">
           <button type="submit">Aplicar</button>
           {{if or .Filter.Active .Filter.BySize}}<a href="/#historial">Restablecer</a>{{end}}
+          {{if not .FilterError}}<a href="{{.ReportListCSVURL}}">Descargar lista de informes en CSV</a>{{end}}
         </div>
       </form>
       {{end}}

@@ -304,7 +304,7 @@ def exercise_backup_receipt(candidate, root):
 
 
 def exercise_candidate(candidate, root, backup_zip=None, check_inventory_csv=False, check_comparison_csv=False,
-                       check_host_csv=False):
+                       check_host_csv=False, check_report_list_csv=False):
     data = root / "historial de prueba"
     args = ("-data-dir", str(data))
     report_xml, comparison_xml = [candidate.parent / name for name in EXAMPLES]
@@ -392,6 +392,24 @@ def exercise_candidate(candidate, root, backup_zip=None, check_inventory_csv=Fal
         require(page["reports"] == listing["reports"] and page["pagination"] == {
             "total": 2, "matched": 2, "page": 1, "pages": 1,
         }, "La paginación del listado de informes difiere del historial.")
+        if check_report_list_csv:
+            filters = {"q": original, "puertos": "abiertos", "orden": "tamano"}
+            encoded = urlencode(sorted(filters.items()))
+            route = "/historial/informes.csv?" + encoded
+            require(route.replace("&", "&amp;").encode() in request("/?" + encoded), "El enlace CSV perdió filtros.")
+            flags = ("-list-reports", "-report-query", original, "-report-ports", "abiertos", "-report-sort-size")
+            raw = request(route)
+            require(raw == command(candidate, *args, *flags, "-report-list-csv"), "El CSV de informes difiere de terminal.")
+            rows = list(csv.DictReader(io.StringIO(raw.decode("utf-8-sig"))))
+            summary, = json.loads(command(candidate, *args, *flags))["reports"]
+            require(len(rows) == 1 and rows[0]["informe_id"] == original and
+                    int(rows[0]["bytes_evidencias"]) == summary["evidence_bytes"],
+                    "El CSV de informes perdió sus filtros o tamaños.")
+            path = root / "lista de informes.csv"
+            command(candidate, *args, *flags, "-report-list-csv", "-report-out", path)
+            require(path.read_bytes() == raw, "La lista guardada difiere de la descargada.")
+            command(candidate, *args, "-report-list-csv", status=1)
+            request(route + "&pagina=-1", status=422)
 
         audit_bytes = command(candidate, *args, "-audit-history")
         result = json.loads(audit_bytes)
@@ -1238,6 +1256,7 @@ def main():
         "inventory-csv": "cotejar inventario CSV entre navegador, terminal y archivo",
         "comparison-csv": "cotejar comparación CSV completa y limitada a IPv6",
         "host-csv": "cotejar el seguimiento CSV por IP y nombre",
+        "report-list-csv": "cotejar el CSV de informes filtrados entre navegador, terminal y archivo",
         "backup-zip": "verificar las copias ZIP completas y selectivas",
         "backup-zip-direct": "verificar también la recuperación directa de los ZIP",
         "backup-zip-browser": "verificar la recuperación de los ZIP desde navegador y terminal",
@@ -1277,7 +1296,8 @@ def main():
             require(command(candidate, "-version").decode().strip() == f"CyberScanner {args.version}",
                     "La versión del binario difiere de la anunciada.")
             exercise_clean_restart(candidate, root)
-            exercise_candidate(candidate, root, backup_zip, args.inventory_csv, args.comparison_csv, args.host_csv)
+            exercise_candidate(candidate, root, backup_zip, args.inventory_csv, args.comparison_csv, args.host_csv,
+                               args.report_list_csv)
             if backup_zip in ("direct", "browser"):
                 exercise_backup_rejection(candidate, root / "rechazo seguro de copias", backup_zip == "browser")
             if args.backup_receipt:
@@ -1323,6 +1343,7 @@ def main():
                       "inventario_csv_coincide": args.inventory_csv,
                       "comparacion_csv_coincide": args.comparison_csv,
                       "seguimiento_csv_coincide": args.host_csv,
+                      "lista_informes_csv_coincide": args.report_list_csv,
                       "limite_auditoria_conserva_totales": True, "auditoria_json_coincide": True,
                       "perfil_web_y_terminal_coinciden": True, "lista_y_zip_de_ejecuciones_coinciden": True,
                       "retirada_manual": args.retention_removal or args.retention_protection or args.retention_revisions or args.retention_saved_copy,

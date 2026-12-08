@@ -12,7 +12,7 @@ import (
 )
 
 type historyCLIOptions struct {
-	List                             bool
+	List, ListCSV                    bool
 	Query, From, To, Ports           string
 	Page                             string
 	BySize                           bool
@@ -33,7 +33,7 @@ type historyReportListItem struct {
 }
 
 func (options historyCLIOptions) requested() bool {
-	return options.List || options.hasListFilters() || options.ReportPDF != "" || options.ReportJSON != "" || options.ReportCSV != "" || options.OutputPath != "" || options.comparisonRequested()
+	return options.List || options.ListCSV || options.hasListFilters() || options.ReportPDF != "" || options.ReportJSON != "" || options.ReportCSV != "" || options.OutputPath != "" || options.comparisonRequested()
 }
 
 func (options historyCLIOptions) hasListFilters() bool {
@@ -70,11 +70,14 @@ func (options historyCLIOptions) write(ctx context.Context, output io.Writer, di
 	if !options.List && options.hasListFilters() {
 		return errors.New("Usa los filtros de informes junto con -list-reports.")
 	}
+	if options.ListCSV && !options.List {
+		return errors.New("Usa -report-list-csv junto con -list-reports.")
+	}
 	if options.ComparePDF && options.CompareCSV {
 		return errors.New("Usa -compare-pdf y -compare-csv en comandos separados.")
 	}
-	if options.OutputPath != "" && exportID == "" && !options.ComparePDF && !options.CompareCSV {
-		return errors.New("Usa -report-out junto con -report-pdf, -report-json, -report-csv, -compare-pdf o -compare-csv.")
+	if options.OutputPath != "" && exportID == "" && !options.ComparePDF && !options.CompareCSV && !options.ListCSV {
+		return errors.New("Usa -report-out junto con -report-pdf, -report-json, -report-csv, -compare-pdf, -compare-csv o -report-list-csv.")
 	}
 	if options.comparisonRequested() && (options.Base == "" || options.Current == "" || options.Base == options.Current) {
 		return errors.New("Indica dos informes diferentes con -compare-base y -compare-with.")
@@ -156,15 +159,33 @@ func (options historyCLIOptions) writeReportList(ctx context.Context, output io.
 	if err != nil {
 		return err
 	}
-	document := historyReportListDocument{SchemaVersion: 1, Reports: []historyReportListItem{}}
+	page := 0
 	if options.Page != "" {
-		page, err := readHistoryPage(options.Page)
+		page, err = readHistoryPage(options.Page)
 		if err != nil {
 			return err
 		}
-		results, err := store.reportPage(ctx, filter, page)
+	}
+	document, err := store.reportListDocument(ctx, filter, page)
+	if err != nil {
+		return err
+	}
+	if options.ListCSV {
+		data, err := document.csv()
 		if err != nil {
 			return err
+		}
+		return writeCLIExport(output, options.OutputPath, data)
+	}
+	return json.NewEncoder(output).Encode(document)
+}
+
+func (store *historyStore) reportListDocument(ctx context.Context, filter historyFilter, page int) (historyReportListDocument, error) {
+	document := historyReportListDocument{SchemaVersion: 1, Reports: []historyReportListItem{}}
+	if page > 0 {
+		results, err := store.reportPage(ctx, filter, page)
+		if err != nil {
+			return document, err
 		}
 		document.Pagination = &reportListPagination{
 			Total: results.Total, Matched: results.Matched, Page: results.Page, Pages: results.Pages,
@@ -175,13 +196,13 @@ func (options historyCLIOptions) writeReportList(ctx context.Context, output io.
 				Hosts: entry.Hosts, OpenPorts: entry.OpenPorts, EvidenceBytes: entry.EvidenceBytes,
 			})
 		}
-		return json.NewEncoder(output).Encode(document)
+		return document, nil
 	}
 	where, args := filter.sqlConditions()
 	const selectSummary = "SELECT id, source, imported_at, hosts, open_ports, " + historyEvidenceSize + " FROM imports"
 	rows, err := store.db.QueryContext(ctx, selectSummary+where+filter.order(), args...)
 	if err != nil {
-		return err
+		return document, err
 	}
 	defer rows.Close()
 
@@ -189,13 +210,10 @@ func (options historyCLIOptions) writeReportList(ctx context.Context, output io.
 		var item historyReportListItem
 		var recordedAt int64
 		if err := rows.Scan(&item.ID, &item.Source, &recordedAt, &item.Hosts, &item.OpenPorts, &item.EvidenceBytes); err != nil {
-			return err
+			return document, err
 		}
 		item.RecordedAt = time.UnixMilli(recordedAt).UTC()
 		document.Reports = append(document.Reports, item)
 	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	return json.NewEncoder(output).Encode(document)
+	return document, rows.Err()
 }

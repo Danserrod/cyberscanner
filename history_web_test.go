@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"encoding/csv"
 	"errors"
 	"fmt"
 	"net/http"
@@ -273,4 +274,27 @@ func TestReportHistoryPaginatesAndKeepsFilters(t *testing.T) {
 	}
 	assertResponse(t, call(http.MethodGet, "/?orden=invalido", nil).Result(), http.StatusUnprocessableEntity,
 		"Elige un orden de la lista.")
+
+	query.Del("pagina")
+	path := "/historial/informes.csv"
+	full := call(http.MethodGet, path+"?"+query.Encode(), nil)
+	if full.Code != http.StatusOK || full.Header().Get("Content-Type") != "text/csv; charset=utf-8" {
+		t.Fatalf("no se pudo descargar la lista filtrada: %d", full.Code)
+	}
+	records, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(full.Body.String(), "\ufeff"))).ReadAll()
+	if err != nil || len(records) != reportsPerPage+3 || records[1][0] != "informe-00" {
+		t.Fatalf("la lista CSV no conserva todas las coincidencias en su orden: %v (%v)", records, err)
+	}
+	query.Set("pagina", "2")
+	download := call(http.MethodGet, path+"?"+query.Encode(), nil)
+	records, err = csv.NewReader(strings.NewReader(strings.TrimPrefix(download.Body.String(), "\ufeff"))).ReadAll()
+	if err != nil || len(records) != 3 || records[1][0] != "informe-02" || records[2][0] != "informe-01" {
+		t.Fatalf("el CSV no conserva los límites de la segunda página: %v (%v)", records, err)
+	}
+	query.Set("q", "sin coincidencias")
+	empty := call(http.MethodGet, path+"?"+query.Encode(), nil)
+	records, err = csv.NewReader(strings.NewReader(strings.TrimPrefix(empty.Body.String(), "\ufeff"))).ReadAll()
+	if err != nil || len(records) != 1 {
+		t.Fatalf("la consulta vacía debe conservar las columnas del CSV: %v (%v)", records, err)
+	}
 }

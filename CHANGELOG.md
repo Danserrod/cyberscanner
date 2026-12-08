@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.108 · 2026-12-08
+
+- El historial descarga la lista filtrada de informes en CSV con identificador, origen, fecha UTC, recuentos y tamaño de evidencias. La terminal ofrece el mismo listado con `-list-reports -report-list-csv`.
+
 ## v0.1.0-rc.107 · 2026-12-08
 
 - El verificador de paquetes acepta `--full` para activar toda la batería funcional disponible. Conserva los indicadores individuales para comprobar candidatos anteriores.

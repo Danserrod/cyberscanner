@@ -19,6 +19,11 @@ Actualizado el 8 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.108
+
+- El historial exporta la lista de informes en CSV con el orden y los filtros vigentes. La descarga recoge las coincidencias de todas las páginas y permite consultar una página concreta desde terminal.
+- Pasaron seis tandas en Windows y Kali, con 105 y 104 pruebas por tanda. Se cotejaron la descarga, el archivo guardado y la salida de terminal. Las pruebas incluyen resultados de dos páginas y un filtro sin coincidencias. Ambos ZIP y su manifiesto se reprodujeron con caché vacía.
+
 ### Candidato local rc.107
 
 - `--full` ejecuta la batería funcional completa del verificador. El modo individual sigue disponible para reproducir una comprobación o verificar candidatos anteriores.

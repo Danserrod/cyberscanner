@@ -60,6 +60,7 @@ func main() {
 	flag.StringVar(&runs.Page, "run-page", "", "número de página de -list-runs")
 	var queries historyCLIOptions
 	flag.BoolVar(&queries.List, "list-reports", false, "listar los informes guardados en JSON")
+	flag.BoolVar(&queries.ListCSV, "report-list-csv", false, "exportar el resultado de -list-reports en CSV")
 	flag.StringVar(&queries.Query, "report-query", "", "filtrar -list-reports por nombre, IP o perfil")
 	flag.StringVar(&queries.From, "report-from", "", "filtrar -list-reports desde esta fecha de registro UTC (AAAA-MM-DD)")
 	flag.StringVar(&queries.To, "report-to", "", "filtrar -list-reports hasta esta fecha de registro UTC (AAAA-MM-DD)")
