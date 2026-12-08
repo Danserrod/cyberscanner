@@ -52,6 +52,7 @@ func main() {
 	flag.BoolVar(&evidenceOptions.IncludeDiagnostic, "include-diagnostic", false, "añadir el diagnóstico de Nmap al exportar evidencias")
 	var runs scanRunCLIOptions
 	flag.BoolVar(&runs.List, "list-runs", false, "listar una página de ejecuciones guardadas en JSON")
+	flag.BoolVar(&runs.CSV, "run-list-csv", false, "exportar las ejecuciones filtradas con -list-runs en CSV")
 	flag.StringVar(&runs.Target, "run-target", "", "filtrar -list-runs por IP o nombre DNS exactos")
 	flag.StringVar(&runs.State, "run-state", "", "filtrar -list-runs por estado")
 	flag.StringVar(&runs.Profile, "run-profile", "", "filtrar -list-runs por nombre completo de perfil")

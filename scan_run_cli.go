@@ -9,12 +9,12 @@ import (
 )
 
 type scanRunCLIOptions struct {
-	List                                   bool
+	List, CSV                              bool
 	Target, State, Profile, From, To, Page string
 }
 
 func (options scanRunCLIOptions) requested() bool {
-	return options.List || options.Target != "" || options.State != "" || options.Profile != "" ||
+	return options.List || options.CSV || options.Target != "" || options.State != "" || options.Profile != "" ||
 		options.From != "" || options.To != "" || options.Page != ""
 }
 
@@ -38,6 +38,17 @@ func (options scanRunCLIOptions) write(ctx context.Context, output io.Writer, di
 		return err
 	}
 	defer store.db.Close()
+	if options.CSV {
+		if options.Page == "" {
+			page = 0
+		}
+		data, err := store.scanRunsCSV(ctx, filter, page)
+		if err != nil {
+			return err
+		}
+		_, err = output.Write(data)
+		return err
+	}
 	list, err := store.scanRuns(ctx, filter, page)
 	if err != nil {
 		return err

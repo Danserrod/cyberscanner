@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"database/sql"
+	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -65,6 +66,22 @@ func TestScanRunJSONMatchesWebAndOmitsUnknownEndTime(t *testing.T) {
 		finished.ID != done.ID || finished.DurationMillis == nil || *finished.DurationMillis != 1000 ||
 		finished.EvidenceBytes != int64(len("<nmaprun>")) || !finished.HasPartialXML {
 		t.Fatalf("información de ejecución incorrecta: %s", output.String())
+	}
+	output.Reset()
+	options.CSV = true
+	if err := options.write(ctx, &output, directory); err != nil {
+		t.Fatal(err)
+	}
+	query.Set("formato", "csv")
+	csvResponse := call(http.MethodGet, "/escaneos?"+query.Encode(), nil)
+	if csvResponse.Code != http.StatusOK || csvResponse.Header().Get("Content-Type") != "text/csv; charset=utf-8" ||
+		csvResponse.Body.String() != output.String() {
+		t.Fatalf("la descarga web y la terminal difieren: %d", csvResponse.Code)
+	}
+	records, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(output.String(), "\ufeff"))).ReadAll()
+	if err != nil || len(records) != 3 || records[1][0] != active.ID || records[1][6] != "" || records[1][7] != "" ||
+		records[2][0] != done.ID || records[2][7] != "1000" || records[2][9] != "true" {
+		t.Fatalf("el CSV perdió tiempos o evidencias: %v (%v)", records, err)
 	}
 }
 
@@ -413,6 +430,19 @@ func TestScanHistoryPaginatesExactDNSAndUTCDates(t *testing.T) {
 	if strings.Contains(second, "/escaneos/prueba-26") || strings.Contains(second, "/escaneos/prueba--1") {
 		t.Fatal("la segunda página incluyó ejecuciones ajenas a la consulta")
 	}
+	query.Set("formato", "csv")
+	csvPage := call(http.MethodGet, "/escaneos?"+query.Encode(), nil)
+	records, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(csvPage.Body.String(), "\ufeff"))).ReadAll()
+	if err != nil || len(records) != 3 || records[1][0] != "prueba-01" || records[2][0] != "prueba-00" {
+		t.Fatalf("el CSV no conserva la segunda página: %v (%v)", records, err)
+	}
+	query.Del("pagina")
+	full := call(http.MethodGet, "/escaneos?"+query.Encode(), nil)
+	records, err = csv.NewReader(strings.NewReader(strings.TrimPrefix(full.Body.String(), "\ufeff"))).ReadAll()
+	if err != nil || len(records) != 28 || records[1][0] != "prueba-26" || records[27][0] != "prueba-00" {
+		t.Fatalf("el CSV no conserva las coincidencias de todas las páginas: %v (%v)", records, err)
+	}
+	query.Del("formato")
 	query.Set("hasta", "2026-11-22")
 	assertResponse(t, call(http.MethodGet, "/escaneos?"+query.Encode(), nil).Result(), http.StatusUnprocessableEntity,
 		"La fecha final debe ser igual o posterior")

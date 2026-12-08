@@ -64,22 +64,26 @@ func (list scanRunList) document() scanRunListDocument {
 		Runs: make([]scanRunListItem, 0, len(list.Jobs)),
 	}
 	for _, job := range list.Jobs {
-		item := scanRunListItem{
-			ID: job.ID, Target: job.Spec.Target.String(), State: job.State, Profile: job.Spec.ProfileName,
-			StartedAt: job.StartedAt.UTC(), ReportID: job.ReportID, HasPartialXML: job.HasPartialXML,
-			EvidenceBytes: job.EvidenceBytes,
-		}
-		if job.Invocation != nil {
-			item.TargetName = job.Invocation.TargetName
-		}
-		if !job.FinishedAt.IsZero() {
-			item.FinishedAt = job.FinishedAt.UTC()
-			millis := job.durationMillis()
-			item.DurationMillis = &millis
-		}
-		document.Runs = append(document.Runs, item)
+		document.Runs = append(document.Runs, job.listItem())
 	}
 	return document
+}
+
+func (job scanJob) listItem() scanRunListItem {
+	item := scanRunListItem{
+		ID: job.ID, Target: job.Spec.Target.String(), State: job.State, Profile: job.Spec.ProfileName,
+		StartedAt: job.StartedAt.UTC(), ReportID: job.ReportID, HasPartialXML: job.HasPartialXML,
+		EvidenceBytes: job.EvidenceBytes,
+	}
+	if job.Invocation != nil {
+		item.TargetName = job.Invocation.TargetName
+	}
+	if !job.FinishedAt.IsZero() {
+		item.FinishedAt = job.FinishedAt.UTC()
+		millis := job.durationMillis()
+		item.DurationMillis = &millis
+	}
+	return item
 }
 
 type scanRunPage struct {
@@ -87,7 +91,7 @@ type scanRunPage struct {
 	Filter                scanRunFilter
 	States                []string
 	Error, Previous, Next string
-	JSON                  string
+	JSON, CSV             string
 	Deleted               bool
 }
 
@@ -150,6 +154,18 @@ func (filter scanRunFilter) sqlConditions() (string, []any) {
 }
 
 func (store *historyStore) scanRuns(ctx context.Context, filter scanRunFilter, page int) (scanRunList, error) {
+	var jobs []scanJob
+	list, err := store.visitScanRuns(ctx, filter, max(1, page), func(job scanJob) {
+		jobs = append(jobs, job)
+	})
+	if err != nil {
+		return scanRunList{}, err
+	}
+	list.Jobs = jobs
+	return list, nil
+}
+
+func (store *historyStore) visitScanRuns(ctx context.Context, filter scanRunFilter, page int, visit func(scanJob)) (scanRunList, error) {
 	tx, err := store.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return scanRunList{}, err
@@ -158,20 +174,24 @@ func (store *historyStore) scanRuns(ctx context.Context, filter scanRunFilter, p
 
 	const countQuery = "SELECT count(*) FROM scan_runs"
 	var list scanRunList
-	if err := tx.QueryRowContext(ctx, countQuery).Scan(&list.Total); err != nil {
-		return scanRunList{}, err
-	}
+	limit, offset := -1, 0
 	where, arguments := filter.sqlConditions()
-	list.Matched = list.Total
-	if where != "" {
-		if err := tx.QueryRowContext(ctx, countQuery+where, arguments...).Scan(&list.Matched); err != nil {
+	if page > 0 {
+		if err := tx.QueryRowContext(ctx, countQuery).Scan(&list.Total); err != nil {
 			return scanRunList{}, err
 		}
+		list.Matched = list.Total
+		if where != "" {
+			if err := tx.QueryRowContext(ctx, countQuery+where, arguments...).Scan(&list.Matched); err != nil {
+				return scanRunList{}, err
+			}
+		}
+		list.Pages = max(1, (list.Matched+scanRunsPerPage-1)/scanRunsPerPage)
+		list.Page = min(page, list.Pages)
+		limit, offset = scanRunsPerPage, (list.Page-1)*scanRunsPerPage
 	}
-	list.Pages = max(1, (list.Matched+scanRunsPerPage-1)/scanRunsPerPage)
-	list.Page = min(max(1, page), list.Pages)
 	rows, err := tx.QueryContext(ctx, selectScanRun+where+" ORDER BY started_at DESC, rowid DESC LIMIT ? OFFSET ?",
-		append(arguments, scanRunsPerPage, (list.Page-1)*scanRunsPerPage)...)
+		append(arguments, limit, offset)...)
 	if err != nil {
 		return scanRunList{}, err
 	}
@@ -181,7 +201,7 @@ func (store *historyStore) scanRuns(ctx context.Context, filter scanRunFilter, p
 		if err != nil {
 			return scanRunList{}, err
 		}
-		list.Jobs = append(list.Jobs, job)
+		visit(job)
 	}
 	if err := rows.Err(); err != nil {
 		return scanRunList{}, err
@@ -190,7 +210,10 @@ func (store *historyStore) scanRuns(ctx context.Context, filter scanRunFilter, p
 }
 
 func (filter scanRunFilter) urlQuery(page int) url.Values {
-	query := url.Values{"pagina": {strconv.Itoa(page)}}
+	query := make(url.Values)
+	if page > 0 {
+		query.Set("pagina", strconv.Itoa(page))
+	}
 	for name, value := range map[string]string{
 		"objetivo": filter.Target, "estado": filter.State, "desde": filter.From, "hasta": filter.To, "perfil": filter.Profile,
 	} {
@@ -222,6 +245,19 @@ func (a *app) listScans(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if query.Get("formato") == "csv" {
+		if query.Get("pagina") == "" {
+			page = 0
+		}
+		data, err := a.history.scanRunsCSV(r.Context(), view.Filter, page)
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		downloadAttachment(w, "historial-ejecuciones.csv", "text/csv; charset=utf-8", data)
+		return
+	}
+
 	view.scanRunList, err = a.history.scanRuns(r.Context(), view.Filter, page)
 	if err != nil {
 		serverError(w, err)
@@ -239,6 +275,9 @@ func (a *app) listScans(w http.ResponseWriter, r *http.Request) {
 	export := view.Filter.urlQuery(view.Page)
 	export.Set("formato", "json")
 	view.JSON = "/escaneos?" + export.Encode()
+	export = view.Filter.urlQuery(0)
+	export.Set("formato", "csv")
+	view.CSV = "/escaneos?" + export.Encode()
 	if view.Page > 1 {
 		view.Previous = view.Filter.pageLink(view.Page - 1)
 	}

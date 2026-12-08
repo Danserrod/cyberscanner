@@ -1145,7 +1145,7 @@ def exercise_retention_holds(candidate, root, details_view=False, export=False):
                 "Quitar la protección en la copia modificó el historial de origen.")
 
 
-def exercise_saved_runs_and_profiles(candidate, root):
+def exercise_saved_runs_and_profiles(candidate, root, check_run_list_csv=False):
     data = root / "perfiles y ejecuciones"
     args = ("-data-dir", data)
     profile_name = "Perfil ficticio de auditoría"
@@ -1200,6 +1200,23 @@ def exercise_saved_runs_and_profiles(candidate, root):
         job, = document["runs"]
         require(job["id"] == run_id and job["duration_ms"] == 2250 and job["has_partial_xml"],
                 "El listado de ejecuciones perdió datos de la prueba.")
+        if check_run_list_csv:
+            filters = {"objetivo": address, "perfil": profile_name, "estado": "cancelado", "desde": "2024-01-01"}
+            formats = urlencode(sorted(dict(filters, formato="csv").items()))
+            page = unescape(request("/escaneos?" + urlencode(filters)).decode("utf-8"))
+            require(f'href="/escaneos?{formats}"' in page,
+                    "El enlace de descarga CSV perdió un filtro.")
+            raw = request("/escaneos?" + formats)
+            flags = ("-list-runs", "-run-target", address, "-run-profile", profile_name,
+                     "-run-state", "cancelado", "-run-from", "2024-01-01", "-run-list-csv")
+            require(raw == command(candidate, *args, *flags) and
+                    raw == command(candidate, *args, *flags, "-run-page", "2"),
+                    "El CSV de ejecuciones difiere entre la terminal y el navegador.")
+            row, = csv.DictReader(io.StringIO(raw.decode("utf-8-sig")))
+            require(row["ejecucion_id"] == run_id and row["duracion_ms"] == "2250" and
+                    row["tiene_xml_parcial"] == "true" and int(row["bytes_evidencias"]) == job["evidence_bytes"],
+                    "El CSV de ejecuciones perdió la duración o las evidencias.")
+            command(candidate, *args, "-run-list-csv", status=1)
 
         archive = root / "evidencias de una ejecución.zip"
         command(candidate, *args, "-export-run-evidence", run_id, "-evidence-out", archive)
@@ -1257,6 +1274,7 @@ def main():
         "comparison-csv": "cotejar comparación CSV completa y limitada a IPv6",
         "host-csv": "cotejar el seguimiento CSV por IP y nombre",
         "report-list-csv": "cotejar el CSV de informes filtrados entre navegador, terminal y archivo",
+        "run-list-csv": "cotejar el CSV de ejecuciones filtradas entre navegador y terminal",
         "backup-zip": "verificar las copias ZIP completas y selectivas",
         "backup-zip-direct": "verificar también la recuperación directa de los ZIP",
         "backup-zip-browser": "verificar la recuperación de los ZIP desde navegador y terminal",
@@ -1313,7 +1331,7 @@ def main():
                 exercise_recovery_name(candidate, root / "nombre de recuperación")
             if args.recovery_index:
                 exercise_recovery_index(candidate, root / "lista de recuperaciones")
-            exercise_saved_runs_and_profiles(candidate, root)
+            exercise_saved_runs_and_profiles(candidate, root, args.run_list_csv)
             if args.retention_removal or args.retention_protection or args.retention_revisions or args.retention_saved_copy:
                 exercise_retention_removal(candidate, root, args.retention_protection,
                                            args.retention_revisions, args.retention_saved_copy)
@@ -1344,6 +1362,7 @@ def main():
                       "comparacion_csv_coincide": args.comparison_csv,
                       "seguimiento_csv_coincide": args.host_csv,
                       "lista_informes_csv_coincide": args.report_list_csv,
+                      "lista_ejecuciones_csv_coincide": args.run_list_csv,
                       "limite_auditoria_conserva_totales": True, "auditoria_json_coincide": True,
                       "perfil_web_y_terminal_coinciden": True, "lista_y_zip_de_ejecuciones_coinciden": True,
                       "retirada_manual": args.retention_removal or args.retention_protection or args.retention_revisions or args.retention_saved_copy,

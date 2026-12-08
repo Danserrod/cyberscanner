@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.109 · 2026-12-08
+
+- Ejecuciones descarga una lista CSV con todas las coincidencias de los filtros. Conserva el nombre registrado, los tiempos en UTC, el estado, la duración conocida y los datos de las evidencias.
+
 ## v0.1.0-rc.108 · 2026-12-08
 
 - El historial descarga la lista filtrada de informes en CSV con identificador, origen, fecha UTC, recuentos y tamaño de evidencias. La terminal ofrece el mismo listado con `-list-reports -report-list-csv`.
