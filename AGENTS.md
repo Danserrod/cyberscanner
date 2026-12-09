@@ -19,6 +19,11 @@ Actualizado el 9 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.117
+
+- La exportación CSV del historial consume las filas de SQLite de una en una. Con 240.000 informes ficticios, los bytes exportados coincidieron con rc.116. El máximo de memoria del heap observado bajó de 77 a 43 MiB en Windows y de 78 a 43 MiB en Kali.
+- Pasaron seis tandas en Windows y Kali, con 106 y 105 pruebas por tanda. Se reprodujeron ambos ZIP y el manifiesto con caché vacía. Las mediciones están en `qa/rc117`.
+
 ### Candidato local rc.116
 
 - La importación web conserva los límites de ocho archivos y 4 MiB por XML. Un lote ficticio de 6 MiB pasó con la carpeta temporal ausente. Las solicitudes inválidas dejaron el historial intacto y se cotejaron los XML devueltos.

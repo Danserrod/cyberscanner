@@ -166,54 +166,61 @@ func (options historyCLIOptions) writeReportList(ctx context.Context, output io.
 			return err
 		}
 	}
-	document, err := store.reportListDocument(ctx, filter, page)
-	if err != nil {
-		return err
-	}
 	if options.ListCSV {
-		data, err := document.csv()
+		data, err := store.reportListCSV(ctx, filter, page)
 		if err != nil {
 			return err
 		}
 		return writeCLIExport(output, options.OutputPath, data)
+	}
+	document, err := store.reportListDocument(ctx, filter, page)
+	if err != nil {
+		return err
 	}
 	return json.NewEncoder(output).Encode(document)
 }
 
 func (store *historyStore) reportListDocument(ctx context.Context, filter historyFilter, page int) (historyReportListDocument, error) {
 	document := historyReportListDocument{SchemaVersion: 1, Reports: []historyReportListItem{}}
+	pagination, err := store.visitReportList(ctx, filter, page, func(item historyReportListItem) {
+		document.Reports = append(document.Reports, item)
+	})
+	document.Pagination = pagination
+	return document, err
+}
+
+func (store *historyStore) visitReportList(ctx context.Context, filter historyFilter, page int, visit func(historyReportListItem)) (*reportListPagination, error) {
 	if page > 0 {
 		results, err := store.reportPage(ctx, filter, page)
 		if err != nil {
-			return document, err
-		}
-		document.Pagination = &reportListPagination{
-			Total: results.Total, Matched: results.Matched, Page: results.Page, Pages: results.Pages,
+			return nil, err
 		}
 		for _, entry := range results.Entries {
-			document.Reports = append(document.Reports, historyReportListItem{
+			visit(historyReportListItem{
 				ID: entry.ID, Source: entry.Source, RecordedAt: entry.ImportedAt.UTC(),
 				Hosts: entry.Hosts, OpenPorts: entry.OpenPorts, EvidenceBytes: entry.EvidenceBytes,
 			})
 		}
-		return document, nil
+		return &reportListPagination{
+			Total: results.Total, Matched: results.Matched, Page: results.Page, Pages: results.Pages,
+		}, nil
 	}
 	where, args := filter.sqlConditions()
 	const selectSummary = "SELECT id, source, imported_at, hosts, open_ports, " + historyEvidenceSize + " FROM imports"
 	rows, err := store.db.QueryContext(ctx, selectSummary+where+filter.order(), args...)
 	if err != nil {
-		return document, err
+		return nil, err
 	}
 	defer rows.Close()
 
+	var item historyReportListItem
+	var recordedAt int64
 	for rows.Next() {
-		var item historyReportListItem
-		var recordedAt int64
 		if err := rows.Scan(&item.ID, &item.Source, &recordedAt, &item.Hosts, &item.OpenPorts, &item.EvidenceBytes); err != nil {
-			return document, err
+			return nil, err
 		}
 		item.RecordedAt = time.UnixMilli(recordedAt).UTC()
-		document.Reports = append(document.Reports, item)
+		visit(item)
 	}
-	return document, rows.Err()
+	return nil, rows.Err()
 }

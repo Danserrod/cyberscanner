@@ -2,21 +2,25 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"net/http"
 	"strconv"
 	"time"
 )
 
-func (document historyReportListDocument) csv() ([]byte, error) {
+func (store *historyStore) reportListCSV(ctx context.Context, filter historyFilter, page int) ([]byte, error) {
 	var output bytes.Buffer
 	writer := newSpreadsheetCSV(&output, []string{
 		"informe_id", "origen", "registrado_utc", "equipos", "puertos_abiertos", "bytes_evidencias",
 	})
-	for _, report := range document.Reports {
+	_, err := store.visitReportList(ctx, filter, page, func(report historyReportListItem) {
 		writeSpreadsheetRecord(writer, []string{
 			report.ID, report.Source, report.RecordedAt.Format(time.RFC3339Nano),
 			strconv.Itoa(report.Hosts), strconv.Itoa(report.OpenPorts), strconv.FormatInt(report.EvidenceBytes, 10),
 		})
+	})
+	if err != nil {
+		return nil, err
 	}
 	writer.Flush()
 	if err := writer.Error(); err != nil {
@@ -40,12 +44,7 @@ func (a *app) downloadReportListCSV(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	document, err := a.history.reportListDocument(r.Context(), filter, page)
-	if err != nil {
-		serverError(w, err)
-		return
-	}
-	data, err := document.csv()
+	data, err := a.history.reportListCSV(r.Context(), filter, page)
 	if err != nil {
 		serverError(w, err)
 		return

@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.117 · 2026-12-09
+
+- La exportación CSV del historial escribe cada fila al leerla de SQLite. La descarga conserva los filtros, el orden y las columnas.
+
 ## v0.1.0-rc.116 · 2026-12-09
 
 - La importación web de varios XML ya puede completar un lote cuando la carpeta temporal del sistema no está disponible. Conserva los límites de tamaño y el guardado en una sola transacción.
