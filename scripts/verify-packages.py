@@ -620,6 +620,57 @@ def exercise_backup_verification_directory(candidate, root):
             "Verificar dejó un temporal o cambió los archivos de origen.")
 
 
+def exercise_save_external_recovery(candidate, root):
+    source = root / "historial para exportar"
+    data = root / "historial para registrar copias"
+    paths = (candidate.parent / name for name in EXAMPLES)
+    source_report, local_report = paths
+    origin_flags, target_flags = ("-data-dir", source), ("-data-dir", data)
+    command(candidate, *origin_flags, "-import-xml", source_report)
+    command(candidate, *target_flags, "-import-xml", local_report)
+    backup = root / "copia SQLite de origen"
+    zipped = root / "copia ZIP de origen.zip"
+    command(candidate, *origin_flags, "-backup-dir", backup)
+    command(candidate, *origin_flags, "-backup-zip", zipped)
+    raw = backup / "historial.db"
+    source_paths = (source / "historial.db", raw, zipped)
+    original_hashes = [sha256(path) for path in source_paths]
+    target_hash = sha256(data / "historial.db")
+    recoveries = data / "recuperaciones"
+
+    command(candidate, *target_flags, "-save-recovery", zipped, "-restore", zipped, status=1)
+    command(candidate, *target_flags, "-save-recovery", zipped, "-backup-sha256", "0" * 64, status=1)
+    require(not recoveries.exists() or not list(recoveries.iterdir()), "Una copia rechazada dejó archivos recuperados.")
+
+    with web_session(candidate, data) as request:
+        receipts = []
+        for item in (zipped, raw, backup):
+            details = json.loads(command(candidate, "-verify-backup", item, "-backup-evidence", "-backup-json"))
+            receipt = json.loads(command(candidate, *target_flags, "-save-recovery", item, "-backup-evidence",
+                                         "-backup-sha256", details["sha256"]))
+            folder = recoveries / receipt["id"]
+            require(set(file.name for file in folder.iterdir()) == {"historial.db", "origen.json"} and
+                    receipt["origin"]["filename"] == item.name and receipt["origin"]["sha256"] == details["sha256"] == sha256(folder / "historial.db"),
+                    "La recuperación desde terminal perdió bytes o procedencia.")
+            receipts.append(receipt)
+        require(len({receipt["id"] for receipt in receipts}) == 3, "Las copias sobrescribieron un identificador anterior.")
+        page = request("/historial/copia")
+        require(b"Abrir historial recuperado" not in page and all(receipt["id"].encode() in page for receipt in receipts),
+                "El registro no aparece en Copias recuperadas o inició una sesión.")
+        listed = json.loads(command(candidate, *target_flags, "-list-recoveries"))
+        require(sorted(listed["recoveries"], key=lambda row: row["id"]) == sorted(receipts, key=lambda row: row["id"]),
+                "El acta de recuperación difiere de su entrada en la lista.")
+        damaged = root / "copia SQLite con evidencia ficticia cambiada.db"
+        damaged.write_bytes(raw.read_bytes())
+        with closing(sqlite3.connect(damaged)) as conn, conn:
+            conn.execute("UPDATE imports SET original_xml = ?", (b"Evidencia modificada para la prueba",))
+        command(candidate, *target_flags, "-save-recovery", damaged, "-backup-evidence", status=1)
+        require({folder.name for folder in recoveries.iterdir()} == {receipt["id"] for receipt in receipts},
+                "Registrar una copia con diferencias dejó archivos recuperados.")
+    require([sha256(path) for path in source_paths] == original_hashes and sha256(data / "historial.db") == target_hash,
+            "Registrar copias cambió el historial principal o un respaldo original.")
+
+
 def exercise_candidate(candidate, root, backup_zip=None, check_inventory_csv=False, check_comparison_csv=False,
                        check_host_csv=False, check_report_list_csv=False, check_audit_csv=False, check_retention_zip=False):
     data = root / "historial de prueba"
@@ -1915,6 +1966,7 @@ def main():
         "retention-preview-csv": "cotejar el CSV de caducidad con JSON y la selección de varias páginas",
         "retention-zip-cli": "guardar el ZIP de la selección revisada y comprobar el rechazo de claves anteriores",
         "verify-temp-dir": "verificar un ZIP cuando la carpeta temporal del sistema falta y retirar los temporales",
+        "save-recovery-cli": "registrar tres formatos de copia externa en Copias recuperadas sin abrir sesión",
         "report-host-terms": "comprobar la búsqueda indexada y su conservación en copias selectivas",
         "report-list-csv": "cotejar el CSV de informes filtrados entre navegador, terminal y archivo",
         "run-list-csv": "cotejar el CSV de ejecuciones filtradas entre navegador y terminal",
@@ -1981,6 +2033,8 @@ def main():
                 exercise_retention_preview_csv(candidate, root)
             if args.verify_temp_dir:
                 exercise_backup_verification_directory(candidate, root)
+            if args.save_recovery_cli:
+                exercise_save_external_recovery(candidate, root)
             exercise_candidate(candidate, root, backup_zip, args.inventory_csv, args.comparison_csv, args.host_csv,
                                args.report_list_csv, args.audit_csv, args.retention_zip_cli)
             if backup_zip in ("direct", "browser"):
@@ -2054,6 +2108,7 @@ def main():
                       "vista_previa_csv_de_caducidad": args.retention_preview_csv,
                       "copia_zip_selectiva_desde_terminal": args.retention_zip_cli,
                       "verificacion_zip_en_otra_carpeta_temporal": args.verify_temp_dir,
+                      "registro_de_copias_externas_desde_terminal": args.save_recovery_cli,
                       "perfil_web_y_terminal_coinciden": True, "lista_y_zip_de_ejecuciones_coinciden": True,
                       "retirada_manual": args.retention_removal or args.retention_protection or args.retention_revisions or args.retention_saved_copy,
                       "retirada_rechaza_huella_cambiada": args.retention_revisions,

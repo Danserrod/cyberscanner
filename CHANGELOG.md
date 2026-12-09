@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.137 · 2026-12-09
+
+- `-save-recovery` registra una copia externa en Copias recuperadas. Devuelve su identificador, tamaño y procedencia en JSON y deja la copia lista para abrirse más tarde.
+
 ## v0.1.0-rc.136 · 2026-12-09
 
 - `-verify-temp-dir` permite verificar una copia ZIP en otro volumen temporal y retira el archivo de trabajo al terminar o rechazar la copia.

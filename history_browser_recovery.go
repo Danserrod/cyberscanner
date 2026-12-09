@@ -155,6 +155,36 @@ func (recovery *browserRecovery) newEntry() (recoveryEntry, error) {
 	return recoveryEntry{ID: id, Folder: filepath.Join(recovery.root, id)}, nil
 }
 
+func saveRecoveryFromBackup(ctx context.Context, directory, source string, options restoreOptions) (recoveryIndexEntry, error) {
+	if err := ctx.Err(); err != nil {
+		return recoveryIndexEntry{}, err
+	}
+	source, err := filepath.Abs(source)
+	if err != nil {
+		return recoveryIndexEntry{}, err
+	}
+	if _, err := os.Stat(source); err != nil {
+		return recoveryIndexEntry{}, fmt.Errorf("leer el archivo o carpeta de origen: %w", err)
+	}
+	if err := os.MkdirAll(directory, 0o700); err != nil {
+		return recoveryIndexEntry{}, fmt.Errorf("preparar la carpeta del historial: %w", err)
+	}
+	recovery := browserRecovery{root: filepath.Join(directory, "recuperaciones")}
+	entry, err := recovery.newEntry()
+	if err != nil {
+		return recoveryIndexEntry{}, err
+	}
+	options.originName = recoveryOriginName(source)
+	if err := restoreHistory(ctx, source, entry.Folder, options); err != nil {
+		return recoveryIndexEntry{}, err
+	}
+	entry, err = recovery.find(entry.ID)
+	if err != nil {
+		return recoveryIndexEntry{}, err
+	}
+	return entry.indexEntry(), nil
+}
+
 func (recovery *browserRecovery) saveRetentionSelection(ctx context.Context, history *historyStore, selection retentionSelection, key string) (string, error) {
 	name := "CyberScanner-seleccion-" + selection.Cutoff.Format(time.DateOnly) + ".db"
 	return recovery.saveGeneratedBackup(ctx, name, func(path string) error {

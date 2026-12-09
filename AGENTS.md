@@ -19,6 +19,11 @@ Actualizado el 9 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.137
+
+- `-save-recovery` guarda las copias externas en Copias recuperadas, conserva su procedencia y devuelve su identificador en JSON. Permite indicar la huella esperada y comprobar las evidencias.
+- Pasaron seis tandas en Windows y Kali, con 112 y 111 pruebas por tanda. Se registraron un ZIP, un SQLite y una carpeta de respaldo. Se verificaron los bytes, el historial principal y el rechazo de una copia con evidencia modificada. Los ZIP de distribución se reprodujeron con caché vacía.
+
 ### Candidato local rc.136
 
 - `-verify-temp-dir` permite dedicar una carpeta de otro volumen a la verificación de ZIP. La copia SQLite directa se comprueba por archivo.
