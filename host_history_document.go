@@ -28,6 +28,8 @@ type hostHistoryDocument struct {
 	Target        string                     `json:"target"`
 	Lookup        string                     `json:"lookup"`
 	Page          int                        `json:"page"`
+	From          string                     `json:"from_date_utc,omitempty"`
+	To            string                     `json:"to_date_utc,omitempty"`
 	Previous      int                        `json:"previous_page,omitempty"`
 	Next          int                        `json:"next_page,omitempty"`
 	Unreadable    int                        `json:"unreadable_reports"`
@@ -39,6 +41,7 @@ type hostHistoryDocument struct {
 func (page hostHistoryPage) document() hostHistoryDocument {
 	doc := hostHistoryDocument{
 		SchemaVersion: 1, Target: page.Target, Lookup: "address", Page: page.Page, Previous: page.Previous, Next: page.Next,
+		From: page.Dates.From, To: page.Dates.To,
 		Unreadable: page.Unreadable, Addresses: append([]netip.Addr{}, page.Addresses...),
 		Observations: make([]hostObservationDocument, 0, len(page.Reports)), Changes: comparisonChangesJSON(page.Changes),
 	}
@@ -62,11 +65,36 @@ func (report hostHistoryReport) referenceKind() string {
 }
 
 func (page hostHistoryPage) DownloadURL(format string) string {
-	query := url.Values{"q": {page.Target}, "formato": {format}}
-	if page.Page > 1 {
-		query.Set("pagina", strconv.Itoa(page.Page))
-	}
+	query := page.Dates.query(page.Page)
+	query.Set("q", page.Target)
+	query.Set("formato", format)
 	return "/historial/equipo?" + query.Encode()
+}
+
+func (page hostHistoryPage) PageURL(number int) string {
+	query := page.Dates.query(number)
+	query.Set("ip", page.Target)
+	return "/historial/equipo?" + query.Encode()
+}
+
+func (page hostHistoryPage) AddressURL(address netip.Addr) string {
+	query := page.Dates.query(1)
+	query.Set("ip", address.String())
+	return "/historial/equipo?" + query.Encode()
+}
+
+func (dates hostHistoryDates) query(page int) url.Values {
+	query := make(url.Values)
+	if dates.From != "" {
+		query.Set("desde", dates.From)
+	}
+	if dates.To != "" {
+		query.Set("hasta", dates.To)
+	}
+	if page > 1 {
+		query.Set("pagina", strconv.Itoa(page))
+	}
+	return query
 }
 
 func sendHostHistoryJSON(w http.ResponseWriter, page hostHistoryPage) {
@@ -79,30 +107,36 @@ func sendHostHistoryJSON(w http.ResponseWriter, page hostHistoryPage) {
 }
 
 type hostHistoryCLIOptions struct {
-	Target, Page string
-	CSV          bool
+	Target, Page, From, To string
+	CSV                    bool
 }
 
 func (options *hostHistoryCLIOptions) register(flags *flag.FlagSet) {
 	flags.StringVar(&options.Target, "host-history", "", "consultar el seguimiento por IP o nombre exacto en JSON")
 	flags.StringVar(&options.Page, "host-page", "", "número de página al consultar una IP con -host-history")
+	flags.StringVar(&options.From, "host-from", "", "filtrar -host-history desde la fecha de observación UTC (AAAA-MM-DD)")
+	flags.StringVar(&options.To, "host-to", "", "filtrar -host-history hasta la fecha de observación UTC (AAAA-MM-DD)")
 	flags.BoolVar(&options.CSV, "host-csv", false, "exportar el resultado de -host-history en CSV")
 }
 
 func (options hostHistoryCLIOptions) requested() bool {
-	return options.Target != "" || options.Page != "" || options.CSV
+	return options.Target != "" || options.Page != "" || options.From != "" || options.To != "" || options.CSV
 }
 
 func (options hostHistoryCLIOptions) write(ctx context.Context, output io.Writer, directory string) error {
 	if strings.TrimSpace(options.Target) == "" {
 		return errors.New("Indica una IP o el nombre exacto con -host-history.")
 	}
+	dates, err := readHostHistoryDates(options.From, options.To)
+	if err != nil {
+		return err
+	}
 	history, err := openHistoryReadOnly(ctx, directory)
 	if err != nil {
 		return err
 	}
 	defer history.db.Close()
-	page, err := history.hostHistory(ctx, options.Target, options.Page, true)
+	page, err := history.hostHistory(ctx, options.Target, options.Page, true, dates)
 	if err != nil {
 		return err
 	}

@@ -29,6 +29,7 @@ func (report hostHistoryReport) DateLabel() string {
 
 type hostHistoryPage struct {
 	Target, Error    string
+	Dates            hostHistoryDates
 	ByName           bool
 	Addresses        []netip.Addr
 	Reports          []hostHistoryReport
@@ -37,13 +38,43 @@ type hostHistoryPage struct {
 	Page, Unreadable int
 }
 
+type hostHistoryDates struct {
+	From, To            string
+	start, endExclusive time.Time
+}
+
+func readHostHistoryDates(from, to string) (hostHistoryDates, error) {
+	start, end, err := parseHistoryDates(from, to)
+	return hostHistoryDates{From: from, To: to, start: start, endExclusive: end}, err
+}
+
+func (dates hostHistoryDates) sqlConditions() (string, []any) {
+	var where string
+	var args []any
+	if !dates.start.IsZero() {
+		where += " AND coalesce(observed_at, imported_at) >= ?"
+		args = append(args, dates.start.UnixMilli())
+	}
+	if !dates.endExclusive.IsZero() {
+		where += " AND coalesce(observed_at, imported_at) < ?"
+		args = append(args, dates.endExclusive.UnixMilli())
+	}
+	return where, args
+}
+
 func (a *app) viewHostHistory(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	target := query.Get("q")
 	if !query.Has("q") {
 		target = query.Get("ip")
 	}
-	page, err := a.history.hostHistory(r.Context(), target, query.Get("pagina"), query.Has("q"))
+	dates, err := readHostHistoryDates(query.Get("desde"), query.Get("hasta"))
+	if err != nil {
+		page := hostHistoryPage{Target: target, Dates: dates, Error: err.Error()}
+		renderPage(w, http.StatusUnprocessableEntity, "host-history.html", page)
+		return
+	}
+	page, err := a.history.hostHistory(r.Context(), target, query.Get("pagina"), query.Has("q"), dates)
 	if err != nil {
 		serverError(w, err)
 		return
@@ -60,15 +91,15 @@ func (a *app) viewHostHistory(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (store *historyStore) hostHistory(ctx context.Context, target, pageNumber string, allowName bool) (hostHistoryPage, error) {
-	page := hostHistoryPage{Target: strings.TrimSpace(target), Page: 1}
+func (store *historyStore) hostHistory(ctx context.Context, target, pageNumber string, allowName bool, dates hostHistoryDates) (hostHistoryPage, error) {
+	page := hostHistoryPage{Target: strings.TrimSpace(target), Page: 1, Dates: dates}
 	if page.Target == "" {
 		return page, nil
 	}
 	ip, err := netip.ParseAddr(page.Target)
 	if err != nil && allowName && validHistoryHostname(page.Target) {
 		page.ByName = true
-		page.Addresses, page.Unreadable, err = store.addressesByHostname(ctx, page.Target)
+		page.Addresses, page.Unreadable, err = store.addressesByHostname(ctx, page.Target, dates)
 		return page, err
 	}
 	if err != nil || ip.Zone() != "" {
@@ -90,10 +121,12 @@ func (store *historyStore) hostHistory(ctx context.Context, target, pageNumber s
 		return page, err
 	}
 	defer tx.Rollback()
+	where, args := dates.sqlConditions()
+	parameters := append([]any{page.Target}, args...)
 	rows, err := tx.QueryContext(ctx, `SELECT id, source, imported_at FROM imports
-		WHERE id IN (SELECT report_id FROM report_host_terms WHERE term = ?)
+		WHERE id IN (SELECT report_id FROM report_host_terms WHERE term = ?)`+where+`
 		ORDER BY coalesce(observed_at, imported_at) DESC, imported_at DESC, rowid DESC LIMIT ? OFFSET ?`,
-		page.Target, 2*hostHistoryLimit, int64(page.Page-1)*hostHistoryLimit)
+		append(parameters, 2*hostHistoryLimit, int64(page.Page-1)*hostHistoryLimit)...)
 	if err != nil {
 		return page, err
 	}
@@ -164,10 +197,12 @@ func validHistoryHostname(name string) bool {
 	}) && strings.ContainsFunc(name, unicode.IsLetter)
 }
 
-func (store *historyStore) addressesByHostname(ctx context.Context, name string) ([]netip.Addr, int, error) {
+func (store *historyStore) addressesByHostname(ctx context.Context, name string, dates hostHistoryDates) ([]netip.Addr, int, error) {
 	name = historyHostname(name)
+	where, args := dates.sqlConditions()
 	rows, err := store.db.QueryContext(ctx, `SELECT original_xml, xml_sha256 FROM imports
-		WHERE id IN (SELECT report_id FROM report_host_terms WHERE term IN (?, ?))`, name, name+".")
+		WHERE id IN (SELECT report_id FROM report_host_terms WHERE term IN (?, ?))`+where,
+		append([]any{name, name + "."}, args...)...)
 	if err != nil {
 		return nil, 0, err
 	}

@@ -621,7 +621,7 @@ func TestRestoreBackupsFromEarlierSchemas(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer restored.db.Close()
-			page, err := restored.hostHistory(ctx, "2001:db8::20", "", true)
+			page, err := restored.hostHistory(ctx, "2001:db8::20", "", true, hostHistoryDates{})
 			if err != nil || len(page.Reports) != 1 || page.Reports[0].ID != reportID {
 				t.Fatalf("el historial previo no recuperó sus términos: %+v (%v)", page, err)
 			}

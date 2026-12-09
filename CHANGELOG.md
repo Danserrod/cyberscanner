@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.122 · 2026-12-09
+
+- Seguimiento de equipos filtra por fechas UTC al consultar una IP o un nombre. La paginación, los enlaces a direcciones y las descargas conservan el intervalo.
+
 ## v0.1.0-rc.121 · 2026-12-09
 
 - Protecciones guardadas permite buscar por identificador, nombre o motivo. El listado JSON y `-list-retention-holds -retention-hold-query` aplican la misma búsqueda.

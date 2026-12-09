@@ -335,6 +335,48 @@ def exercise_import_without_temp(candidate, root):
     require(not unavailable.exists(), "La importación creó la ruta temporal que no estaba disponible.")
 
 
+def exercise_host_history_dates(candidate, root):
+    data = root / "historial para seguimiento por fecha"
+    args = ("-data-dir", data)
+    sample_dir = root / "inventarios fechados"
+    sample_dir.mkdir()
+    day = datetime.date(2026, 12, 1)
+    start = datetime.datetime.combine(day, datetime.time(), datetime.timezone.utc)
+    times = (start, start + datetime.timedelta(hours=23, minutes=59), start + datetime.timedelta(days=1))
+    addresses = ("192.0.2.20", "192.0.2.20", "192.0.2.21")
+    paths = []
+    for index, (observed, address) in enumerate(zip(times, addresses, strict=True)):
+        file = sample_dir / f"observacion-{index}.xml"
+        file.write_text(f'<nmaprun scanner="nmap" start="{int(observed.timestamp())}"><host>'
+                        f'<address addr="{address}" addrtype="ipv4"/>'
+                        '<hostnames><hostname name="inventario.example.test"/></hostnames>'
+                        '</host></nmaprun>', encoding="utf-8")
+        paths.extend(("-import-xml", file))
+    results = json.loads(command(candidate, *args, *paths, "-import-json"))["reports"]
+    expected = [results[1]["id"], results[0]["id"]]
+    with web_session(candidate, data) as request:
+        for target in ("192.0.2.20", "inventario.example.test"):
+            query = {"q": target, "desde": day.isoformat(), "hasta": day.isoformat()}
+            prefix = "/historial/equipo?" + urlencode(query)
+            opts = (*args, "-host-history", target, "-host-from", day.isoformat(), "-host-to", day.isoformat())
+            output = request(prefix + "&formato=json")
+            require(output == command(candidate, *opts), "El seguimiento filtrado difiere de terminal.")
+            actual = json.loads(output)
+            require(actual["from_date_utc"] == actual["to_date_utc"] == day.isoformat(), "El JSON perdió el intervalo.")
+            if target == "192.0.2.20":
+                require([row["report_id"] for row in actual["observations"]] == expected, "La IP perdió el orden o los límites de fecha.")
+            else:
+                require(actual["addresses"] == ["192.0.2.20"], "El nombre recuperó una dirección ajena al intervalo.")
+                page = request(prefix).decode()
+                address_query = urlencode({"desde": day.isoformat(), "hasta": day.isoformat(), "ip": "192.0.2.20"})
+                require(f'href="/historial/equipo?{address_query}"' in unescape(page),
+                        "El enlace de la dirección perdió las fechas.")
+            require(request(prefix + "&formato=csv") == command(candidate, *opts, "-host-csv"),
+                    "El CSV del seguimiento perdió el filtro de fecha.")
+        request("/historial/equipo?q=192.0.2.20&desde=2026-12-03&hasta=2026-12-01", status=422)
+        command(candidate, *args, "-host-history", "192.0.2.20", "-host-from", "2026-02-31", status=1)
+
+
 def exercise_candidate(candidate, root, backup_zip=None, check_inventory_csv=False, check_comparison_csv=False,
                        check_host_csv=False, check_report_list_csv=False):
     data = root / "historial de prueba"
@@ -1518,6 +1560,7 @@ def main():
         "inventory-csv": "cotejar inventario CSV entre navegador, terminal y archivo",
         "comparison-csv": "cotejar comparación CSV completa y limitada a IPv6",
         "host-csv": "cotejar el seguimiento CSV por IP y nombre",
+        "host-dates": "cotejar el seguimiento por fechas UTC entre navegador y terminal",
         "report-host-terms": "comprobar la búsqueda indexada y su conservación en copias selectivas",
         "report-list-csv": "cotejar el CSV de informes filtrados entre navegador, terminal y archivo",
         "run-list-csv": "cotejar el CSV de ejecuciones filtradas entre navegador y terminal",
@@ -1569,6 +1612,8 @@ def main():
                 exercise_import_without_temp(candidate, root)
             if args.report_host_terms:
                 exercise_report_host_terms(candidate, root)
+            if args.host_dates:
+                exercise_host_history_dates(candidate, root)
             exercise_candidate(candidate, root, backup_zip, args.inventory_csv, args.comparison_csv, args.host_csv,
                                args.report_list_csv)
             if backup_zip in ("direct", "browser"):
@@ -1626,6 +1671,7 @@ def main():
                       "inventario_csv_coincide": args.inventory_csv,
                       "comparacion_csv_coincide": args.comparison_csv,
                       "seguimiento_csv_coincide": args.host_csv,
+                      "seguimiento_por_fechas_coincide": args.host_dates,
                       "lista_informes_csv_coincide": args.report_list_csv,
                       "lista_ejecuciones_csv_coincide": args.run_list_csv,
                       "limite_auditoria_conserva_totales": True, "auditoria_json_coincide": True,

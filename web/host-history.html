@@ -22,6 +22,14 @@
         <label for="q">Dirección IP o nombre exacto del equipo</label>
         <input id="q" name="q" type="search" value="{{.Target}}" maxlength="254" spellcheck="false" required>
       </div>
+      <div class="field">
+        <label for="host-from">Desde (UTC)</label>
+        <input id="host-from" name="desde" type="date" value="{{.Dates.From}}">
+      </div>
+      <div class="field">
+        <label for="host-to">Hasta (UTC)</label>
+        <input id="host-to" name="hasta" type="date" value="{{.Dates.To}}">
+      </div>
       <button type="submit">Ver observaciones</button>
     </form>
     {{if and .Target (not .Error)}}
@@ -33,7 +41,7 @@
           <h2 id="addresses-title">Direcciones observadas para {{.Target}}</h2>
           <p class="hint">Elige una IP para abrir su historial.</p>
           <ul class="address-list">
-            {{range .Addresses}}<li><a href="/historial/equipo?ip={{.String}}"><code>{{.}}</code></a></li>{{end}}
+            {{range .Addresses}}<li><a href="{{$.AddressURL .}}"><code>{{.}}</code></a></li>{{end}}
           </ul>
         </section>
       {{else}}
@@ -91,9 +99,9 @@
     {{end}}
     {{if or .Previous .Next}}
     <nav class="actions" aria-label="Páginas del historial del equipo">
-      {{if .Previous}}<a href="/historial/equipo?ip={{.Target}}&amp;pagina={{.Previous}}">Informes más recientes</a>{{end}}
+      {{if .Previous}}<a href="{{.PageURL .Previous}}">Informes más recientes</a>{{end}}
       <span>Página {{.Page}}</span>
-      {{if .Next}}<a href="/historial/equipo?ip={{.Target}}&amp;pagina={{.Next}}">Informes anteriores</a>{{end}}
+      {{if .Next}}<a href="{{.PageURL .Next}}">Informes anteriores</a>{{end}}
     </nav>
     {{end}}
     {{end}}

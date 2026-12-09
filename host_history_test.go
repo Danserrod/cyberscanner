@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestHostHistoryFindsExactNameAndPaginatesObservationDates(t *testing.T) {
@@ -120,14 +121,14 @@ func TestHostHistoryFindsExactNameAndPaginatesObservationDates(t *testing.T) {
 	if _, err := upgraded.db.ExecContext(ctx, "UPDATE imports SET original_xml = ? WHERE id = ?", []byte("XML ficticio modificado"), second); err != nil {
 		t.Fatal(err)
 	}
-	pageOne, err := upgraded.hostHistory(ctx, "192.0.2.30", "", true)
+	pageOne, err := upgraded.hostHistory(ctx, "192.0.2.30", "", true, hostHistoryDates{})
 	if err != nil || pageOne.Unreadable != 0 || pageOne.Next != 2 || len(pageOne.Reports) != hostHistoryLimit {
 		t.Fatalf("la evidencia modificada se atribuyó a la página incorrecta: %+v (%v)", pageOne, err)
 	}
 	if pageOne.Reports[hostHistoryLimit-1].PreviousReport != first {
 		t.Fatal("la primera página debe enlazar la primera observación válida de la siguiente")
 	}
-	pageTwo, err := upgraded.hostHistory(ctx, "192.0.2.30", "2", true)
+	pageTwo, err := upgraded.hostHistory(ctx, "192.0.2.30", "2", true, hostHistoryDates{})
 	if err != nil || pageTwo.Unreadable != 1 || len(pageTwo.Reports) != 1 || pageTwo.Reports[0].ID != first {
 		t.Fatalf("la segunda página no señala la evidencia modificada: %+v (%v)", pageTwo, err)
 	}
@@ -148,6 +149,55 @@ func TestHostHistoryFindsExactNameAndPaginatesObservationDates(t *testing.T) {
 	records, err = csv.NewReader(strings.NewReader(strings.TrimPrefix(response.Body.String(), "\ufeff"))).ReadAll()
 	if err != nil || len(records) != 2 || records[1][0] != "198.51.100.55" || records[1][3] != "consulta_sin_resultados" {
 		t.Fatalf("el CSV de una consulta vacía perdió el resultado: %v (%v)", records, err)
+	}
+}
+
+func TestHostHistoryDatesIncludeRecordedFallbackAtUTCBoundary(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, err := openHistory(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+	app := newApp(store, "127.0.0.1:8080")
+	const day = "2026-12-01"
+	midnight, err := time.Parse(time.DateOnly, day)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorded := midnight.Add(24*time.Hour - time.Millisecond)
+	imported := []byte(`<nmaprun scanner="nmap"><host><address addr="192.0.2.22" addrtype="ipv4"/></host></nmaprun>`)
+	importID, err := app.persistReport(ctx, "Importación con fecha de registro", imported, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.db.ExecContext(ctx, "UPDATE imports SET imported_at = ? WHERE id = ?", recorded.UnixMilli(), importID); err != nil {
+		t.Fatal(err)
+	}
+	var observedID string
+	for index, at := range []time.Time{midnight, midnight.Add(24 * time.Hour)} {
+		xml := []byte(fmt.Sprintf(`<nmaprun scanner="nmap" start="%d"><host>
+			<address addr="192.0.2.22" addrtype="ipv4"/></host></nmaprun>`, at.Unix()))
+		id, err := app.persistReport(ctx, "Observación de prueba", xml, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if index == 0 {
+			observedID = id
+		}
+	}
+	call := localTestHandler(app)
+	params := url.Values{"q": {"192.0.2.22"}, "desde": {day}, "hasta": {day}, "formato": {"json"}}
+	response := call(http.MethodGet, "/historial/equipo?"+params.Encode(), nil)
+	var document hostHistoryDocument
+	if err := json.Unmarshal(response.Body.Bytes(), &document); err != nil || len(document.Observations) != 2 {
+		t.Fatalf("el filtro no respetó un día UTC completo: %+v (%v)", document, err)
+	}
+	first, second := document.Observations[0], document.Observations[1]
+	if document.From != day || document.To != day || first.ReportID != importID || first.ReferenceKind != "recorded_at" ||
+		first.PreviousReport != observedID || second.ReportID != observedID || second.ReferenceKind != "scan_started_at" {
+		t.Fatalf("cambió el origen de la fecha o el vínculo entre observaciones: %+v", document)
 	}
 }
 
