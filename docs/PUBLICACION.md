@@ -8,7 +8,7 @@ Desde la carpeta del proyecto, con PowerShell 7 y Go instalados, ejecuta:
 go mod verify
 go test ./...
 go vet ./...
-$version = 'v0.1.0-rc.158'
+$version = 'v0.1.0-rc.159'
 pwsh -File ./scripts/package.ps1 -Version $version -OutputDirectory "./dist/paquetes/$version"
 ```
 
@@ -42,7 +42,7 @@ Si el binario viene de una carpeta compartida con VirtualBox, ejecuta las tandas
 Con Python 3.11 o posterior, pasa al verificador la carpeta que contiene ambos ZIP y su manifiesto. Ejecuta el recorrido en cada plataforma de la matriz.
 
 ```sh
-python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.158 --version v0.1.0-rc.158 --previous dist/paquetes/v0.1.0-rc.157 --previous-version v0.1.0-rc.157 --full --source .
+python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.159 --version v0.1.0-rc.159 --previous dist/paquetes/v0.1.0-rc.158 --previous-version v0.1.0-rc.158 --full --source .
 ```
 
 Coteja el candidato con la batería completa mediante `--full`. Las opciones individuales de esta sección permiten repetir una comprobación concreta junto con el recorrido básico. `--source` y la comparación con el paquete anterior necesitan las rutas correspondientes.
@@ -66,6 +66,8 @@ El recorrido de `--retention-suggestion` también coteja el plazo entre Configur
 `--retention-save-local` guarda y verifica un informe grande en Copias recuperadas. Observa los temporales de la instancia durante la operación y comprueba los dos archivos finales.
 
 `--retention-holds` prueba guardar una protección y conservar sus registros vinculados, rechazar una revisión anterior a la protección y restaurar el ajuste en otra carpeta desde el ZIP completo.
+
+`--retention-protect-cli` guarda protecciones de informes y ejecuciones con motivo, coteja la lista web y valida su persistencia al recuperar un ZIP.
 
 `--retention-hold-details` comprueba también el control de caducidad desde Evidencias y desde el detalle de una ejecución con registros vinculados.
 

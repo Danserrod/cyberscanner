@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.159 · 2026-12-09
+
+- `-protect-report` y `-protect-run` guardan una protección de caducidad desde terminal. `-retention-reason` añade o actualiza su motivo y se conserva la fecha original si la protección ya existía.
+
 ## v0.1.0-rc.158 · 2026-12-09
 
 - Uso del historial permite revisar el espacio reutilizable y compactar SQLite. La página muestra el tamaño anterior, el posterior y si queda pendiente consolidar el WAL.

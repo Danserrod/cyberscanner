@@ -64,6 +64,8 @@ func main() {
 	profiles.register(flag.CommandLine)
 	var retention retentionCLIOptions
 	retention.register(flag.CommandLine)
+	var protect retentionHoldCLIOptions
+	protect.register(flag.CommandLine)
 	retentionSettings := flag.Bool("retention-settings", false, "consultar el plazo sugerido de caducidad en JSON")
 	setRetentionDays := flag.String("set-retention-days", "", "guardar los días de caducidad sugeridos para el historial existente")
 	var evidenceOptions evidenceCLIOptions
@@ -185,6 +187,7 @@ func main() {
 	hostHistoryRequested := hostHistory.requested()
 	profilesRequested := profiles.requested()
 	retentionRequested := retention.requested()
+	protectRequested := protect.requested()
 	runsRequested := runs.requested()
 	evidenceRequested := evidenceOptions.requested()
 	queriesRequested := queries.requested()
@@ -194,7 +197,7 @@ func main() {
 		*auditHistory, *backupDir != "", *backupZip != "", *saveLocalBackup, *verifyBackup != "", *restore != "",
 		*listRecoveries, *verifyRecovery != "", *exportRecovery != "", *listRetentionHolds,
 		*historyStorage, *compact, *saveRecovery != "", *auditHostIndex, *rebuildIndex || *rebuildIndexFromXML,
-		*retentionSettings, retentionSettingProvided,
+		*retentionSettings, retentionSettingProvided, protectRequested,
 	} {
 		if requested {
 			operations++
@@ -206,7 +209,8 @@ func main() {
 	needsDataDir := hostHistoryRequested || profilesRequested || retentionRequested || runsRequested || evidenceOptions.exports() ||
 		queriesRequested || len(imports) != 0 || *auditHistory || *backupDir != "" || *backupZip != "" || *saveLocalBackup ||
 		*listRecoveries || *verifyRecovery != "" || *exportRecovery != "" || *listRetentionHolds || *historyStorage ||
-		*saveRecovery != "" || *compact || *auditHostIndex || *rebuildIndex || *rebuildIndexFromXML || *retentionSettings || retentionSettingProvided
+		*saveRecovery != "" || *compact || *auditHostIndex || *rebuildIndex || *rebuildIndexFromXML || *retentionSettings || retentionSettingProvided ||
+		protectRequested
 	if needsDataDir && *dataDir == "" {
 		*dataDir, err = defaultDataDir()
 		if err != nil {
@@ -215,6 +219,15 @@ func main() {
 	}
 	if hostHistoryRequested {
 		if err := hostHistory.write(ctx, os.Stdout, *dataDir); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	if protectRequested {
+		if err := protect.write(ctx, os.Stdout, *dataDir); err != nil {
+			if historyStorageFull(err) {
+				log.Fatal(historyWriteSpaceMessage)
+			}
 			log.Fatal(err)
 		}
 		return

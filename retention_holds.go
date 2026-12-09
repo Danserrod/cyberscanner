@@ -134,22 +134,44 @@ func retentionHoldReference(kind string) (column, table string) {
 }
 
 func (store *historyStore) changeRetentionHold(ctx context.Context, id, kind string, keep bool) error {
-	column, table := retentionHoldReference(kind)
+	if keep {
+		_, err := store.saveRetentionHold(ctx, id, kind, nil)
+		return err
+	}
+	column, _ := retentionHoldReference(kind)
 	if column == "" {
 		return errUnknownRetentionHold
 	}
-	if !keep {
-		_, err := store.db.ExecContext(ctx, "DELETE FROM retention_holds WHERE "+column+" = ?", id)
-		return err
-	}
-	var protected int64
-	err := store.db.QueryRowContext(ctx, "INSERT INTO retention_holds ("+column+", protected_at) "+
-		"SELECT id, ? FROM "+table+" WHERE id = ? ON CONFLICT("+column+") DO UPDATE SET protected_at = retention_holds.protected_at "+
-		"RETURNING protected_at", time.Now().UTC().UnixMilli(), id).Scan(&protected)
-	if errors.Is(err, sql.ErrNoRows) {
-		return errUnknownRetentionHold
-	}
+	_, err := store.db.ExecContext(ctx, "DELETE FROM retention_holds WHERE "+column+" = ?", id)
 	return err
+}
+
+type savedRetentionHold struct {
+	ID          string    `json:"id"`
+	Kind        string    `json:"kind"`
+	ProtectedAt time.Time `json:"protected_at_utc"`
+	Reason      string    `json:"reason,omitempty"`
+}
+
+func (store *historyStore) saveRetentionHold(ctx context.Context, id, kind string, reason *string) (savedRetentionHold, error) {
+	column, table := retentionHoldReference(kind)
+	if column == "" {
+		return savedRetentionHold{}, errUnknownRetentionHold
+	}
+	hold := savedRetentionHold{ID: id, Kind: kind}
+	var protected int64
+	err := store.db.QueryRowContext(ctx, "INSERT INTO retention_holds ("+column+", protected_at, reason) "+
+		"SELECT id, ?1, coalesce(?2, '') FROM "+table+" WHERE id = ?3 "+
+		"ON CONFLICT("+column+") DO UPDATE SET reason = coalesce(?2, retention_holds.reason) RETURNING protected_at, reason",
+		time.Now().UTC().UnixMilli(), reason, id).Scan(&protected, &hold.Reason)
+	if errors.Is(err, sql.ErrNoRows) {
+		return savedRetentionHold{}, errUnknownRetentionHold
+	}
+	if err != nil {
+		return savedRetentionHold{}, err
+	}
+	hold.ProtectedAt = time.UnixMilli(protected).UTC()
+	return hold, nil
 }
 
 const retentionHoldsJoin = ` FROM retention_holds AS holds

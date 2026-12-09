@@ -1928,6 +1928,59 @@ def exercise_recovery_index(candidate, root, check_csv=False):
         require((example / "historial.db").read_bytes() == raw, "Listar copias cambió el SQLite recuperado.")
 
 
+def exercise_protect_cli(candidate, root):
+    data = root / "historial para proteger desde terminal"
+    args = ("-data-dir", data)
+    command(candidate, *args, "-protect-report", "informe-ausente", status=1)
+    require(not data.exists(), "Proteger un registro ausente creó un historial.")
+    samples = tuple(arg for name in EXAMPLES for arg in ("-import-xml", candidate.parent / name))
+    direct, linked = [row["id"] for row in json.loads(command(candidate, *args, *samples, "-import-json"))["reports"]]
+    database = data / "historial.db"
+    run_id = "ejecucion-ficticia-protegida"
+    with closing(sqlite3.connect(database)) as conn, conn:
+        conn.execute("UPDATE imports SET imported_at = 1704067200000")
+        conn.execute("""INSERT INTO scan_runs(id, target, ports, profile_name, state, started_at, finished_at, report_id)
+                        VALUES (?, '192.0.2.21', '80', '', 'completado', 1704067200000, 1704067201000, ?)""", (run_id, linked))
+    before = sha256(database)
+    for rejected, status in ((("-protect-report=",), 2), (("-protect-report", "informe-ausente"), 1),
+                             (("-protect-report", direct, "-protect-run", run_id), 1),
+                             (("-retention-reason", "Falta el identificador"), 1),
+                             (("-protect-report", direct, "-retention-reason", "á" * 241), 2),
+                             (("-protect-report", direct, "-retention-reason", "renglón\notro"), 2)):
+        command(candidate, *args, *rejected, status=status)
+    require(sha256(database) == before, "Una protección rechazada cambió el historial.")
+    cutoff = ("-retention-days", "30", "-retention-cutoff", "2025-01-01")
+    prior = json.loads(command(candidate, *args, *cutoff))
+    require(prior["preview"]["totals"]["reports"] == 2, "Faltan los informes de edad conocida en la vista previa.")
+
+    with web_session(candidate, data) as request:
+        protect = ("-protect-report", direct)
+        reason = "Revisión ficticia con acentos"
+        first = json.loads(command(candidate, "-data-dir", data.name, *protect, "-retention-reason", " " + reason + " ", cwd=root))
+        require(first["schema_version"] == 1 and first["id"] == direct and first["kind"] == "informe" and
+                first["reason"] == reason and first["protected_at_utc"].endswith("Z"), "El resultado no identifica la protección directa.")
+        require(json.loads(command(candidate, *args, *protect)) == first, "Repetir la protección cambió su fecha o motivo.")
+        cleared = json.loads(command(candidate, *args, *protect, "-retention-reason="))
+        require(cleared["protected_at_utc"] == first["protected_at_utc"] and "reason" not in cleared,
+                "Vaciar el motivo cambió la fecha de protección.")
+        second = json.loads(command(candidate, *args, "-protect-run", run_id, "-retention-reason", reason))
+        require(second["kind"] == "ejecucion" and second["reason"] == reason, "La protección de la ejecución perdió su motivo.")
+        result = request(f"/informes/{linked}/evidencias")
+        require(reason.encode() in result and run_id.encode() in result, "La protección de la ejecución no se refleja en su informe.")
+        selected = json.loads(command(candidate, *args, *cutoff))
+        require(not selected["entries"], "Las protecciones no excluyeron los informes asociados del corte.")
+        protected = command(candidate, *args, "-list-retention-holds")
+        route = "/historial/copia/protecciones"
+        require(request(route + ".json") == protected and json.loads(protected)["total"] == 2,
+                "La lista web difiere de las protecciones guardadas desde terminal.")
+    backup = root / "copia con protecciones CLI.zip"
+    restored = root / "protecciones recuperadas"
+    command(candidate, *args, "-backup-zip", backup)
+    command(candidate, "-data-dir", restored, "-restore", backup, "-restore-only")
+    require(command(candidate, "-data-dir", restored, "-list-retention-holds") == protected,
+            "La copia recuperada perdió una protección creada desde terminal.")
+
+
 def exercise_retention_suggestion(candidate, root):
     data = root / "plazo sugerido"
     args = ("-data-dir", data)
@@ -2528,6 +2581,7 @@ def main():
         "retention-hold-csv": "cotejar el CSV filtrado de protecciones entre navegador y terminal",
         "retention-hold-detail-reason": "ver los motivos propios y vinculados desde el detalle correspondiente",
         "retention-suggestion": "verificar el plazo sugerido al reiniciar y recuperar una copia",
+        "retention-protect-cli": "guardar protecciones directas y vinculadas desde terminal y cotejarlas con la interfaz",
         "inventory-csv": "cotejar inventario CSV entre navegador, terminal y archivo",
         "comparison-csv": "cotejar comparación CSV completa y limitada a IPv6",
         "host-csv": "cotejar el seguimiento CSV por IP y nombre",
@@ -2671,6 +2725,8 @@ def main():
                                            args.retention_revisions, args.retention_saved_copy)
             if args.retention_suggestion:
                 exercise_retention_suggestion(candidate, root)
+            if args.retention_protect_cli:
+                exercise_protect_cli(candidate, root)
             if args.retention_save_local:
                 exercise_save_retention_in_history_volume(candidate, root / "copia de caducidad local")
             has_hold_search = args.retention_hold_search or args.retention_hold_csv
@@ -2741,6 +2797,7 @@ def main():
                       "busqueda_de_protecciones_coincide": has_hold_search,
                       "protecciones_csv_coinciden": args.retention_hold_csv,
                       "plazo_sugerido_persistente": args.retention_suggestion,
+                      "protecciones_guardadas_desde_terminal": args.retention_protect_cli,
                       "proteccion_desde_tabla": args.retention_protection, "archivos_cotejados_con_fuente": args.source is not None,
                       "copias_zip": bool(backup_zip), "recuperacion_zip_directa": backup_zip in ("direct", "browser"),
                       "recuperacion_zip_navegador": args.backup_zip_browser,

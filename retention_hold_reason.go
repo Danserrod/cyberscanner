@@ -17,15 +17,23 @@ var (
 	errChangedRetentionHoldReason = errors.New("La protección o su motivo cambiaron. Revisa la lista antes de volver a guardar.")
 )
 
+func parseRetentionHoldReason(reason string) (string, error) {
+	reason = strings.TrimSpace(reason)
+	if !utf8.ValidString(reason) || utf8.RuneCountInString(reason) > maxRetentionHoldReason ||
+		strings.ContainsFunc(reason, unicode.IsControl) {
+		return "", errInvalidRetentionHoldReason
+	}
+	return reason, nil
+}
+
 func (store *historyStore) setRetentionHoldReason(ctx context.Context, id, kind string, protectedAt int64, previous, reason string) error {
 	column, _ := retentionHoldReference(kind)
 	if column == "" {
 		return errUnknownRetentionHold
 	}
-	reason = strings.TrimSpace(reason)
-	if !utf8.ValidString(reason) || utf8.RuneCountInString(reason) > maxRetentionHoldReason ||
-		strings.ContainsFunc(reason, unicode.IsControl) {
-		return errInvalidRetentionHoldReason
+	reason, err := parseRetentionHoldReason(reason)
+	if err != nil {
+		return err
 	}
 	result, err := store.db.ExecContext(ctx, "UPDATE retention_holds SET reason = ? WHERE "+column+
 		" = ? AND protected_at = ? AND reason = ?", reason, id, protectedAt, previous)

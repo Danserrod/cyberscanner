@@ -194,6 +194,8 @@ En **Protecciones guardadas**, **Editar motivo** permite anotar por qué quieres
 
 **Descargar lista CSV** aplica la misma búsqueda. En terminal puedes elegir ese formato añadiendo `-retention-hold-csv`.
 
+Desde terminal, `-protect-report ID` o `-protect-run ID` guarda una protección y devuelve su fecha UTC en JSON. Puedes añadir `-retention-reason "Motivo"` en el mismo comando. Repetir el comando conserva la fecha de protección. Si omites el motivo, se conserva el texto guardado. Usa `-retention-reason=` para vaciarlo.
+
 **Descargar ZIP con SHA-256** guarda el historial completo y **Descargar ZIP de la selección** guarda solo los registros del corte. Puedes abrir el ZIP desde **Verificar copia** o **Recuperar copia** en el navegador, o pasarlo a `-verify-backup` o `-restore`. CyberScanner coteja la huella de `historial.db` con `SHA256SUMS`.
 
 El manifiesto del ZIP comprueba la integridad de la base, pero no identifica quién creó la copia. Para evidencias de un incidente, conserva la huella SHA-256 de historial.db por separado junto a la fecha, el origen y la persona que hizo la copia. Comprueba esa huella al recuperar y mantén una copia fuera de la carpeta de trabajo. Una copia selectiva no sustituye al respaldo completo.
