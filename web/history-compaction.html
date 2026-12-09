@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Compactar el historial · CyberScanner</title>
+  <link rel="stylesheet" href="/estilos.css">
+</head>
+<body>
+  <header class="bar"><div class="wrap brand"><a href="/">CyberScanner</a></div></header>
+  <main class="wrap content">
+    <div class="page-heading">
+      <h1>Compactar el historial</h1>
+      <a href="/historial/copia#storage-title">Volver al uso del historial</a>
+    </div>
+    {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+    <section class="panel scan-panel" aria-labelledby="compact-storage-title">
+      <h2 id="compact-storage-title">{{if .Result}}Espacio antes y después{{else}}Espacio del historial{{end}}</h2>
+      {{if .Before.Path}}
+      <p class="hint fingerprint"><code>{{.Before.Path}}</code></p>
+      <dl class="metadata">
+        {{if .Result}}
+        <div><dt>Archivos SQLite antes</dt><dd>{{.Before.TotalSize}}</dd></div>
+        <div><dt>Archivos SQLite después</dt><dd>{{.After.TotalSize}}</dd></div>
+        <div><dt>Espacio reutilizable después</dt><dd>{{.After.ReusableSize}}</dd></div>
+        {{else}}
+        <div><dt>Total de archivos SQLite</dt><dd>{{.Before.TotalSize}}</dd></div>
+        <div><dt>Espacio reutilizable en SQLite</dt><dd>{{.Before.ReusableSize}}</dd></div>
+        {{if .Before.VolumeFree}}<div><dt>Espacio disponible en el volumen</dt><dd>{{.Before.VolumeFree}}</dd></div>{{end}}
+        {{end}}
+      </dl>
+      {{end}}
+      {{if .Result}}
+        {{if .Result.CheckpointPending}}
+          <p role="status">Queda pendiente consolidar el WAL. Vuelve a intentarlo cuando terminen las otras lecturas.</p>
+        {{else if .Result.Compacted}}
+          <p class="notice-ok" role="status">Historial compactado.</p>
+        {{else if .Result.Before.WALBytes}}
+          <p class="notice-ok" role="status">WAL consolidado.</p>
+        {{else}}
+          <p role="status">El historial ya estaba compacto.</p>
+        {{end}}
+      {{else}}
+        <p class="hint">La compactación necesita espacio libre durante la operación y conserva los registros y las evidencias del historial.</p>
+      {{end}}
+      {{if or (not .Result) .Result.CheckpointPending}}
+      <form class="actions" action="/historial/copia/compactar" method="post">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <button type="submit">Compactar historial</button>
+      </form>
+      {{end}}
+    </section>
+  </main>
+</body>
+</html>

@@ -93,7 +93,7 @@
         <div><dt>Diagnósticos</dt><dd>{{.DiagnosticSize}}</dd></div>
       </dl>
       <p class="hint">El archivo SQLite contiene estos datos. Después de eliminar registros, SQLite puede reutilizar espacio del mismo archivo.</p>
-      <p><a href="/?orden=tamano#historial">Ver los informes que más ocupan</a> · <a href="#caducidad">Vista previa de caducidad</a></p>
+      <p><a href="/?orden=tamano#historial">Ver los informes que más ocupan</a> · <a href="#caducidad">Vista previa de caducidad</a> · <a href="/historial/copia/compactar">Revisar compactación</a></p>
       <p class="hint fingerprint"><code>{{.Path}}</code></p>
       <form action="/historial/copia/revisar-evidencias" method="post">
         <input type="hidden" name="csrf" value="{{$.CSRF}}">

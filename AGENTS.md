@@ -19,6 +19,10 @@ Actualizado el 9 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.158
+
+- Uso del historial ofrece una revisión de solo lectura y una acción para compactar SQLite. La página de resultado muestra los tamaños antes y después y el estado del WAL. El recorrido comprueba el rechazo por CSRF, la respuesta cuando otra escritura mantiene el bloqueo y las huellas después de compactar.
+
 ### Candidato local rc.157
 
 - `-retention-settings` devuelve el plazo de caducidad sugerido y sus límites. `-set-retention-days` guarda la preferencia del historial existente. El verificador coteja ambos medios durante una sesión abierta, rechaza valores inválidos y recupera el plazo desde ZIP.

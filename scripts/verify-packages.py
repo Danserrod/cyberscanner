@@ -1088,6 +1088,49 @@ def exercise_history_compact(candidate, root):
             "La compactación cambió los informes o las huellas conservadas.")
 
 
+def exercise_history_compact_web(candidate, root):
+    data = root / "historial para compactar desde la interfaz"
+    args = ("-data-dir", data)
+    route = "/historial/copia/compactar"
+    names = tuple(arg for example in EXAMPLES for arg in ("-import-xml", candidate.parent / example))
+    reports = json.loads(command(candidate, *args, *names, "-import-json"))["reports"]
+    kept, expired = (row["id"] for row in reports)
+    database = data / "historial.db"
+    with closing(sqlite3.connect(database)) as conn, conn:
+        conn.execute("UPDATE imports SET report_html = zeroblob(?) WHERE id = ?", (8 * 1024 * 1024, expired))
+        conn.commit()
+        conn.execute("DELETE FROM imports WHERE id = ?", (expired,))
+    evidence = command(candidate, *args, "-audit-history")
+    original = sha256(database)
+    with web_session(candidate, data) as request:
+        require(f'href="{route}"'.encode() in request("/historial/copia"), "Falta el enlace de compactación.")
+        review = request(route)
+        require(b"Espacio reutilizable en SQLite" in review and b"Compactar historial" in review and sha256(database) == original,
+                "La revisión no mostró el espacio o cambió el historial.")
+        form = {"csrf": read_csrf(review)}
+        request(route, form={"csrf": "incorrecto"}, status=403)
+        with closing(sqlite3.connect(database)) as writer:
+            writer.execute("BEGIN IMMEDIATE")
+            blocked = request(route, form=form, status=409)
+            require(b"historial est" in blocked and b"ocupado" in blocked, "La interfaz no explicó el bloqueo.")
+            writer.rollback()
+        require(sha256(database) == original, "Una solicitud de compactación rechazada cambió el historial.")
+        complete = request(route, form=form)
+        require(b"Historial compactado." in complete and b"Archivos SQLite antes" in complete and
+                b"Archivos SQLite despu" in complete and b"Espacio reutilizable despu" in complete,
+                "La interfaz no mostró el resultado completo de compactación.")
+        sizes = json.loads(command(candidate, *args, "-history-storage"))
+        require(sizes["reusable_bytes"] == 0 and sizes["total_sqlite_bytes"] < 1024 * 1024,
+                "La compactación web no recuperó el espacio del informe retirado.")
+        after = sha256(database)
+        repeated = request(route, form=form)
+        require(b"El historial ya estaba compacto." in repeated and sha256(database) == after,
+                "Repetir la compactación reescribió el historial sin espacio reutilizable.")
+        require(kept.encode() in request("/") and expired.encode() not in request("/"),
+                "La compactación web cambió los informes visibles.")
+    require(command(candidate, *args, "-audit-history") == evidence, "La compactación web cambió las huellas guardadas.")
+
+
 def exercise_recovery_host_index_web(candidate, root):
     base = "/historial/copia"
     data = root / "historial para el índice de las copias web"
@@ -2496,6 +2539,7 @@ def main():
         "backup-zip-cli": "guardar una copia ZIP del historial desde terminal y comprobar los cambios confirmados en WAL",
         "history-storage": "cotejar el tamaño del SQLite y los archivos WAL con el volumen y la vista de almacenamiento",
         "history-compact": "recuperar espacio sin cambiar las evidencias y consolidar un WAL pendiente",
+        "history-compact-web": "revisar y compactar el SQLite desde la interfaz sin cambiar las evidencias",
         "retention-preview-csv": "cotejar el CSV de caducidad con JSON y la selección de varias páginas",
         "retention-zip-cli": "guardar el ZIP de la selección revisada y comprobar el rechazo de claves anteriores",
         "verify-temp-dir": "verificar un ZIP cuando la carpeta temporal del sistema falta y retirar los temporales",
@@ -2575,6 +2619,8 @@ def main():
                 exercise_history_storage(candidate, root)
             if args.history_compact:
                 exercise_history_compact(candidate, root)
+            if args.history_compact_web:
+                exercise_history_compact_web(candidate, root)
             if args.retention_preview_csv:
                 exercise_retention_preview_csv(candidate, root)
             if args.verify_temp_dir:
@@ -2667,6 +2713,7 @@ def main():
                       "copia_zip_completa_desde_terminal": args.backup_zip_cli,
                       "uso_de_sqlite_con_wal": args.history_storage,
                       "compactacion_y_consolidacion_del_wal": args.history_compact,
+                      "compactacion_confirmada_en_la_interfaz": args.history_compact_web,
                       "vista_previa_csv_de_caducidad": args.retention_preview_csv,
                       "copia_zip_selectiva_desde_terminal": args.retention_zip_cli,
                       "verificacion_zip_en_otra_carpeta_temporal": args.verify_temp_dir,

@@ -8,7 +8,7 @@ Desde la carpeta del proyecto, con PowerShell 7 y Go instalados, ejecuta:
 go mod verify
 go test ./...
 go vet ./...
-$version = 'v0.1.0-rc.157'
+$version = 'v0.1.0-rc.158'
 pwsh -File ./scripts/package.ps1 -Version $version -OutputDirectory "./dist/paquetes/$version"
 ```
 
@@ -42,7 +42,7 @@ Si el binario viene de una carpeta compartida con VirtualBox, ejecuta las tandas
 Con Python 3.11 o posterior, pasa al verificador la carpeta que contiene ambos ZIP y su manifiesto. Ejecuta el recorrido en cada plataforma de la matriz.
 
 ```sh
-python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.157 --version v0.1.0-rc.157 --previous dist/paquetes/v0.1.0-rc.156 --previous-version v0.1.0-rc.156 --full --source .
+python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.158 --version v0.1.0-rc.158 --previous dist/paquetes/v0.1.0-rc.157 --previous-version v0.1.0-rc.157 --full --source .
 ```
 
 Coteja el candidato con la batería completa mediante `--full`. Las opciones individuales de esta sección permiten repetir una comprobación concreta junto con el recorrido básico. `--source` y la comparación con el paquete anterior necesitan las rutas correspondientes.
@@ -88,6 +88,8 @@ El recorrido de `--retention-suggestion` también coteja el plazo entre Configur
 `--history-storage` comprueba el resumen de almacenamiento con un WAL activo y coteja los tamaños con los archivos del historial de prueba.
 
 `--history-compact` comprueba el espacio liberado tras retirar registros ficticios, conserva las evidencias y protege el historial si otra escritura tiene el bloqueo. También prueba la consolidación pendiente cuando un lector mantiene abierto el WAL.
+
+`--history-compact-web` revisa el espacio sin escribir, confirma la operación desde la interfaz y comprueba el rechazo por una solicitud inválida o un bloqueo de SQLite.
 
 `--retention-preview-csv` comprueba las filas completas de una selección de varias páginas, incluidos el segundo plazo, la clave y una exclusión. Coteja el JSON y el CSV guardados desde terminal y comprueba que una consulta rechazada retire el archivo temporal.
 

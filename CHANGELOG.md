@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.158 · 2026-12-09
+
+- Uso del historial permite revisar el espacio reutilizable y compactar SQLite. La página muestra el tamaño anterior, el posterior y si queda pendiente consolidar el WAL.
+
 ## v0.1.0-rc.157 · 2026-12-09
 
 - `-retention-settings` consulta el plazo de caducidad sugerido. `-set-retention-days` guarda la misma preferencia que Configuración para el historial indicado.
