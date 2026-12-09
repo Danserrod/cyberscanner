@@ -112,14 +112,22 @@ func (options historyCLIOptions) write(ctx context.Context, output io.Writer, di
 	}
 
 	if exportID != "" {
-		data, err := export(store, ctx, exportID)
+		var err error
+		if options.ReportHTML != "" && options.OutputPath != "" {
+			err = writeNewExportFile(ctx, options.OutputPath, func(destination io.Writer) error {
+				return store.writeReportHTML(ctx, destination, exportID)
+			})
+		} else {
+			var data []byte
+			data, err = export(store, ctx, exportID)
+			if err == nil {
+				err = writeCLIExport(ctx, output, options.OutputPath, data)
+			}
+		}
 		if errors.Is(err, sql.ErrNoRows) {
 			return errors.New("El informe elegido ya no está disponible en el historial.")
 		}
-		if err != nil {
-			return err
-		}
-		return writeCLIExport(ctx, output, options.OutputPath, data)
+		return err
 	}
 
 	comparison, err := store.compareStoredReports(ctx, options.Base, options.Current, target)

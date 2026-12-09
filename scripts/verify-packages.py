@@ -751,6 +751,23 @@ def exercise_report_file_exports(candidate, root):
         command(candidate, *args, f"-report-{extension}", base, "-report-out", absent, status=1)
     require(not absent.exists() and not list(root.glob("cyberscanner-export-*.pendiente")),
             "Un informe rechazado dejó un destino incompleto.")
+    wide = "x" * (4 * 1024 * 1024 - 1) + "ñ, límite de fragmento…"
+    expected = wide.encode()
+    expected_hash = hashlib.sha256(expected).hexdigest()
+    original_html = (*args, "-report-html", base)
+    for index, (html, stored_hash) in enumerate(((wide, expected_hash), (expected, ""), (expected, "0" * 64))):
+        with closing(sqlite3.connect(database)) as conn, conn:
+            conn.execute("UPDATE imports SET report_html = ?, html_sha256 = ? WHERE id = ?", (html, stored_hash, base))
+        before = sha256(database)
+        path = root / f"informe amplio {index}.html"
+        if index < 2:
+            command(candidate, *original_html, "-report-out", path)
+            require(path.read_bytes() == expected, "La exportación perdió bytes del HTML amplio.")
+        else:
+            command(candidate, *original_html, "-report-out", path, status=1)
+            require(not path.exists() and not list(root.glob("cyberscanner-export-*.pendiente")),
+                    "Una huella distinta dejó un archivo de exportación parcial.")
+        require(sha256(database) == before, "Exportar un HTML amplio cambió el historial.")
 
 
 def exercise_report_list_file(candidate, root):

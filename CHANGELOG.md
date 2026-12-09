@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.155 · 2026-12-09
+
+- `-report-html -report-out` reutiliza el búfer de la consulta al guardar el HTML original. La huella se comprueba antes de confirmar el archivo de salida.
+
 ## v0.1.0-rc.154 · 2026-12-09
 
 - `-compact-history` recupera espacio en disco después de retirar registros y muestra el uso de SQLite antes y después. Si el WAL sigue en uso, el resultado indica que queda pendiente consolidarlo.
