@@ -8,7 +8,7 @@ Desde la carpeta del proyecto, con PowerShell 7 y Go instalados, ejecuta:
 go mod verify
 go test ./...
 go vet ./...
-$version = 'v0.1.0-rc.122'
+$version = 'v0.1.0-rc.123'
 pwsh -File ./scripts/package.ps1 -Version $version -OutputDirectory "./dist/paquetes/$version"
 ```
 
@@ -42,7 +42,7 @@ Si el binario viene de una carpeta compartida con VirtualBox, ejecuta las tandas
 Con Python 3.11 o posterior, pasa al verificador la carpeta que contiene ambos ZIP y su manifiesto. Ejecuta el recorrido en cada plataforma de la matriz.
 
 ```sh
-python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.122 --version v0.1.0-rc.122 --previous dist/paquetes/v0.1.0-rc.121 --previous-version v0.1.0-rc.121 --full --source .
+python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.123 --version v0.1.0-rc.123 --previous dist/paquetes/v0.1.0-rc.122 --previous-version v0.1.0-rc.122 --full --source .
 ```
 
 Coteja el candidato con la batería completa mediante `--full`. Las opciones individuales de esta sección permiten repetir una comprobación concreta junto con el recorrido básico. `--source` y la comparación con el paquete anterior necesitan las rutas correspondientes.
@@ -80,6 +80,8 @@ Con `--retention-removal`, verifica la retirada manual en un historial ficticio.
 `--host-csv` coteja el seguimiento CSV del navegador con el de la terminal para una dirección IPv6 y para un nombre exacto de equipo.
 
 `--host-dates` coteja el seguimiento por fechas UTC en CSV y JSON y comprueba que los enlaces conserven el intervalo.
+
+`--host-csv-all` coteja el CSV completo del navegador con el de terminal y comprueba que mantenga los filtros por fecha.
 
 `--report-host-terms` comprueba la búsqueda exacta, la recuperación desde la versión anterior y los términos que conserva una copia selectiva.
 

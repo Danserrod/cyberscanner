@@ -21,6 +21,7 @@ type hostHistoryReport struct {
 	Date                           time.Time
 	ByImport                       bool
 	Hosts                          []host
+	HostCount, PortCount           int
 }
 
 func (report hostHistoryReport) DateLabel() string {
@@ -41,6 +42,12 @@ type hostHistoryPage struct {
 type hostHistoryDates struct {
 	From, To            string
 	start, endExclusive time.Time
+}
+
+type hostHistoryRequest struct {
+	Target, Page   string
+	AllowName, All bool
+	Dates          hostHistoryDates
 }
 
 func readHostHistoryDates(from, to string) (hostHistoryDates, error) {
@@ -74,7 +81,15 @@ func (a *app) viewHostHistory(w http.ResponseWriter, r *http.Request) {
 		renderPage(w, http.StatusUnprocessableEntity, "host-history.html", page)
 		return
 	}
-	page, err := a.history.hostHistory(r.Context(), target, query.Get("pagina"), query.Has("q"), dates)
+	format := query.Get("formato")
+	all := format == "csv" && query.Get("todo") == "1"
+	if all {
+		extendBackupTransfer(w, false)
+	}
+	page, err := a.history.hostHistory(r.Context(), hostHistoryRequest{
+		Target: target, Page: query.Get("pagina"), AllowName: query.Has("q"),
+		All: all, Dates: dates,
+	})
 	if err != nil {
 		serverError(w, err)
 		return
@@ -82,24 +97,28 @@ func (a *app) viewHostHistory(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case page.Error != "":
 		renderPage(w, http.StatusUnprocessableEntity, "host-history.html", page)
-	case page.Target != "" && query.Get("formato") == "json":
+	case page.Target != "" && format == "json":
 		sendHostHistoryJSON(w, page)
-	case page.Target != "" && query.Get("formato") == "csv":
+	case page.Target != "" && format == "csv":
 		sendHostHistoryCSV(w, page)
 	default:
 		renderPage(w, http.StatusOK, "host-history.html", page)
 	}
 }
 
-func (store *historyStore) hostHistory(ctx context.Context, target, pageNumber string, allowName bool, dates hostHistoryDates) (hostHistoryPage, error) {
-	page := hostHistoryPage{Target: strings.TrimSpace(target), Page: 1, Dates: dates}
+func (store *historyStore) hostHistory(ctx context.Context, request hostHistoryRequest) (hostHistoryPage, error) {
+	page := hostHistoryPage{Target: strings.TrimSpace(request.Target), Page: 1, Dates: request.Dates}
 	if page.Target == "" {
 		return page, nil
 	}
+	if request.All && request.Page != "" {
+		page.Error = "Elige todas las observaciones o una sola página."
+		return page, nil
+	}
 	ip, err := netip.ParseAddr(page.Target)
-	if err != nil && allowName && validHistoryHostname(page.Target) {
+	if err != nil && request.AllowName && validHistoryHostname(page.Target) {
 		page.ByName = true
-		page.Addresses, page.Unreadable, err = store.addressesByHostname(ctx, page.Target, dates)
+		page.Addresses, page.Unreadable, err = store.addressesByHostname(ctx, page.Target, request.Dates)
 		return page, err
 	}
 	if err != nil || ip.Zone() != "" {
@@ -108,12 +127,15 @@ func (store *historyStore) hostHistory(ctx context.Context, target, pageNumber s
 	}
 	ip = ip.Unmap()
 	page.Target = ip.String()
-	page.Page, err = readHistoryPage(pageNumber)
+	page.Page, err = readHistoryPage(request.Page)
 	if err != nil {
 		page.Error = err.Error()
 		return page, nil
 	}
-	if page.Page > 1 {
+	limit, offset := 2*hostHistoryLimit, int64(page.Page-1)*hostHistoryLimit
+	if request.All {
+		page.Page, limit = 0, -1
+	} else if page.Page > 1 {
 		page.Previous = page.Page - 1
 	}
 	tx, err := store.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
@@ -121,18 +143,18 @@ func (store *historyStore) hostHistory(ctx context.Context, target, pageNumber s
 		return page, err
 	}
 	defer tx.Rollback()
-	where, args := dates.sqlConditions()
+	where, args := request.Dates.sqlConditions()
 	parameters := append([]any{page.Target}, args...)
 	rows, err := tx.QueryContext(ctx, `SELECT id, source, imported_at FROM imports
 		WHERE id IN (SELECT report_id FROM report_host_terms WHERE term = ?)`+where+`
 		ORDER BY coalesce(observed_at, imported_at) DESC, imported_at DESC, rowid DESC LIMIT ? OFFSET ?`,
-		append(parameters, 2*hostHistoryLimit, int64(page.Page-1)*hostHistoryLimit)...)
+		append(parameters, limit, offset)...)
 	if err != nil {
 		return page, err
 	}
 	defer rows.Close()
 	for index := 0; rows.Next(); index++ {
-		lookahead := index >= hostHistoryLimit
+		lookahead := !request.All && index >= hostHistoryLimit
 		if lookahead {
 			page.Next = page.Page + 1
 		}
@@ -154,17 +176,26 @@ func (store *historyStore) hostHistory(ctx context.Context, target, pageNumber s
 			}
 			continue
 		}
-		report.Hosts = hostsAtAddress(inv, ip)
-		if len(report.Hosts) == 0 {
+		hosts := hostsAtAddress(inv, ip)
+		if len(hosts) == 0 {
 			continue
 		}
 		if count := len(page.Reports); count > 0 {
 			newer := &page.Reports[count-1]
 			newer.PreviousReport = report.ID
-			newer.PreviousComparison = comparisonLink(report.ID, newer.ID, ip)
+			if !request.All {
+				newer.PreviousComparison = comparisonLink(report.ID, newer.ID, ip)
+			}
 		}
 		if lookahead {
 			break
+		}
+		report.HostCount = len(hosts)
+		for _, machine := range hosts {
+			report.PortCount += len(machine.Ports)
+		}
+		if !request.All {
+			report.Hosts = hosts
 		}
 		report.Date = inv.startTime()
 		if report.Date.IsZero() {

@@ -18,13 +18,9 @@ func (page hostHistoryPage) csv() ([]byte, error) {
 		writeSpreadsheetRecord(writer, append(base, "direccion", address.String(), "", "", "", "", "", "", ""))
 	}
 	for _, report := range page.Reports {
-		ports := 0
-		for _, machine := range report.Hosts {
-			ports += len(machine.Ports)
-		}
 		writeSpreadsheetRecord(writer, append(base, "observacion", page.Target, report.ID, report.Source,
 			report.Date.UTC().Format(time.RFC3339Nano), report.referenceKind(), report.PreviousReport,
-			strconv.Itoa(len(report.Hosts)), strconv.Itoa(ports)))
+			strconv.Itoa(report.HostCount), strconv.Itoa(report.PortCount)))
 	}
 	if len(page.Addresses)+len(page.Reports) == 0 {
 		writeSpreadsheetRecord(writer, append(base, "consulta_sin_resultados", "", "", "", "", "", "", "", ""))

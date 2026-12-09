@@ -335,7 +335,7 @@ def exercise_import_without_temp(candidate, root):
     require(not unavailable.exists(), "La importación creó la ruta temporal que no estaba disponible.")
 
 
-def exercise_host_history_dates(candidate, root):
+def exercise_host_history_dates(candidate, root, full_csv=False):
     data = root / "historial para seguimiento por fecha"
     args = ("-data-dir", data)
     sample_dir = root / "inventarios fechados"
@@ -350,6 +350,7 @@ def exercise_host_history_dates(candidate, root):
         file.write_text(f'<nmaprun scanner="nmap" start="{int(observed.timestamp())}"><host>'
                         f'<address addr="{address}" addrtype="ipv4"/>'
                         '<hostnames><hostname name="inventario.example.test"/></hostnames>'
+                        '<ports><port protocol="tcp" portid="443"><state state="open"/></port></ports>'
                         '</host></nmaprun>', encoding="utf-8")
         paths.extend(("-import-xml", file))
     results = json.loads(command(candidate, *args, *paths, "-import-json"))["reports"]
@@ -365,6 +366,16 @@ def exercise_host_history_dates(candidate, root):
             require(actual["from_date_utc"] == actual["to_date_utc"] == day.isoformat(), "El JSON perdió el intervalo.")
             if target == "192.0.2.20":
                 require([row["report_id"] for row in actual["observations"]] == expected, "La IP perdió el orden o los límites de fecha.")
+                if full_csv:
+                    complete = request(prefix + "&formato=csv&todo=1")
+                    require(complete == command(candidate, *opts, "-host-csv", "-host-all"),
+                            "El CSV completo difiere de terminal.")
+                    rows = list(csv.DictReader(io.StringIO(complete.decode("utf-8-sig"))))
+                    require([row["informe_id"] for row in rows] == expected and
+                            all(row["pagina"] == "0" and row["puertos_individuales"] == "1" for row in rows),
+                            "El CSV completo perdió el filtro o el recuento de puertos.")
+                    command(candidate, *opts, "-host-all", status=1)
+                    command(candidate, *opts, "-host-csv", "-host-all", "-host-page", "1", status=1)
             else:
                 require(actual["addresses"] == ["192.0.2.20"], "El nombre recuperó una dirección ajena al intervalo.")
                 page = request(prefix).decode()
@@ -1561,6 +1572,7 @@ def main():
         "comparison-csv": "cotejar comparación CSV completa y limitada a IPv6",
         "host-csv": "cotejar el seguimiento CSV por IP y nombre",
         "host-dates": "cotejar el seguimiento por fechas UTC entre navegador y terminal",
+        "host-csv-all": "cotejar el CSV de todas las observaciones del intervalo",
         "report-host-terms": "comprobar la búsqueda indexada y su conservación en copias selectivas",
         "report-list-csv": "cotejar el CSV de informes filtrados entre navegador, terminal y archivo",
         "run-list-csv": "cotejar el CSV de ejecuciones filtradas entre navegador y terminal",
@@ -1612,8 +1624,8 @@ def main():
                 exercise_import_without_temp(candidate, root)
             if args.report_host_terms:
                 exercise_report_host_terms(candidate, root)
-            if args.host_dates:
-                exercise_host_history_dates(candidate, root)
+            if args.host_dates or args.host_csv_all:
+                exercise_host_history_dates(candidate, root, args.host_csv_all)
             exercise_candidate(candidate, root, backup_zip, args.inventory_csv, args.comparison_csv, args.host_csv,
                                args.report_list_csv)
             if backup_zip in ("direct", "browser"):
@@ -1671,7 +1683,8 @@ def main():
                       "inventario_csv_coincide": args.inventory_csv,
                       "comparacion_csv_coincide": args.comparison_csv,
                       "seguimiento_csv_coincide": args.host_csv,
-                      "seguimiento_por_fechas_coincide": args.host_dates,
+                      "seguimiento_por_fechas_coincide": args.host_dates or args.host_csv_all,
+                      "seguimiento_csv_completo_coincide": args.host_csv_all,
                       "lista_informes_csv_coincide": args.report_list_csv,
                       "lista_ejecuciones_csv_coincide": args.run_list_csv,
                       "limite_auditoria_conserva_totales": True, "auditoria_json_coincide": True,

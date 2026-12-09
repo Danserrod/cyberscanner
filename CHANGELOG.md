@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.123 · 2026-12-09
+
+- Seguimiento de equipos puede descargar en un solo CSV todas las observaciones de una IP dentro del intervalo elegido. Conserva los vínculos históricos y el recuento de informes que no se pudieron verificar.
+
 ## v0.1.0-rc.122 · 2026-12-09
 
 - Seguimiento de equipos filtra por fechas UTC al consultar una IP o un nombre. La paginación, los enlaces a direcciones y las descargas conservan el intervalo.

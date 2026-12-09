@@ -200,6 +200,8 @@ Puedes limitar la comparación a una IP concreta, incluida una dirección secund
 
 El seguimiento admite **Desde (UTC)** y **Hasta (UTC)**, ambos inclusive. Se usa la fecha de observación del XML o la de registro cuando falta la primera. En terminal puedes indicar las mismas fechas mediante `-host-from AAAA-MM-DD` y `-host-to AAAA-MM-DD`.
 
+Si hay varias páginas para una IP, **Descargar todas las observaciones en CSV** genera un archivo con el intervalo completo. Desde terminal, combina `-host-history DIRECCIÓN -host-csv -host-all` con las fechas que necesites. La columna `pagina` vale 0 cuando el archivo incluye todas las observaciones.
+
 **Descargar comparación en CSV** genera una tabla con las direcciones que aparecen en un único informe y las diferencias de puertos, productos y huellas TLS. En terminal, añade `-compare-csv -report-out "comparacion.csv"` a `-compare-base ID -compare-with ID`. `-compare-ip` conserva la misma restricción por IP en la tabla.
 
 En una comparación completa, CyberScanner usa la dirección IPv4 de menor valor de cada equipo o, si solo tiene IPv6, la IPv6 de menor valor. Así, reordenar las direcciones en el XML conserva la comparación de puertos. Las diferencias de direcciones incluyen todas las IP válidas del inventario. Los puertos comparados son los TCP, UDP o SCTP que el XML enumera individualmente. Un puerto ausente puede haberse omitido del alcance o estar agrupado por Nmap. Si el XML indica un estado individual, la comparación lo muestra.

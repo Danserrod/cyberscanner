@@ -121,14 +121,14 @@ func TestHostHistoryFindsExactNameAndPaginatesObservationDates(t *testing.T) {
 	if _, err := upgraded.db.ExecContext(ctx, "UPDATE imports SET original_xml = ? WHERE id = ?", []byte("XML ficticio modificado"), second); err != nil {
 		t.Fatal(err)
 	}
-	pageOne, err := upgraded.hostHistory(ctx, "192.0.2.30", "", true, hostHistoryDates{})
+	pageOne, err := upgraded.hostHistory(ctx, hostHistoryRequest{Target: "192.0.2.30", AllowName: true})
 	if err != nil || pageOne.Unreadable != 0 || pageOne.Next != 2 || len(pageOne.Reports) != hostHistoryLimit {
 		t.Fatalf("la evidencia modificada se atribuyó a la página incorrecta: %+v (%v)", pageOne, err)
 	}
 	if pageOne.Reports[hostHistoryLimit-1].PreviousReport != first {
 		t.Fatal("la primera página debe enlazar la primera observación válida de la siguiente")
 	}
-	pageTwo, err := upgraded.hostHistory(ctx, "192.0.2.30", "2", true, hostHistoryDates{})
+	pageTwo, err := upgraded.hostHistory(ctx, hostHistoryRequest{Target: "192.0.2.30", Page: "2", AllowName: true})
 	if err != nil || pageTwo.Unreadable != 1 || len(pageTwo.Reports) != 1 || pageTwo.Reports[0].ID != first {
 		t.Fatalf("la segunda página no señala la evidencia modificada: %+v (%v)", pageTwo, err)
 	}
@@ -150,6 +150,23 @@ func TestHostHistoryFindsExactNameAndPaginatesObservationDates(t *testing.T) {
 	if err != nil || len(records) != 2 || records[1][0] != "198.51.100.55" || records[1][3] != "consulta_sin_resultados" {
 		t.Fatalf("el CSV de una consulta vacía perdió el resultado: %v (%v)", records, err)
 	}
+	output.Reset()
+	if err := (hostHistoryCLIOptions{Target: "192.0.2.30", CSV: true, All: true}).write(ctx, &output, dir); err != nil {
+		t.Fatal(err)
+	}
+	full := call(http.MethodGet, route+"?q=192.0.2.30&formato=csv&todo=1", nil)
+	if full.Code != http.StatusOK || full.Body.String() != output.String() {
+		t.Fatalf("el CSV completo difiere entre la web y la terminal: %d", full.Code)
+	}
+	records, err = csv.NewReader(strings.NewReader(strings.TrimPrefix(full.Body.String(), "\ufeff"))).ReadAll()
+	if err != nil || len(records) != hostHistoryLimit+2 || records[1][1] != "0" || records[1][2] != "1" ||
+		records[1][5] != last || records[len(records)-1][5] != first || records[len(records)-2][9] != first {
+		t.Fatalf("el CSV completo perdió orden, referencias o advertencias: %v (%v)", records, err)
+	}
+	assertResponse(t, call(http.MethodGet, route+"?q=192.0.2.30", nil).Result(), http.StatusOK,
+		"Descargar todas las observaciones en CSV")
+	assertResponse(t, call(http.MethodGet, route+"?q=192.0.2.30&formato=csv&todo=1&pagina=2", nil).Result(),
+		http.StatusUnprocessableEntity, "Elige todas las observaciones o una sola página.")
 }
 
 func TestHostHistoryDatesIncludeRecordedFallbackAtUTCBoundary(t *testing.T) {

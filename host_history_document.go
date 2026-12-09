@@ -64,10 +64,17 @@ func (report hostHistoryReport) referenceKind() string {
 	return "scan_started_at"
 }
 
-func (page hostHistoryPage) DownloadURL(format string) string {
-	query := page.Dates.query(page.Page)
+func (page hostHistoryPage) DownloadURL(format string, all bool) string {
+	number := page.Page
+	if all {
+		number = 0
+	}
+	query := page.Dates.query(number)
 	query.Set("q", page.Target)
 	query.Set("formato", format)
+	if all {
+		query.Set("todo", "1")
+	}
 	return "/historial/equipo?" + query.Encode()
 }
 
@@ -108,7 +115,7 @@ func sendHostHistoryJSON(w http.ResponseWriter, page hostHistoryPage) {
 
 type hostHistoryCLIOptions struct {
 	Target, Page, From, To string
-	CSV                    bool
+	CSV, All               bool
 }
 
 func (options *hostHistoryCLIOptions) register(flags *flag.FlagSet) {
@@ -117,15 +124,19 @@ func (options *hostHistoryCLIOptions) register(flags *flag.FlagSet) {
 	flags.StringVar(&options.From, "host-from", "", "filtrar -host-history desde la fecha de observación UTC (AAAA-MM-DD)")
 	flags.StringVar(&options.To, "host-to", "", "filtrar -host-history hasta la fecha de observación UTC (AAAA-MM-DD)")
 	flags.BoolVar(&options.CSV, "host-csv", false, "exportar el resultado de -host-history en CSV")
+	flags.BoolVar(&options.All, "host-all", false, "incluir todas las observaciones de una IP con -host-csv")
 }
 
 func (options hostHistoryCLIOptions) requested() bool {
-	return options.Target != "" || options.Page != "" || options.From != "" || options.To != "" || options.CSV
+	return options.Target != "" || options.Page != "" || options.From != "" || options.To != "" || options.CSV || options.All
 }
 
 func (options hostHistoryCLIOptions) write(ctx context.Context, output io.Writer, directory string) error {
 	if strings.TrimSpace(options.Target) == "" {
 		return errors.New("Indica una IP o el nombre exacto con -host-history.")
+	}
+	if options.All && !options.CSV {
+		return errors.New("Usa -host-all junto con -host-csv.")
 	}
 	dates, err := readHostHistoryDates(options.From, options.To)
 	if err != nil {
@@ -136,7 +147,9 @@ func (options hostHistoryCLIOptions) write(ctx context.Context, output io.Writer
 		return err
 	}
 	defer history.db.Close()
-	page, err := history.hostHistory(ctx, options.Target, options.Page, true, dates)
+	page, err := history.hostHistory(ctx, hostHistoryRequest{
+		Target: options.Target, Page: options.Page, AllowName: true, All: options.All, Dates: dates,
+	})
 	if err != nil {
 		return err
 	}
