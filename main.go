@@ -52,6 +52,7 @@ func main() {
 	verifyBackup := flag.String("verify-backup", "", "verificar una copia SQLite, una carpeta de respaldo o un ZIP de CyberScanner y mostrar el SHA-256 de la base")
 	verifyTempDir := flag.String("verify-temp-dir", "", "carpeta temporal para leer el ZIP con -verify-backup")
 	backupEvidence := flag.Bool("backup-evidence", false, "comprobar las huellas de las evidencias al verificar o recuperar una copia")
+	backupCheckIndex := flag.Bool("backup-check-index", false, "comprobar también el índice de equipos con -verify-backup")
 	backupJSON := flag.Bool("backup-json", false, "mostrar el resultado de -verify-backup como JSON")
 	backupReceipt := flag.String("backup-receipt", "", "guardar el acta JSON de -verify-backup en un archivo nuevo")
 	backupHash := flag.String("backup-sha256", "", "huella SHA-256 esperada al verificar o recuperar una copia")
@@ -119,6 +120,9 @@ func main() {
 	}
 	if *backupJSON && *verifyBackup == "" {
 		log.Fatal("Usa -backup-json junto con -verify-backup.")
+	}
+	if *backupCheckIndex && *verifyBackup == "" {
+		log.Fatal("Usa -backup-check-index junto con -verify-backup.")
 	}
 	if *backupReceipt != "" && *verifyBackup == "" {
 		log.Fatal("Usa -backup-receipt junto con -verify-backup.")
@@ -439,6 +443,7 @@ func main() {
 	if *verifyBackup != "" {
 		details, err := verifyHistoryBackupWithOptions(ctx, *verifyBackup, backupVerificationOptions{
 			expectedHash: expectedHash, checkEvidence: *backupEvidence, temporaryDir: *verifyTempDir,
+			checkIndex: *backupCheckIndex,
 		})
 		if err != nil {
 			if errors.Is(err, context.Canceled) {
@@ -469,8 +474,14 @@ func main() {
 				fmt.Printf("Evidencias · %d verificadas · %d sin huella registrada · %d modificadas · %d ausentes\n",
 					evidence.Verified, evidence.Unrecorded, evidence.Changed, evidence.Missing)
 			}
+			if check := details.HostIndex; check != nil {
+				fmt.Printf("Índice de equipos · %d informes comprobados · %d con diferencias · %d términos ausentes · %d adicionales\n",
+					check.ReportsChecked, check.ReportsWithIssues, check.MissingTerms, check.ExtraTerms)
+			} else if *backupCheckIndex {
+				fmt.Println("El esquema de la copia es anterior al índice de equipos.")
+			}
 		}
-		if details.Evidence.HasIssues() {
+		if details.HasIssues() {
 			os.Exit(1)
 		}
 		return

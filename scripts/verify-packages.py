@@ -867,6 +867,40 @@ def exercise_host_index_audit(candidate, root, check_rebuild=False, check_from_x
         require(sha256(database) == blocked, "Una huella distinta dejó cambios parciales en el índice o en sus metadatos.")
 
 
+def exercise_backup_host_index(candidate, root):
+    data = root / "historial para verificar el índice de una copia"
+    args = ("-data-dir", data)
+    command(candidate, *args, "-import-xml", candidate.parent / EXAMPLES[0])
+    zipped = root / "copia íntegra con índice.zip"
+    command(candidate, *args, "-backup-zip", zipped)
+    options = ("-verify-backup", zipped, "-backup-json")
+    original = json.loads(command(candidate, *options))
+    require("host_index" not in original, "La verificación habitual cambió el documento de terminal.")
+    aligned = json.loads(command(candidate, *options, "-backup-check-index", "-backup-evidence"))
+    expected = json.loads(command(candidate, *args, "-audit-host-index"))
+    require(aligned["host_index"] == expected and aligned["evidence"]["verified"] == 2,
+            "La auditoría del ZIP difiere de la del historial original.")
+    command(candidate, "-backup-check-index", status=1)
+
+    changed = root / "copia con un término ausente.db"
+    with zipfile.ZipFile(zipped) as archive:
+        changed.write_bytes(archive.read("historial.db"))
+    with closing(sqlite3.connect(changed)) as conn, conn:
+        term, report = conn.execute("SELECT term, report_id FROM report_host_terms ORDER BY term LIMIT 1").fetchone()
+        conn.execute("DELETE FROM report_host_terms WHERE term = ? AND report_id = ?", (term, report))
+    before = sha256(changed)
+    options = ("-verify-backup", changed, "-backup-check-index", "-backup-evidence", "-backup-json")
+    artifact = root / "acta de copia con índice incompleto.json"
+    verification = json.loads(command(candidate, *options, "-backup-receipt", artifact, status=1))
+    receipt = json.loads(artifact.read_bytes())
+    require(verification["host_index"]["issues"] == [{"report_id": report, "missing_terms": 1, "extra_terms": 0}] and
+            verification["evidence"]["verified"] == 2 and verification["evidence"]["changed"] == 0,
+            "La verificación confunde las diferencias del índice con una evidencia original modificada.")
+    require(receipt["result"] == "discrepancies" and verification.pop("schema_version") == 1 and
+            receipt["verification"] == verification and sha256(changed) == before,
+            "El acta perdió la diferencia del índice o cambió la copia.")
+
+
 def exercise_candidate(candidate, root, backup_zip=None, check_inventory_csv=False, check_comparison_csv=False,
                        check_host_csv=False, check_report_list_csv=False, check_audit_csv=False, check_retention_zip=False):
     data = root / "historial de prueba"
@@ -2169,6 +2203,7 @@ def main():
         "host-index-rebuild": "reconstruir el índice completo y comprobar una reversión de la transacción",
         "host-index-rebuild-from-xml": "restaurar también los metadatos del seguimiento desde los XML verificados",
         "host-index-web": "comprobar la auditoría web del índice y cotejar su descarga JSON",
+        "backup-host-index": "verificar también la coherencia del índice de equipos en una copia externa",
         "report-host-terms": "comprobar la búsqueda indexada y su conservación en copias selectivas",
         "report-list-csv": "cotejar el CSV de informes filtrados entre navegador, terminal y archivo",
         "run-list-csv": "cotejar el CSV de ejecuciones filtradas entre navegador y terminal",
@@ -2245,6 +2280,8 @@ def main():
             if args.host_index_audit or args.host_index_rebuild or args.host_index_rebuild_from_xml or args.host_index_web:
                 exercise_host_index_audit(candidate, root, args.host_index_rebuild or args.host_index_rebuild_from_xml,
                                           args.host_index_rebuild_from_xml, args.host_index_web)
+            if args.backup_host_index:
+                exercise_backup_host_index(candidate, root)
             exercise_candidate(candidate, root, backup_zip, args.inventory_csv, args.comparison_csv, args.host_csv,
                                args.report_list_csv, args.audit_csv, args.retention_zip_cli)
             if backup_zip in ("direct", "browser"):
@@ -2323,6 +2360,7 @@ def main():
                       "lista_json_de_informes_guardada": args.report_list_json_file,
                       "auditoria_de_terminos_de_equipos": args.host_index_audit or args.host_index_rebuild or args.host_index_rebuild_from_xml or args.host_index_web,
                       "auditoria_web_del_indice_de_equipos": args.host_index_web,
+                      "auditoria_del_indice_de_una_copia": args.backup_host_index,
                       "reconstruccion_transaccional_de_terminos": args.host_index_rebuild or args.host_index_rebuild_from_xml,
                       "reconstruccion_desde_xml_verificado": args.host_index_rebuild_from_xml,
                       "perfil_web_y_terminal_coinciden": True, "lista_y_zip_de_ejecuciones_coinciden": True,

@@ -31,9 +31,14 @@ type backupVerification struct {
 	Bytes         int64                `json:"bytes"`
 	SHA256        string               `json:"sha256"`
 	Evidence      *backupEvidenceCheck `json:"evidence,omitempty"`
+	HostIndex     *hostIndexAudit      `json:"host_index,omitempty"`
 }
 
 func (result backupVerification) Size() string { return formatByteSize(result.Bytes) }
+
+func (result backupVerification) HasIssues() bool {
+	return result.Evidence.HasIssues() || (result.HostIndex != nil && result.HostIndex.HasIssues())
+}
 
 func parseBackupHash(value string) (string, error) {
 	value = strings.TrimSpace(value)
@@ -174,7 +179,9 @@ func stageHistoryRestore(ctx context.Context, dir string, options restoreOptions
 		return "", err
 	}
 	if options.checkEvidence {
-		verification, err := verifyPreparedHistory(ctx, pending, digest, true, options.issueLimit)
+		verification, err := verifyPreparedHistory(ctx, pending, digest, backupVerificationOptions{
+			checkEvidence: true, issueLimit: options.issueLimit,
+		})
 		if err != nil {
 			return "", err
 		}
@@ -210,7 +217,7 @@ func stageHistoryRestore(ctx context.Context, dir string, options restoreOptions
 
 type backupVerificationOptions struct {
 	expectedHash, temporaryDir string
-	checkEvidence              bool
+	checkEvidence, checkIndex  bool
 	issueLimit                 int
 }
 
@@ -234,16 +241,16 @@ func verifyHistoryBackupFromReader(ctx context.Context, input io.Reader, options
 	if err := checkBackupHash(digest, options.expectedHash); err != nil {
 		return backupVerification{}, err
 	}
-	return verifyPreparedHistory(ctx, pending.Name(), digest, options.checkEvidence, options.issueLimit)
+	return verifyPreparedHistory(ctx, pending.Name(), digest, options)
 }
 
-func verifyPreparedHistory(ctx context.Context, file, digest string, checkEvidence bool, issueLimit int) (backupVerification, error) {
+func verifyPreparedHistory(ctx context.Context, file, digest string, options backupVerificationOptions) (backupVerification, error) {
 	info, err := os.Stat(file)
 	if err != nil {
 		return backupVerification{}, err
 	}
 	details := backupVerification{Bytes: info.Size(), SHA256: digest}
-	if err := inspectBackupContents(ctx, file, &details, checkEvidence, issueLimit); err != nil {
+	if err := inspectBackupContents(ctx, file, &details, options); err != nil {
 		return backupVerification{}, err
 	}
 	return details, nil
@@ -283,7 +290,7 @@ func verifyHistoryBackupWithOptions(ctx context.Context, source string, options 
 		return backupVerification{}, err
 	}
 	details := backupVerification{Bytes: resolved.info.Size(), SHA256: digest}
-	if err := inspectBackupContents(ctx, resolved.path, &details, options.checkEvidence, options.issueLimit); err != nil {
+	if err := inspectBackupContents(ctx, resolved.path, &details, options); err != nil {
 		return backupVerification{}, err
 	}
 	if err := resolved.confirmUnchanged(); err != nil {
@@ -295,16 +302,29 @@ func verifyHistoryBackupWithOptions(ctx context.Context, source string, options 
 	return details, nil
 }
 
-func inspectBackupContents(ctx context.Context, file string, details *backupVerification, checkEvidence bool, issueLimit int) error {
+func inspectBackupContents(ctx context.Context, file string, details *backupVerification, options backupVerificationOptions) error {
 	if err := checkHistoryBackup(ctx, file, details); err != nil {
 		return err
 	}
-	if checkEvidence {
-		audit, err := inspectBackupEvidence(ctx, file, details.HistorySchema, issueLimit)
+	if options.checkEvidence {
+		audit, err := inspectBackupEvidence(ctx, file, details.HistorySchema, options.issueLimit)
 		if err != nil {
 			return fmt.Errorf("comprobar las huellas de las evidencias: %w", err)
 		}
 		details.Evidence = audit
+	}
+	if options.checkIndex && details.HistorySchema >= 18 {
+		db, err := sql.Open("sqlite", historyBackupDSN(file))
+		if err != nil {
+			return err
+		}
+		defer db.Close()
+		store := historyStore{db: db}
+		index, err := store.auditHostIndex(ctx, options.issueLimit)
+		if err != nil {
+			return fmt.Errorf("comprobar el índice de equipos de la copia: %w", err)
+		}
+		details.HostIndex = &index
 	}
 	return ctx.Err()
 }

@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.147 · 2026-12-09
+
+- `-verify-backup -backup-check-index` comprueba también la coherencia del índice de equipos de una copia y guarda sus diferencias en el acta cuando se solicita.
+
 ## v0.1.0-rc.146 · 2026-12-09
 
 - El listado JSON incremental codifica los informes en grupos de 128 filas y conserva los bytes de la exportación.

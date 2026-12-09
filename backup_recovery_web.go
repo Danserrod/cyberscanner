@@ -301,14 +301,17 @@ type backupVerificationReceipt struct {
 
 func newBackupVerificationReceipt(details backupVerification, recoveryID string) backupVerificationReceipt {
 	result := "structural_only"
+	if details.HostIndex != nil {
+		result = "verified"
+	}
 	if details.Evidence != nil {
 		result = "verified"
 		if details.Evidence.Unrecorded != 0 {
 			result = "unrecorded_fingerprints"
 		}
-		if details.Evidence.HasIssues() {
-			result = "discrepancies"
-		}
+	}
+	if details.HasIssues() {
+		result = "discrepancies"
 	}
 	return backupVerificationReceipt{
 		SchemaVersion: 1,

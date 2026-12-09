@@ -8,7 +8,7 @@ Desde la carpeta del proyecto, con PowerShell 7 y Go instalados, ejecuta:
 go mod verify
 go test ./...
 go vet ./...
-$version = 'v0.1.0-rc.146'
+$version = 'v0.1.0-rc.147'
 pwsh -File ./scripts/package.ps1 -Version $version -OutputDirectory "./dist/paquetes/$version"
 ```
 
@@ -42,7 +42,7 @@ Si el binario viene de una carpeta compartida con VirtualBox, ejecuta las tandas
 Con Python 3.11 o posterior, pasa al verificador la carpeta que contiene ambos ZIP y su manifiesto. Ejecuta el recorrido en cada plataforma de la matriz.
 
 ```sh
-python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.146 --version v0.1.0-rc.146 --previous dist/paquetes/v0.1.0-rc.145 --previous-version v0.1.0-rc.145 --full --source .
+python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.147 --version v0.1.0-rc.147 --previous dist/paquetes/v0.1.0-rc.146 --previous-version v0.1.0-rc.146 --full --source .
 ```
 
 Coteja el candidato con la batería completa mediante `--full`. Las opciones individuales de esta sección permiten repetir una comprobación concreta junto con el recorrido básico. `--source` y la comparación con el paquete anterior necesitan las rutas correspondientes.
@@ -116,6 +116,8 @@ Con `--retention-removal`, verifica la retirada manual en un historial ficticio.
 `--host-index-rebuild-from-xml` comprueba la reconstrucción de los metadatos de seguimiento desde evidencias válidas. Comprueba también la reversión al encontrar una huella distinta.
 
 `--host-index-web` comprueba los resultados, los enlaces y el acta JSON de la auditoría del índice de equipos en la interfaz local.
+
+`--backup-host-index` prueba la verificación del índice de una copia con la evidencia original intacta. Coteja el resultado y el acta.
 
 `--report-list-csv` comprueba que la lista de informes exportada conserva los filtros y coincide con la terminal y con el archivo guardado.
 
