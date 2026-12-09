@@ -19,6 +19,12 @@ Actualizado el 9 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.118
+
+- El esquema 18 indexa los nombres exactos y las IP del seguimiento. Las copias anteriores reconstruyen los términos a partir de los metadatos de cada informe. Las copias selectivas los conservan y la eliminación retira los términos relacionados.
+- Con 120.001 informes ficticios, la búsqueda por nombre pasó de 34,43 a 0,73 ms en Windows y de 69,21 a 2,25 ms en Kali, con el mismo JSON. La base de prueba pasó de 22,8 a 42,6 MB y la primera apertura tardó 2,1 s en Windows y 5,5 s en Kali.
+- Pasaron seis tandas en Windows y Kali, con 106 y 105 pruebas por tanda. Se probaron las migraciones de los esquemas 6 a 17 y se reprodujeron ambos ZIP y el manifiesto con caché vacía.
+
 ### Candidato local rc.117
 
 - La exportación CSV del historial consume las filas de SQLite de una en una. Con 240.000 informes ficticios, los bytes exportados coincidieron con rc.116. El máximo de memoria del heap observado bajó de 77 a 43 MiB en Windows y de 78 a 43 MiB en Kali.

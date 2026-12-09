@@ -32,11 +32,17 @@ func validateHistoryObjects(ctx context.Context, tx *sql.Tx, schema int) error {
 	if schema >= 17 {
 		tables["retention_holds"] = true
 	}
+	if schema >= 18 {
+		tables["report_host_terms"] = true
+	}
 	indexes := make(map[string]string)
 	if schema >= 15 {
 		for _, index := range historyIndexes {
 			indexes[index.Name] = index.createSQL()
 		}
+	}
+	if schema >= 18 {
+		indexes[reportHostTermsByReport.Name] = reportHostTermsByReport.createSQL()
 	}
 
 	rows, err := tx.QueryContext(ctx, `SELECT type, name, coalesce(sql, '') FROM sqlite_schema WHERE name NOT LIKE 'sqlite\_%' ESCAPE '\'`)
@@ -55,6 +61,9 @@ func validateHistoryObjects(ctx context.Context, tx *sql.Tx, schema int) error {
 				return errHistoryObjects
 			}
 			if name == "retention_holds" && definition != createRetentionHoldsSQL {
+				return errHistoryObjects
+			}
+			if name == "report_host_terms" && definition != createReportHostTermsSQL {
 				return errHistoryObjects
 			}
 			delete(tables, name)

@@ -91,8 +91,9 @@ func (store *historyStore) hostHistory(ctx context.Context, target, pageNumber s
 	}
 	defer tx.Rollback()
 	rows, err := tx.QueryContext(ctx, `SELECT id, source, imported_at FROM imports
-		WHERE instr(host_search, ?) > 0 ORDER BY coalesce(observed_at, imported_at) DESC, imported_at DESC, rowid DESC LIMIT ? OFFSET ?`,
-		"\n"+page.Target+"\n", 2*hostHistoryLimit, int64(page.Page-1)*hostHistoryLimit)
+		WHERE id IN (SELECT report_id FROM report_host_terms WHERE term = ?)
+		ORDER BY coalesce(observed_at, imported_at) DESC, imported_at DESC, rowid DESC LIMIT ? OFFSET ?`,
+		page.Target, 2*hostHistoryLimit, int64(page.Page-1)*hostHistoryLimit)
 	if err != nil {
 		return page, err
 	}
@@ -166,7 +167,7 @@ func validHistoryHostname(name string) bool {
 func (store *historyStore) addressesByHostname(ctx context.Context, name string) ([]netip.Addr, int, error) {
 	name = historyHostname(name)
 	rows, err := store.db.QueryContext(ctx, `SELECT original_xml, xml_sha256 FROM imports
-		WHERE instr(host_search, ?) > 0 OR instr(host_search, ?) > 0`, "\n"+name+"\n", "\n"+name+".\n")
+		WHERE id IN (SELECT report_id FROM report_host_terms WHERE term IN (?, ?))`, name, name+".")
 	if err != nil {
 		return nil, 0, err
 	}

@@ -13,7 +13,7 @@ import (
 )
 
 const dateLayout = "02/01/2006 · 15:04:05 UTC"
-const historySchemaVersion = 17
+const historySchemaVersion = 18
 const historyFilename = "historial.db"
 
 type historyStore struct {
@@ -258,6 +258,11 @@ func migrateHistory(ctx context.Context, db *sql.DB) error {
 		if _, err := tx.ExecContext(ctx, createRetentionHoldsSQL); err != nil {
 			return err
 		}
+		fallthrough
+	case 17:
+		if err := migrateReportHostTerms(ctx, tx); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", historySchemaVersion)); err != nil {
 			return err
 		}
@@ -269,22 +274,31 @@ func migrateHistory(ctx context.Context, db *sql.DB) error {
 }
 
 func (store *historyStore) save(ctx context.Context, entry historyEntry, xmlHash string, original, report []byte) error {
-	return saveHistoryEntry(ctx, store.db, entry, xmlHash, original, report)
+	tx, err := store.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := saveHistoryEntry(ctx, tx, entry, xmlHash, original, report); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
-func saveHistoryEntry(ctx context.Context, db interface {
-	ExecContext(context.Context, string, ...any) (sql.Result, error)
-}, entry historyEntry, xmlHash string, original, report []byte) error {
+func saveHistoryEntry(ctx context.Context, tx *sql.Tx, entry historyEntry, xmlHash string, original, report []byte) error {
 	var observedAt any
 	if !entry.ObservedAt.IsZero() {
 		observedAt = entry.ObservedAt.UnixMilli()
 	}
-	_, err := db.ExecContext(ctx, `INSERT INTO imports
+	_, err := tx.ExecContext(ctx, `INSERT INTO imports
 		(id, source, version, imported_at, hosts, open_ports, xml_sha256, original_xml, report_html, html_sha256, host_search, observed_at, greeting_services)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		entry.ID, entry.Source, entry.Version, entry.ImportedAt.UnixMilli(), entry.Hosts, entry.OpenPorts,
 		xmlHash, original, report, sha256Hex(report), entry.HostSearch, observedAt, entry.greetingData)
-	return err
+	if err != nil {
+		return err
+	}
+	return saveReportHostTerms(ctx, tx, entry.ID, entry.HostSearch)
 }
 
 const historyEvidenceSize = "length(original_xml) + length(report_html)"

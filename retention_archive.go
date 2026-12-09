@@ -152,6 +152,9 @@ func copyRetentionSelection(ctx context.Context, tx *sql.Tx, choice retentionSel
 	queries := []string{
 		`INSERT INTO main.imports (` + reportColumns + `) SELECT ` + reportColumns + ` FROM archive_source.imports
 			WHERE id IN (SELECT id FROM archive_candidates WHERE is_report = 1)`,
+		`INSERT INTO main.report_host_terms (term, report_id)
+			SELECT term, report_id FROM archive_source.report_host_terms
+			WHERE report_id IN (SELECT id FROM archive_candidates WHERE is_report = 1)`,
 		`INSERT INTO main.scan_runs (` + runBeforeReport + `, report_id, ` + runAfterReport + `)
 			SELECT ` + runBeforeReport + `,
 				CASE WHEN report_id IN (SELECT id FROM archive_candidates WHERE is_report = 1) THEN report_id END,

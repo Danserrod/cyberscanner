@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.118 · 2026-12-09
+
+- El esquema 18 indexa las direcciones y los nombres exactos del seguimiento de equipos. Las copias anteriores reconstruyen los términos al abrirse y las copias selectivas conservan los términos de sus informes.
+
 ## v0.1.0-rc.117 · 2026-12-09
 
 - La exportación CSV del historial escribe cada fila al leerla de SQLite. La descarga conserva los filtros, el orden y las columnas.

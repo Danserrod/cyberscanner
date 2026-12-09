@@ -89,11 +89,13 @@ func (filter historyFilter) sqlConditions() (string, []any) {
 	if filter.Query != "" {
 		query := strings.ToLower(filter.Query)
 		hostQuery := query
+		matchHost := "instr(host_search, ?) > 0"
 		if ip, err := netip.ParseAddr(query); err == nil {
-			hostQuery = "\n" + ip.Unmap().String() + "\n"
+			hostQuery = ip.Unmap().String()
+			matchHost = "id IN (SELECT report_id FROM report_host_terms WHERE term = ?)"
 		}
 		clauses = append(clauses, `(instr(cyberscanner_lower(source), ?) > 0 OR
-			instr(cyberscanner_lower(id), ?) > 0 OR instr(host_search, ?) > 0 OR id IN (
+			instr(cyberscanner_lower(id), ?) > 0 OR `+matchHost+` OR id IN (
 				SELECT report_id FROM scan_runs WHERE report_id IS NOT NULL AND (
 					instr(cyberscanner_lower(profile_name), ?) > 0 OR
 					CASE WHEN json_valid(invocation) THEN instr(json_extract(invocation, '$.target_name'), ?) > 0 END

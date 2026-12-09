@@ -3,10 +3,58 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/netip"
 	"strings"
 )
+
+const createReportHostTermsSQL = `CREATE TABLE report_host_terms (
+	term TEXT NOT NULL,
+	report_id TEXT NOT NULL REFERENCES imports(id) ON UPDATE CASCADE ON DELETE CASCADE,
+	PRIMARY KEY (term, report_id)
+) WITHOUT ROWID`
+
+var reportHostTermsByReport = historyIndex{"report_host_terms_by_report", "report_host_terms(report_id)"}
+
+func migrateReportHostTerms(ctx context.Context, tx *sql.Tx) error {
+	if _, err := tx.ExecContext(ctx, createReportHostTermsSQL); err != nil {
+		return err
+	}
+	rows, err := tx.QueryContext(ctx, "SELECT id, host_search FROM imports WHERE host_search != ''")
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, search string
+		if err := rows.Scan(&id, &search); err != nil {
+			return err
+		}
+		if err := saveReportHostTerms(ctx, tx, id, search); err != nil {
+			return err
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, reportHostTermsByReport.createSQL())
+	return err
+}
+
+func saveReportHostTerms(ctx context.Context, tx *sql.Tx, id, search string) error {
+	terms := strings.FieldsFunc(search, func(r rune) bool { return r == '\n' })
+	if len(terms) == 0 {
+		return nil
+	}
+	encoded, err := json.Marshal(terms)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT OR IGNORE INTO report_host_terms (term, report_id)
+		SELECT value, ? FROM json_each(?)`, id, string(encoded))
+	return err
+}
 
 func inventoryHostSearch(inv inventory) string {
 	seen := make(map[string]struct{})

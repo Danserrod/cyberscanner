@@ -530,7 +530,7 @@ func TestHistoryRestoreRejectsInvalidBackups(t *testing.T) {
 }
 
 func TestRestoreBackupsFromEarlierSchemas(t *testing.T) {
-	for _, schema := range []int{6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16} {
+	for schema := 6; schema < historySchemaVersion; schema++ {
 		t.Run(fmt.Sprint(schema), func(t *testing.T) {
 			ctx, root := t.Context(), t.TempDir()
 			source, err := openHistory(ctx, filepath.Join(root, "original"))
@@ -538,6 +538,11 @@ func TestRestoreBackupsFromEarlierSchemas(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer source.db.Close()
+			a := newApp(source, "127.0.0.1:8080")
+			reportID, err := a.persistReport(ctx, "Importación de prueba", exampleXML, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
 			profile := scanProfile{ID: "web", Revision: 1, Name: "Perfil anterior", Ports: "443", ReadGreeting: schema >= 8, ReadCertificate: schema >= 9}
 			if err := source.saveProfile(ctx, profile); err != nil {
 				t.Fatal(err)
@@ -560,7 +565,12 @@ func TestRestoreBackupsFromEarlierSchemas(t *testing.T) {
 			if schema < 15 {
 				dropHistoryIndexes(t, source.db)
 			}
-			changes := `DROP TABLE retention_holds;`
+			changes := `DROP TABLE report_host_terms;`
+			if schema < 17 {
+				changes += `DROP TABLE retention_holds;`
+			} else if err := source.changeRetentionHold(ctx, reportID, "informe", true); err != nil {
+				t.Fatal(err)
+			}
 			if schema < 14 {
 				changes += `ALTER TABLE scan_profiles DROP COLUMN edit_revision; ALTER TABLE scan_profiles DROP COLUMN modified_at;`
 			}
@@ -606,6 +616,16 @@ func TestRestoreBackupsFromEarlierSchemas(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer restored.db.Close()
+			page, err := restored.hostHistory(ctx, "2001:db8::20", "", true)
+			if err != nil || len(page.Reports) != 1 || page.Reports[0].ID != reportID {
+				t.Fatalf("el historial previo no recuperó sus términos: %+v (%v)", page, err)
+			}
+			if schema >= 17 {
+				holds, err := restored.retentionHolds(ctx, 1)
+				if err != nil || len(holds.Entries) != 1 || holds.Entries[0].ID != reportID {
+					t.Fatalf("la migración eliminó una protección: %+v (%v)", holds, err)
+				}
+			}
 			if got, err := restored.profile(ctx, profile.ID); err != nil || got != profile {
 				t.Fatalf("perfil previo: %+v (%v)", got, err)
 			}

@@ -142,7 +142,7 @@ def command(binary, *args, status=0):
 
 
 @contextmanager
-def web_session(binary, directory, *args, environment=None):
+def web_session(binary, directory, *args, environment=None, startup_timeout=12):
     options = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
     with subprocess.Popen(
         [binary, "-port", "0", "-data-dir", str(directory), *args],
@@ -159,7 +159,7 @@ def web_session(binary, directory, *args, environment=None):
 
         threading.Thread(target=read_launch_url, daemon=True).start()
         try:
-            address = urlsplit(lines.get(timeout=12))
+            address = urlsplit(lines.get(timeout=startup_timeout))
             require(address.scheme == "http" and address.hostname == "127.0.0.1" and
                     address.path.startswith("/inicio/"), "El programa no imprimió un enlace de sesión local.")
             origin = f"http://{address.netloc}"
@@ -1290,7 +1290,7 @@ def exercise_retention_holds(candidate, root, details_view=False, export=False):
     prepared = root / "historial recuperado"
     command(candidate, "-restore", backup, "-restore-only", "-data-dir", prepared, "-backup-evidence")
     details = json.loads(command(candidate, "-verify-backup", prepared / "historial.db", "-backup-json"))
-    require(details["history_schema_version"] == 17, "La copia completa perdió el esquema de protecciones.")
+    require(details["history_schema_version"] >= 17, "La copia completa perdió el esquema de protecciones.")
     with web_session(candidate, prepared) as request:
         page = request(holds)
         require(runs[0].encode() in page, "La copia recuperada perdió la protección.")
@@ -1395,7 +1395,42 @@ def exercise_saved_runs_and_profiles(candidate, root, check_run_list_csv=False):
     require(sha256(database) == before, "Consultar las ejecuciones cambió el historial ficticio.")
 
 
-def exercise_recovery(previous, candidate, root):
+def exercise_report_host_terms(candidate, root):
+    data = root / "historial para búsqueda exacta"
+    args = ("-data-dir", data)
+    sample = candidate.parent / EXAMPLES[0]
+    original, = json.loads(command(candidate, *args, "-import-xml", sample, "-import-json"))["reports"]
+    report_id = original["id"]
+    database = data / "historial.db"
+    with closing(sqlite3.connect(database)) as db, db:
+        plan = db.execute("EXPLAIN QUERY PLAN SELECT report_id FROM report_host_terms WHERE term = ?",
+                          ("2001:db8::20",)).fetchall()
+        require(any("SEARCH report_host_terms USING PRIMARY KEY" in line[-1] for line in plan),
+                "La búsqueda exacta no selecciona el índice de términos.")
+        expected = db.execute("SELECT term FROM report_host_terms WHERE report_id = ? ORDER BY term",
+                              (report_id,)).fetchall()
+        require(("2001:db8::20",) in expected and ("archivos.example.test",) in expected,
+                "El índice no recoge la IP secundaria y el nombre del inventario.")
+        db.execute("UPDATE imports SET imported_at = 0")
+    preview = json.loads(command(candidate, *args, "-retention-days", "90"))["preview"]
+    cutoff = preview["cutoff_utc"].partition("T")[0]
+    backup = root / "copia selectiva con índice"
+    command(candidate, *args, "-retention-days", "90", "-retention-cutoff", cutoff,
+            "-retention-key", preview["archive_key"], "-retention-archive", backup)
+    check = json.loads(command(candidate, "-verify-backup", backup, "-backup-json", "-backup-evidence"))
+    require(check["history_schema_version"] == 18 and check["reports"] == 1, "La copia perdió el esquema o el informe.")
+    with closing(sqlite3.connect(backup / "historial.db")) as db, db:
+        require(db.execute("SELECT term FROM report_host_terms WHERE report_id = ? ORDER BY term",
+                           (report_id,)).fetchall() == expected, "La copia selectiva perdió términos.")
+    with web_session(candidate, data) as request:
+        route = f"/informes/{report_id}/eliminar"
+        request(route, form={"csrf": read_csrf(request(route))})
+    with closing(sqlite3.connect(database)) as db:
+        require(db.execute("SELECT count(*) FROM report_host_terms").fetchone()[0] == 0,
+                "La retirada del informe dejó términos sin referencia.")
+
+
+def exercise_recovery(previous, candidate, root, check_host_terms=False):
     source = root / "historial anterior"
     copy_dir = root / "copia anterior"
     copy_dir.mkdir()
@@ -1411,6 +1446,10 @@ def exercise_recovery(previous, candidate, root):
     with web_session(candidate, restored, "-restore", str(copy_dir), "-backup-sha256", before, "-backup-evidence") as request:
         require(request(f"/informes/{report_id}/xml") == (previous.parent / EXAMPLES[0]).read_bytes(),
                 "La recuperación de la copia anterior no conservó el informe.")
+        if check_host_terms:
+            doc = json.loads(request("/historial/equipo?q=2001%3Adb8%3A%3A20&formato=json"))
+            require([row["report_id"] for row in doc["observations"]] == [report_id],
+                    "La migración de la copia anterior perdió el seguimiento por IPv6.")
     require(sha256(backup) == before, "Cambió la copia de origen durante la recuperación.")
 
 
@@ -1437,6 +1476,7 @@ def main():
         "inventory-csv": "cotejar inventario CSV entre navegador, terminal y archivo",
         "comparison-csv": "cotejar comparación CSV completa y limitada a IPv6",
         "host-csv": "cotejar el seguimiento CSV por IP y nombre",
+        "report-host-terms": "comprobar la búsqueda indexada y su conservación en copias selectivas",
         "report-list-csv": "cotejar el CSV de informes filtrados entre navegador, terminal y archivo",
         "run-list-csv": "cotejar el CSV de ejecuciones filtradas entre navegador y terminal",
         "backup-zip": "verificar las copias ZIP completas y selectivas",
@@ -1485,6 +1525,8 @@ def main():
             exercise_clean_restart(candidate, root)
             if args.import_without_temp:
                 exercise_import_without_temp(candidate, root)
+            if args.report_host_terms:
+                exercise_report_host_terms(candidate, root)
             exercise_candidate(candidate, root, backup_zip, args.inventory_csv, args.comparison_csv, args.host_csv,
                                args.report_list_csv)
             if backup_zip in ("direct", "browser"):
@@ -1523,7 +1565,7 @@ def main():
                 previous = check_and_extract(args.previous, args.previous_version, platform, root / "anterior")
                 require(command(previous, "-version").decode().strip() == f"CyberScanner {args.previous_version}",
                         "La versión del binario anterior difiere de la anunciada.")
-                exercise_recovery(previous, candidate, root)
+                exercise_recovery(previous, candidate, root, args.report_host_terms)
     except (OSError, ValueError, KeyError, sqlite3.Error, zipfile.BadZipFile, subprocess.TimeoutExpired, queue.Empty) as error:
         print(f"Validación fallida. {error}", file=sys.stderr)
         return 1
@@ -1536,6 +1578,7 @@ def main():
                       "recuperacion_rechaza_evidencia_modificada": True,
                       "copia_selectiva_verificada": True, "manifiesto_de_respaldo_verificado": True,
                       "inventario_json_coincide": True, "informes_paginados": True, "seguimiento_json_coincide": True,
+                      "busqueda_exacta_indexada": args.report_host_terms,
                       "inventario_csv_coincide": args.inventory_csv,
                       "comparacion_csv_coincide": args.comparison_csv,
                       "seguimiento_csv_coincide": args.host_csv,
