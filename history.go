@@ -110,6 +110,10 @@ func historyReadOnlyDSN(file string) string {
 	return historyDSN(file, "mode=ro&_pragma=busy_timeout%285000%29&_pragma=trusted_schema%280%29")
 }
 
+func historyMaintenanceDSN(file string) string {
+	return historyDSN(file, "mode=rw&_pragma=busy_timeout%285000%29&_pragma=foreign_keys%281%29&_pragma=trusted_schema%280%29&_txlock=immediate")
+}
+
 func historyDSN(path, query string) string {
 	dbPath := filepath.ToSlash(path)
 	if !strings.HasPrefix(dbPath, "/") {

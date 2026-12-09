@@ -22,7 +22,7 @@ func rebuildHostIndex(ctx context.Context, directory string, fromEvidence bool) 
 	if err != nil {
 		return result, err
 	}
-	db, err := sql.Open("sqlite", historyDSN(path, "mode=rw&_pragma=busy_timeout%285000%29&_pragma=foreign_keys%281%29&_pragma=trusted_schema%280%29&_txlock=immediate"))
+	db, err := sql.Open("sqlite", historyMaintenanceDSN(path))
 	if err != nil {
 		return result, err
 	}

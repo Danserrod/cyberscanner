@@ -979,6 +979,83 @@ def exercise_recovery_host_index(candidate, root):
             "La migración de la copia anterior no reconstruyó el índice.")
 
 
+def exercise_history_compact(candidate, root):
+    data = root / "historial para compactar"
+    args = ("-data-dir", data)
+    compact = (*args, "-compact-history")
+    command(candidate, *compact, status=1)
+    require(not data.exists(), "Compactar una ruta ausente creó un historial.")
+    example = candidate.parent / EXAMPLES[0]
+    sample, = json.loads(command(candidate, *args, "-import-xml", example, "-import-json"))["reports"]
+    report = sample["id"]
+    command(candidate, *compact, "-history-storage", status=1)
+    database = data / "historial.db"
+    content = b"<html><title>Evidencia ficticia</title>" + b"H" * (8 * 1024 * 1024) + b"</html>"
+    fingerprint = hashlib.sha256(content).hexdigest()
+
+    def add_large_report(conn):
+        conn.execute("""
+            INSERT INTO imports(id, source, version, imported_at, hosts, open_ports, xml_sha256, original_xml,
+                                report_html, html_sha256, host_search, observed_at, greeting_services)
+            SELECT 'informe-temporal', 'Evidencia ficticia', version, imported_at, hosts, open_ports, xml_sha256, original_xml,
+                   ?, ?, host_search, observed_at, greeting_services FROM imports WHERE id = ?
+        """, (content, fingerprint, report))
+
+    with closing(sqlite3.connect(database)) as conn, conn:
+        conn.execute("UPDATE scan_settings SET retention_days = 180")
+        conn.execute("INSERT INTO retention_holds(report_id, protected_at, reason) VALUES (?, ?, ?)",
+                     (report, 1_750_000_000_000, "Conservar evidencia ficticia"))
+        add_large_report(conn)
+        conn.commit()
+        conn.execute("DELETE FROM imports WHERE id = 'informe-temporal'")
+    intact = command(candidate, *args, "-audit-history")
+    table_before = command(candidate, *args, "-list-reports")
+    pristine = sha256(database)
+    with closing(sqlite3.connect(database)) as writer:
+        writer.execute("BEGIN IMMEDIATE")
+        blocked = subprocess.run([candidate, *compact], capture_output=True, timeout=15)
+        require(blocked.returncode == 1 and "ocupado" in blocked.stderr.decode("utf-8", "replace"),
+                "La compactación no explicó el bloqueo de otra escritura.")
+        writer.rollback()
+    require(sha256(database) == pristine, "La compactación bloqueada modificó el historial.")
+
+    first = json.loads(command(candidate, *compact, cwd=root))
+    require(first["schema_version"] == 1 and first["compacted"] and not first["wal_checkpoint_pending"] and
+            first["before"]["reusable_bytes"] >= len(content) and first["after"]["reusable_bytes"] == 0 and
+            first["before"]["database_bytes"] - first["after"]["database_bytes"] >= 8 * 1024 * 1024,
+            "La compactación no reflejó el espacio recuperado.")
+    compacted = sha256(database)
+    repeated = json.loads(command(candidate, *compact))
+    require(not repeated["compacted"] and repeated["before"] == repeated["after"] and sha256(database) == compacted,
+            "Compactar sin espacio reutilizable volvió a escribir la base.")
+
+    with closing(sqlite3.connect(database)) as writer, closing(sqlite3.connect(database)) as reader:
+        require(writer.execute("PRAGMA journal_mode=WAL").fetchone()[0] == "wal", "La prueba necesita un WAL activo.")
+        writer.execute("PRAGMA wal_autocheckpoint=0")
+        add_large_report(writer)
+        writer.commit()
+        writer.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+        writer.execute("DELETE FROM imports WHERE id = 'informe-temporal'")
+        writer.commit()
+        reader.execute("BEGIN")
+        require(reader.execute("SELECT id FROM imports").fetchall() == [(report,)], "La lectura no fijó la instantánea del WAL.")
+        pending = json.loads(command(candidate, *compact))
+        require(pending["compacted"] and pending["wal_checkpoint_pending"] and pending["after"]["wal_bytes"] > 0,
+                "La compactación no indicó el WAL pendiente durante la lectura.")
+        require(reader.execute("SELECT id FROM imports").fetchall() == [(report,)], "La compactación alteró una lectura abierta.")
+        reader.rollback()
+        completed = json.loads(command(candidate, *compact))
+        require(not completed["compacted"] and not completed["wal_checkpoint_pending"] and completed["after"]["wal_bytes"] == 0 and
+                completed["after"]["database_bytes"] == first["after"]["database_bytes"],
+                "El reintento no consolidó el WAL o no recuperó el espacio.")
+        require(writer.execute("PRAGMA journal_mode").fetchone()[0] == "wal", "La compactación cambió el modo del historial.")
+        require(writer.execute("SELECT retention_days FROM scan_settings").fetchone()[0] == 180 and
+                writer.execute("SELECT report_id, reason FROM retention_holds").fetchall() == [(report, "Conservar evidencia ficticia")],
+                "La compactación cambió los ajustes o las protecciones.")
+    require(command(candidate, *args, "-audit-history") == intact and command(candidate, *args, "-list-reports") == table_before,
+            "La compactación cambió los informes o las huellas conservadas.")
+
+
 def exercise_recovery_host_index_web(candidate, root):
     base = "/historial/copia"
     data = root / "historial para el índice de las copias web"
@@ -2365,6 +2442,7 @@ def main():
         "validation-receipt-files": "guardar auditorías y actas de recuperación con y sin discrepancias",
         "backup-zip-cli": "guardar una copia ZIP del historial desde terminal y comprobar los cambios confirmados en WAL",
         "history-storage": "cotejar el tamaño del SQLite y los archivos WAL con el volumen y la vista de almacenamiento",
+        "history-compact": "recuperar espacio sin cambiar las evidencias y consolidar un WAL pendiente",
         "retention-preview-csv": "cotejar el CSV de caducidad con JSON y la selección de varias páginas",
         "retention-zip-cli": "guardar el ZIP de la selección revisada y comprobar el rechazo de claves anteriores",
         "verify-temp-dir": "verificar un ZIP cuando la carpeta temporal del sistema falta y retirar los temporales",
@@ -2442,6 +2520,8 @@ def main():
                 exercise_cli_backup_zip(candidate, root)
             if args.history_storage:
                 exercise_history_storage(candidate, root)
+            if args.history_compact:
+                exercise_history_compact(candidate, root)
             if args.retention_preview_csv:
                 exercise_retention_preview_csv(candidate, root)
             if args.verify_temp_dir:
@@ -2533,6 +2613,7 @@ def main():
                       "actas_guardadas_con_resultado_de_verificacion": args.validation_receipt_files,
                       "copia_zip_completa_desde_terminal": args.backup_zip_cli,
                       "uso_de_sqlite_con_wal": args.history_storage,
+                      "compactacion_y_consolidacion_del_wal": args.history_compact,
                       "vista_previa_csv_de_caducidad": args.retention_preview_csv,
                       "copia_zip_selectiva_desde_terminal": args.retention_zip_cli,
                       "verificacion_zip_en_otra_carpeta_temporal": args.verify_temp_dir,

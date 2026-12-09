@@ -31,6 +31,7 @@ func main() {
 	rebuildIndex := flag.Bool("rebuild-host-index", false, "reconstruir el índice del seguimiento a partir de los metadatos guardados")
 	rebuildIndexFromXML := flag.Bool("rebuild-host-index-from-xml", false, "reconstruir también los metadatos del seguimiento a partir de los XML verificados")
 	historyStorage := flag.Bool("history-storage", false, "consultar el tamaño de los archivos SQLite y las evidencias guardadas en JSON")
+	compact := flag.Bool("compact-history", false, "compactar el historial existente y mostrar el tamaño antes y después en JSON")
 	auditCSV := flag.Bool("audit-csv", false, "exportar el resultado de -audit-history en CSV")
 	auditOut := flag.String("audit-out", "", "archivo nuevo para -audit-history o -audit-host-index")
 	auditLimit := flag.Int("audit-limit", 0, "máximo de discrepancias detalladas en la auditoría; 0 muestra todas")
@@ -187,7 +188,7 @@ func main() {
 		hostHistoryRequested, profilesRequested, retentionRequested, runsRequested, evidenceRequested, queriesRequested, len(imports) != 0,
 		*auditHistory, *backupDir != "", *backupZip != "", *saveLocalBackup, *verifyBackup != "", *restore != "",
 		*listRecoveries, *verifyRecovery != "", *exportRecovery != "", *listRetentionHolds,
-		*historyStorage, *saveRecovery != "", *auditHostIndex, *rebuildIndex || *rebuildIndexFromXML,
+		*historyStorage, *compact, *saveRecovery != "", *auditHostIndex, *rebuildIndex || *rebuildIndexFromXML,
 	} {
 		if requested {
 			operations++
@@ -199,7 +200,7 @@ func main() {
 	needsDataDir := hostHistoryRequested || profilesRequested || retentionRequested || runsRequested || evidenceOptions.exports() ||
 		queriesRequested || len(imports) != 0 || *auditHistory || *backupDir != "" || *backupZip != "" || *saveLocalBackup ||
 		*listRecoveries || *verifyRecovery != "" || *exportRecovery != "" || *listRetentionHolds || *historyStorage ||
-		*saveRecovery != "" || *auditHostIndex || *rebuildIndex || *rebuildIndexFromXML
+		*saveRecovery != "" || *compact || *auditHostIndex || *rebuildIndex || *rebuildIndexFromXML
 	if needsDataDir && *dataDir == "" {
 		*dataDir, err = defaultDataDir()
 		if err != nil {
@@ -208,6 +209,22 @@ func main() {
 	}
 	if hostHistoryRequested {
 		if err := hostHistory.write(ctx, os.Stdout, *dataDir); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	if *compact {
+		result, err := compactHistory(ctx, *dataDir)
+		if err != nil {
+			if errors.Is(err, context.Canceled) {
+				log.Fatal("Compactación cancelada.")
+			}
+			if historyStorageFull(err) {
+				log.Fatal("No hay espacio suficiente para compactar el historial.")
+			}
+			log.Fatal(err)
+		}
+		if err := json.NewEncoder(os.Stdout).Encode(result); err != nil {
 			log.Fatal(err)
 		}
 		return

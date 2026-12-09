@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.154 · 2026-12-09
+
+- `-compact-history` recupera espacio en disco después de retirar registros y muestra el uso de SQLite antes y después. Si el WAL sigue en uso, el resultado indica que queda pendiente consolidarlo.
+
 ## v0.1.0-rc.153 · 2026-12-09
 
 - Copia del historial permite comprobar el índice de equipos al verificar o recuperar un archivo. En Copias recuperadas, la misma opción añade los resultados del índice a la vista y al acta JSON.
