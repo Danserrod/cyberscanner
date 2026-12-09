@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.151 · 2026-12-09
+
+- `-verify-recovery` y `-export-recovery` aceptan carpetas del historial relativas al directorio de trabajo. Las instantáneas de SQLite resuelven también las carpetas temporales relativas.
+
 ## v0.1.0-rc.150 · 2026-12-09
 
 - La migración y la reconstrucción del índice de equipos reutilizan la sentencia SQLite de inserción durante la operación.

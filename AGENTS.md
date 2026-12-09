@@ -19,6 +19,10 @@ Actualizado el 9 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.151
+
+- `-verify-recovery` y `-export-recovery` resuelven la carpeta del historial y los temporales relativos. El contraste con rc.150 reprodujo el error de apertura SQLite. El verificador coteja el acta y el ZIP con las rutas absolutas durante una escritura en WAL.
+
 ### Candidato local rc.150
 
 - La migración del índice de equipos y las dos formas de reconstruirlo reutilizan la sentencia SQLite de inserción dentro de la transacción. En la medición de Windows con 30.000 informes, reconstruir desde el XML verificado pasó de 6,78 a 5,90 segundos de mediana y conservó los 150.000 términos. Una huella alterada dejó el historial sin cambios.

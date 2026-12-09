@@ -11,6 +11,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -63,6 +64,13 @@ func temporaryHistorySnapshot(ctx context.Context, db *sql.DB) (string, func(), 
 func historySnapshotIn(ctx context.Context, db *sql.DB, directory string) (string, func(), error) {
 	if err := ctx.Err(); err != nil {
 		return "", nil, err
+	}
+	if directory == "" {
+		directory = os.TempDir()
+	}
+	directory, err := filepath.Abs(directory)
+	if err != nil {
+		return "", nil, fmt.Errorf("resolver el destino de la instantánea: %w", err)
 	}
 	temp, err := os.CreateTemp(directory, "cyberscanner-historial-*.db")
 	if err != nil {

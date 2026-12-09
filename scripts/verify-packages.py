@@ -1298,6 +1298,9 @@ def exercise_recovery_export(candidate, request, form, restored, report_id, root
         if cli_check:
             web_receipt = json.loads(request("/historial/copia/verificar-recuperacion?formato=json", form=form))
             require(compare_recovery_receipts(cli_check(0), web_receipt), "El acta de terminal difiere de la comprobación web.")
+            relative = restored.parent.parent.relative_to(root)
+            receipt = json.loads(command(candidate, "-data-dir", relative, "-verify-recovery", restored.name, cwd=root))
+            require(compare_recovery_receipts(receipt, cli_check(0)), "Indicar un historial relativo cambió el acta.")
         wal = database.with_name("historial.db-wal")
         wal_hash = sha256(wal)
         zip_data = request(route, form=form)
@@ -1307,6 +1310,16 @@ def exercise_recovery_export(candidate, request, form, restored, report_id, root
             command(candidate, *export_args, status=1)
             require(destination.read_bytes() == zip_data and not list(root.glob("cyberscanner-export-*.pendiente")),
                     "Un reintento cambió el ZIP o dejó archivos pendientes.")
+            relative = restored.parent.parent.relative_to(root)
+            scratch = root / "carpeta temporal relativa ñ"
+            scratch.mkdir()
+            env = dict(os.environ, TMPDIR=scratch.name, TEMP=scratch.name, TMP=scratch.name)
+            name = "copia relativa ñ.zip"
+            relative_export = subprocess.run([candidate, "-data-dir", relative, "-export-recovery", restored.name,
+                                              "-recovery-out", name], env=env, cwd=root, capture_output=True, timeout=30)
+            require(relative_export.returncode == 0, "Exportar con rutas relativas falló: " + relative_export.stderr.decode("utf-8", "replace"))
+            require((root / name).read_bytes() == zip_data and not list(scratch.iterdir()),
+                    "Exportar con rutas relativas cambió el ZIP o dejó archivos temporales.")
         require(sha256(database) == before and sha256(wal) == wal_hash,
                 "Descargar cambió la base recuperada o su WAL.")
     require(b"Abrir historial recuperado" not in request("/historial/copia"), "Descargar abrió una sesión.")

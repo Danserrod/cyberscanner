@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"crypto/rand"
-	"database/sql"
 	"errors"
 	"fmt"
 	"log"
@@ -335,12 +334,12 @@ func (recovery *browserRecovery) snapshot(ctx context.Context, id string) (strin
 	if err != nil {
 		return "", nil, err
 	}
-	db, err := sql.Open("sqlite", historyReadOnlyDSN(filepath.Join(entry.Folder, historyFilename)))
+	history, err := openHistoryBackupSource(entry.Folder)
 	if err != nil {
 		return "", nil, err
 	}
-	defer db.Close()
-	return temporaryHistorySnapshot(ctx, db)
+	defer history.db.Close()
+	return temporaryHistorySnapshot(ctx, history.db)
 }
 
 func (recovery *browserRecovery) verify(ctx context.Context, id string, issueLimit int) (backupVerification, error) {
