@@ -49,6 +49,10 @@ func writeHistoryBackupZipFile(ctx context.Context, destination string, snapshot
 	if !isHistoryBackupZipName(destination) {
 		return errors.New("Indica un archivo nuevo con la extensión .zip para guardar la copia.")
 	}
+	destination, err := filepath.Abs(destination)
+	if err != nil {
+		return fmt.Errorf("resolver el destino de la copia ZIP: %w", err)
+	}
 	return writeNewExportFile(ctx, destination, func(output io.Writer) error {
 		path, cleanup, err := snapshot(filepath.Dir(destination))
 		if err != nil {

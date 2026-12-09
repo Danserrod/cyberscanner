@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.149 · 2026-12-09
+
+- Las copias ZIP completas y selectivas admiten destinos relativos. `-verify-temp-dir` también admite carpetas relativas para comprobar un ZIP.
+
 ## v0.1.0-rc.148 · 2026-12-09
 
 - `-backup-limit` permite elegir cuánto detalle incluyen las actas de `-verify-backup` y `-verify-recovery`. Mantiene los totales y permite solicitar todas las discrepancias de una recuperación guardada.

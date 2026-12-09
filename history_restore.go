@@ -241,7 +241,11 @@ func verifyHistoryBackupFromReader(ctx context.Context, input io.Reader, options
 	if err := checkBackupHash(digest, options.expectedHash); err != nil {
 		return backupVerification{}, err
 	}
-	return verifyPreparedHistory(ctx, pending.Name(), digest, options)
+	path, err := filepath.Abs(pending.Name())
+	if err != nil {
+		return backupVerification{}, fmt.Errorf("resolver el archivo temporal de verificación: %w", err)
+	}
+	return verifyPreparedHistory(ctx, path, digest, options)
 }
 
 func verifyPreparedHistory(ctx context.Context, file, digest string, options backupVerificationOptions) (backupVerification, error) {

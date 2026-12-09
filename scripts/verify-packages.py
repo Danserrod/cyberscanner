@@ -134,8 +134,8 @@ def check_source_assets(archive, source, package):
                 f"{member} en {package} difiere de {path} en la fuente.")
 
 
-def command(binary, *args, status=0):
-    result = subprocess.run([binary, *args], capture_output=True, timeout=20)
+def command(binary, *args, status=0, cwd=None):
+    result = subprocess.run([binary, *args], capture_output=True, timeout=20, cwd=cwd)
     require(result.returncode == status,
             f"{args[0]} terminó con código {result.returncode}. {result.stderr.decode('utf-8', 'replace').strip()}")
     return result.stdout
@@ -507,6 +507,14 @@ def exercise_cli_backup_zip(candidate, root):
             require(saved.returncode == 0, "Crear el ZIP junto al destino falló: " + saved.stderr.decode("utf-8", "replace"))
             web_zip = request(base, form={"csrf": read_csrf(request(base)), "formato": "zip"})
             require(path.read_bytes() == web_zip, "El ZIP de terminal difiere de la copia web de los mismos datos.")
+            subfolder = root / "carpeta relativa ñ"
+            subfolder.mkdir()
+            for relative in (Path("copia actual.zip"), Path(subfolder.name) / "copia anidada.zip"):
+                command(candidate, *args, "-backup-zip", relative, cwd=root)
+                require((root / relative).read_bytes() == web_zip, "La ruta relativa cambió el contenido del ZIP completo.")
+                command(candidate, *args, "-backup-zip", relative, cwd=root, status=1)
+                require((root / relative).read_bytes() == web_zip, "El nuevo respaldo reemplazó el ZIP existente.")
+            require(len(list(subfolder.iterdir())) == 1, "El ZIP relativo dejó archivos temporales en el destino.")
             command(candidate, *args, "-backup-zip", path, status=1)
             invalid = root / "copia sin extensión ZIP.db"
             command(candidate, *args, "-backup-zip", invalid, status=1)
@@ -634,6 +642,10 @@ def exercise_backup_verification_directory(candidate, root):
     preferred = subprocess.run([candidate, *options, "-verify-temp-dir", scratch], env=env, capture_output=True, timeout=30)
     require(preferred.returncode == 0 and preferred.stdout == expected,
             "La verificación en el destino alternativo no coincide: " + preferred.stderr.decode("utf-8", "replace"))
+    relative = subprocess.run([candidate, "-verify-backup", archive_path.name, "-backup-evidence", "-backup-json",
+                               "-verify-temp-dir", scratch.name], env=env, cwd=root, capture_output=True, timeout=30)
+    require(relative.returncode == 0 and relative.stdout == expected,
+            "La verificación con rutas relativas falló: " + relative.stderr.decode("utf-8", "replace"))
     command(candidate, *options, "-verify-temp-dir", missing, status=1)
     command(candidate, "-verify-temp-dir", scratch, status=1)
     database = data / "historial.db"
@@ -1686,6 +1698,12 @@ def exercise_selection(candidate, data, report_id, root, backup_zip, check_reten
         require(not path.exists(), "Archivar con opciones incompletas dejó un ZIP.")
         command(candidate, *options, "-retention-key", key, "-retention-zip", path)
         raw = path.read_bytes()
+        nested = root / "destino relativo ñ"
+        nested.mkdir()
+        relative = Path(nested.name) / "selección relativa.zip"
+        command(candidate, *options, "-retention-key", key, "-retention-zip", relative, cwd=root)
+        require((root / relative).read_bytes() == raw, "El ZIP selectivo con ruta relativa difiere del absoluto.")
+        require(len(list(nested.iterdir())) == 1, "La selección dejó archivos temporales en el destino relativo.")
         with zipfile.ZipFile(path) as archive:
             require(archive.read("historial.db") == history.read_bytes(), "La base del ZIP difiere de la copia de carpeta.")
         if backup_zip:
