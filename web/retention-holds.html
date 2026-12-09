@@ -39,7 +39,7 @@
           <button class="secondary" name="accion" value="guardar" type="submit">Guardar protección</button>
         </form>
       </details>
-      {{if or .Query .Entries}}<p><a href="{{.Download}}">Descargar lista JSON</a></p>{{end}}
+      {{if or .Query .Entries}}<p><a href="{{.Download}}">Descargar lista JSON</a> · <a href="{{.DownloadCSV}}">Descargar lista CSV</a></p>{{end}}
       {{if .Entries}}
       <div class="table-frame">
         <table>

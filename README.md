@@ -172,6 +172,8 @@ También puedes guardar la protección desde **Evidencias** o el detalle de una 
 
 En **Protecciones guardadas**, **Editar motivo** permite anotar por qué quieres conservar un registro. Puedes quitar el texto dejando vacío el campo y guardándolo. El detalle del informe o de la ejecución muestra el motivo guardado y enlaza las protecciones de los registros vinculados. También puedes buscar por identificador, nombre o motivo. **Descargar lista JSON** incluye todas las coincidencias, con sus identificadores, nombres, tipos, fechas UTC y motivos disponibles. El mismo listado está disponible con `-list-retention-holds` y puedes filtrarlo con `-retention-hold-query "texto"`. Usa `-data-dir` para elegir otro historial.
 
+**Descargar lista CSV** aplica la misma búsqueda. En terminal puedes elegir ese formato añadiendo `-retention-hold-csv`.
+
 **Descargar ZIP con SHA-256** guarda el historial completo y **Descargar ZIP de la selección** guarda solo los registros del corte. Puedes abrir el ZIP desde **Verificar copia** o **Recuperar copia** en el navegador, o pasarlo a `-verify-backup` o `-restore`. CyberScanner coteja la huella de `historial.db` con `SHA256SUMS`.
 
 El manifiesto del ZIP comprueba la integridad de la base, pero no identifica quién creó la copia. Para evidencias de un incidente, conserva la huella SHA-256 de historial.db por separado junto a la fecha, el origen y la persona que hizo la copia. Comprueba esa huella al recuperar y mantén una copia fuera de la carpeta de trabajo. Una copia selectiva no sustituye al respaldo completo.

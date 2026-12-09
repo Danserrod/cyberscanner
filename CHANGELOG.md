@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.125 · 2026-12-09
+
+- Protecciones guardadas exporta a CSV todas las coincidencias, con sus motivos y fechas UTC. Desde terminal se puede añadir `-retention-hold-csv` al listado y aplicar la misma búsqueda.
+
 ## v0.1.0-rc.124 · 2026-12-09
 
 - Los detalles de un informe o ejecución muestran el motivo de su protección y enlazan con las protecciones que se aplican por registros vinculados.

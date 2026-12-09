@@ -1276,7 +1276,8 @@ def exercise_save_retention_in_history_volume(candidate, root):
             "Guardar la copia perdió una evidencia o modificó el historial de origen.")
 
 
-def exercise_retention_holds(candidate, root, details_view=False, export=False, reasons=False, search=False, detail_reasons=False):
+def exercise_retention_holds(candidate, root, *, details_view=False, export=False, reasons=False, search=False,
+                             detail_reasons=False, csv_export=False):
     root.mkdir()
     data = root / "historial para protección guardada"
     report, other = (candidate.parent / name for name in EXAMPLES)
@@ -1320,6 +1321,8 @@ def exercise_retention_holds(candidate, root, details_view=False, export=False, 
             require(route.encode() in page, "Falta el formulario del motivo de la protección.")
             stamp = re.search(rb'name="desde" value="([0-9]+)"', page).group(1).decode()
             note = "Revisión <Diciembre> & auditoría"
+            if csv_export:
+                note = "=" + note
             reason_form = {"csrf": read_csrf(page), "id": runs[0], "tipo": "ejecucion", "desde": stamp,
                            "anterior": "", "motivo": note, "pagina": "1"}
             request(route, form=dict(reason_form, csrf="incorrecto"), status=403)
@@ -1343,6 +1346,20 @@ def exercise_retention_holds(candidate, root, details_view=False, export=False, 
                         "El enlace de descarga no conservó la búsqueda.")
                 request(listing_json + "?" + urlencode({"q": "á" * 161}), status=422)
                 command(candidate, "-data-dir", data, "-retention-hold-query", "AUDITORÍA", status=1)
+            if csv_export:
+                listing_csv = holds + ".csv"
+                for term, total in (("AUDITORÍA", 1), ("sin coincidencias", 0)):
+                    url = listing_csv + "?" + urlencode({"q": term})
+                    encoded = request(url)
+                    terminal = command(candidate, "-data-dir", data, "-list-retention-holds",
+                                       "-retention-hold-query", term, "-retention-hold-csv")
+                    require(encoded == terminal, "El CSV de protecciones no coincide con la terminal.")
+                    rows = list(csv.DictReader(io.StringIO(encoded.decode("utf-8-sig"))))
+                    require(len(rows) == total, "El CSV no conservó la búsqueda.")
+                    if total:
+                        require(rows[0]["registro_id"] == runs[0] and rows[0]["protegido_utc"].endswith("Z") and
+                                rows[0]["motivo"] == "'" + note, "El CSV perdió el motivo, fecha o tratamiento de texto.")
+                command(candidate, "-data-dir", data, "-retention-hold-csv", status=1)
         if details_view:
             evidence_route = f"/informes/{held}/evidencias"
             inherited = b"Protecci\xc3\xb3n aplicada por un registro vinculado."
@@ -1575,6 +1592,7 @@ def main():
         "retention-hold-export": "cotejar la lista JSON de protecciones entre navegador y terminal",
         "retention-hold-reason": "editar motivos y comprobar su conservación al recuperar una copia",
         "retention-hold-search": "cotejar las búsquedas de protecciones entre navegador y terminal",
+        "retention-hold-csv": "cotejar el CSV filtrado de protecciones entre navegador y terminal",
         "retention-hold-detail-reason": "ver los motivos propios y vinculados desde el detalle correspondiente",
         "retention-suggestion": "verificar el plazo sugerido al reiniciar y recuperar una copia",
         "inventory-csv": "cotejar inventario CSV entre navegador, terminal y archivo",
@@ -1666,12 +1684,14 @@ def main():
                 exercise_retention_suggestion(candidate, root)
             if args.retention_save_local:
                 exercise_save_retention_in_history_volume(candidate, root / "copia de caducidad local")
-            has_hold_reasons = args.retention_hold_reason or args.retention_hold_search or args.retention_hold_detail_reason
+            has_hold_search = args.retention_hold_search or args.retention_hold_csv
+            has_hold_reasons = args.retention_hold_reason or has_hold_search or args.retention_hold_detail_reason
             has_hold_details = args.retention_hold_details or args.retention_hold_detail_reason
             if args.retention_holds or has_hold_details or args.retention_hold_export or has_hold_reasons:
                 exercise_retention_holds(candidate, root / "protecciones de caducidad",
-                                         has_hold_details, args.retention_hold_export or has_hold_reasons,
-                                         has_hold_reasons, args.retention_hold_search, args.retention_hold_detail_reason)
+                                         details_view=has_hold_details, export=args.retention_hold_export or has_hold_reasons,
+                                         reasons=has_hold_reasons, search=has_hold_search,
+                                         detail_reasons=args.retention_hold_detail_reason, csv_export=args.retention_hold_csv)
             if args.previous:
                 previous = check_and_extract(args.previous, args.previous_version, platform, root / "anterior")
                 require(command(previous, "-version").decode().strip() == f"CyberScanner {args.previous_version}",
@@ -1708,7 +1728,8 @@ def main():
                       "protecciones_json_coinciden": args.retention_hold_export or has_hold_reasons,
                       "motivos_de_proteccion_conservados": has_hold_reasons,
                       "motivos_propios_y_vinculados_en_detalle": args.retention_hold_detail_reason,
-                      "busqueda_de_protecciones_coincide": args.retention_hold_search,
+                      "busqueda_de_protecciones_coincide": has_hold_search,
+                      "protecciones_csv_coinciden": args.retention_hold_csv,
                       "plazo_sugerido_persistente": args.retention_suggestion,
                       "proteccion_desde_tabla": args.retention_protection, "archivos_cotejados_con_fuente": args.source is not None,
                       "copias_zip": bool(backup_zip), "recuperacion_zip_directa": backup_zip in ("direct", "browser"),

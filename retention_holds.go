@@ -53,6 +53,7 @@ type retentionHoldsPage struct {
 	MaxReason                int
 	Previous, Next           string
 	Query, Download          string
+	DownloadCSV              string
 	Action, ReasonAction     string
 	Entries                  []retentionHold
 }
@@ -217,7 +218,7 @@ func readRetentionHolds(ctx context.Context, db interface {
 	return entries, rows.Err()
 }
 
-func (store *historyStore) retentionHoldsJSON(ctx context.Context, value string) ([]byte, error) {
+func (store *historyStore) exportRetentionHolds(ctx context.Context, value string, csv bool) ([]byte, error) {
 	term, err := parseRetentionHoldQuery(value)
 	if err != nil {
 		return nil, err
@@ -225,6 +226,9 @@ func (store *historyStore) retentionHoldsJSON(ctx context.Context, value string)
 	entries, err := readRetentionHolds(ctx, store.db, term, -1, 0)
 	if err != nil {
 		return nil, err
+	}
+	if csv {
+		return retentionHoldsCSV(entries)
 	}
 	document := struct {
 		SchemaVersion int             `json:"schema_version"`
@@ -239,13 +243,18 @@ func (store *historyStore) retentionHoldsJSON(ctx context.Context, value string)
 }
 
 func (a *app) downloadRetentionHolds(w http.ResponseWriter, r *http.Request) {
-	data, err := a.history.retentionHoldsJSON(r.Context(), r.URL.Query().Get("q"))
+	csv := strings.HasSuffix(r.URL.Path, ".csv")
+	data, err := a.history.exportRetentionHolds(r.Context(), r.URL.Query().Get("q"), csv)
 	if err != nil {
 		if errors.Is(err, errInvalidRetentionHoldQuery) {
 			http.Error(w, err.Error(), http.StatusUnprocessableEntity)
 			return
 		}
 		serverError(w, err)
+		return
+	}
+	if csv {
+		downloadAttachment(w, "protecciones-caducidad.csv", "text/csv; charset=utf-8", data)
 		return
 	}
 	downloadJSON(w, "protecciones-caducidad.json", data)
@@ -292,6 +301,7 @@ func (a *app) renderRetentionHolds(w http.ResponseWriter, r *http.Request, statu
 	view.ReasonError = reasonError
 	view.Query = term
 	view.Download = retentionHoldsURL(retentionHoldsPath+".json", term, 0)
+	view.DownloadCSV = retentionHoldsURL(retentionHoldsPath+".csv", term, 0)
 	view.Action = retentionHoldsURL(retentionHoldsPath, term, view.Page)
 	view.ReasonAction = retentionHoldsURL(retentionHoldsPath+"/motivo", term, 0)
 	view.Saved = query.Get("guardada") == "1"
