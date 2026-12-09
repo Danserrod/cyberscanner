@@ -27,6 +27,7 @@ func main() {
 	port := flag.Int("port", 8080, "puerto local; 0 elige uno libre")
 	dataDir := flag.String("data-dir", "", "carpeta del historial (por defecto, datos locales del usuario)")
 	auditHistory := flag.Bool("audit-history", false, "verificar las huellas de las evidencias del historial en JSON")
+	auditCSV := flag.Bool("audit-csv", false, "exportar el resultado de -audit-history en CSV")
 	auditLimit := flag.Int("audit-limit", 0, "máximo de discrepancias detalladas con -audit-history; 0 muestra todas")
 	backupDir := flag.String("backup-dir", "", "crear una copia SQLite y su SHA-256 en una carpeta nueva")
 	saveLocalBackup := flag.Bool("save-local-backup", false, "guardar y verificar una copia completa en Copias recuperadas")
@@ -127,6 +128,9 @@ func main() {
 	}
 	if *auditLimit < 0 || (*auditLimit > 0 && !*auditHistory) {
 		log.Fatal("Usa un límite no negativo con -audit-history.")
+	}
+	if *auditCSV && !*auditHistory {
+		log.Fatal("Usa -audit-csv junto con -audit-history.")
 	}
 	if *importJSON && len(imports) == 0 {
 		log.Fatal("Usa -import-json junto con -import-xml.")
@@ -288,7 +292,15 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-		if err := json.NewEncoder(os.Stdout).Encode(report); err != nil {
+		if *auditCSV {
+			data, err := report.csv()
+			if err != nil {
+				log.Fatal(err)
+			}
+			if _, err := os.Stdout.Write(data); err != nil {
+				log.Fatal(err)
+			}
+		} else if err := json.NewEncoder(os.Stdout).Encode(report); err != nil {
 			log.Fatal(err)
 		}
 		if report.Evidence.HasIssues() {

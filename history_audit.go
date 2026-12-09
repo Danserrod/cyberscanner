@@ -44,13 +44,22 @@ func (a *app) auditCurrentHistory(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	if r.URL.Query().Get("formato") == "json" {
+	switch r.URL.Query().Get("formato") {
+	case "json":
 		data, err := json.Marshal(report)
 		if err != nil {
 			serverError(w, err)
 			return
 		}
 		downloadJSON(w, "auditoria-evidencias.json", append(data, '\n'))
+		return
+	case "csv":
+		data, err := report.csv()
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		downloadAttachment(w, "auditoria-evidencias.csv", "text/csv; charset=utf-8", data)
 		return
 	}
 	status := http.StatusOK

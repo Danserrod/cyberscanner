@@ -389,7 +389,7 @@ def exercise_host_history_dates(candidate, root, full_csv=False):
 
 
 def exercise_candidate(candidate, root, backup_zip=None, check_inventory_csv=False, check_comparison_csv=False,
-                       check_host_csv=False, check_report_list_csv=False):
+                       check_host_csv=False, check_report_list_csv=False, check_audit_csv=False):
     data = root / "historial de prueba"
     args = ("-data-dir", str(data))
     report_xml, comparison_xml = [candidate.parent / name for name in EXAMPLES]
@@ -510,6 +510,18 @@ def exercise_candidate(candidate, root, backup_zip=None, check_inventory_csv=Fal
         require("Las huellas registradas coinciden.".encode("utf-8") in body, "La auditoría web no confirmó las huellas.")
         downloaded = request(route + "?formato=json", form={"csrf": read_csrf(page)})
         require(downloaded == audit_bytes, "La auditoría JSON del navegador difiere de la terminal.")
+        if check_audit_csv:
+            path = route + "?formato=csv"
+            require(path.encode() in page, "Falta el botón para exportar la auditoría en CSV.")
+            request(path, form={"csrf": "incorrecto"}, status=403)
+            csv_data = request(path, form={"csrf": read_csrf(page)})
+            require(csv_data == command(candidate, *args, "-audit-history", "-audit-csv", "-audit-limit", "100"),
+                    "La auditoría CSV del navegador difiere de la terminal.")
+            rows = list(csv.DictReader(io.StringIO(csv_data.decode("utf-8-sig"))))
+            require(len(rows) == 5 and all(row["tipo_fila"] == "resumen" for row in rows) and
+                    {row["resultado"]: int(row["cantidad"]) for row in rows} ==
+                    dict(result["evidence"], omitted_issues=0), "El CSV de auditoría cambió los recuentos.")
+            command(candidate, *args, "-audit-csv", status=1)
 
     saved = root / "copia del historial"
     command(candidate, *args, "-backup-dir", saved)
@@ -536,6 +548,14 @@ def exercise_candidate(candidate, root, backup_zip=None, check_inventory_csv=Fal
     limited = json.loads(command(candidate, "-data-dir", saved, "-audit-history", "-audit-limit", "1", status=1))["evidence"]
     require(limited["missing"] == limited["changed"] == limited["omitted_issues"] == len(limited["issues"]) == 1,
             "La auditoría limitada no conserva el recuento completo.")
+    if check_audit_csv:
+        encoded = command(candidate, "-data-dir", saved, "-audit-history", "-audit-csv", "-audit-limit", "1", status=1)
+        rows = list(csv.DictReader(io.StringIO(encoded.decode("utf-8-sig"))))
+        included = [row for row in rows if row["tipo_fila"] == "discrepancia"]
+        counts = {row["resultado"]: int(row["cantidad"]) for row in rows if row["tipo_fila"] == "resumen"}
+        require(counts == {name: value for name, value in limited.items() if name != "issues"} and
+                len(included) == 1 and included[0]["registro_id"] == original and included[0]["evidencia"] == "report_xml",
+                "La auditoría CSV limitada perdió recuentos o la discrepancia incluida.")
     require(sha256(data / "historial.db") == pristine_digest, "El recorrido modificó el historial de origen.")
 
 
@@ -1600,6 +1620,7 @@ def main():
         "host-csv": "cotejar el seguimiento CSV por IP y nombre",
         "host-dates": "cotejar el seguimiento por fechas UTC entre navegador y terminal",
         "host-csv-all": "cotejar el CSV de todas las observaciones del intervalo",
+        "audit-csv": "cotejar el CSV de auditoría y sus recuentos con y sin discrepancias",
         "report-host-terms": "comprobar la búsqueda indexada y su conservación en copias selectivas",
         "report-list-csv": "cotejar el CSV de informes filtrados entre navegador, terminal y archivo",
         "run-list-csv": "cotejar el CSV de ejecuciones filtradas entre navegador y terminal",
@@ -1654,7 +1675,7 @@ def main():
             if args.host_dates or args.host_csv_all:
                 exercise_host_history_dates(candidate, root, args.host_csv_all)
             exercise_candidate(candidate, root, backup_zip, args.inventory_csv, args.comparison_csv, args.host_csv,
-                               args.report_list_csv)
+                               args.report_list_csv, args.audit_csv)
             if backup_zip in ("direct", "browser"):
                 exercise_backup_rejection(candidate, root / "rechazo seguro de copias", backup_zip == "browser")
             if args.backup_receipt:
@@ -1718,6 +1739,7 @@ def main():
                       "lista_informes_csv_coincide": args.report_list_csv,
                       "lista_ejecuciones_csv_coincide": args.run_list_csv,
                       "limite_auditoria_conserva_totales": True, "auditoria_json_coincide": True,
+                      "auditoria_csv_coincide": args.audit_csv,
                       "perfil_web_y_terminal_coinciden": True, "lista_y_zip_de_ejecuciones_coinciden": True,
                       "retirada_manual": args.retention_removal or args.retention_protection or args.retention_revisions or args.retention_saved_copy,
                       "retirada_rechaza_huella_cambiada": args.retention_revisions,

@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.126 · 2026-12-09
+
+- La auditoría de evidencias se descarga en CSV. El archivo conserva los recuentos completos y distingue las discrepancias incluidas del número de detalles omitidos.
+
 ## v0.1.0-rc.125 · 2026-12-09
 
 - Protecciones guardadas exporta a CSV todas las coincidencias, con sus motivos y fechas UTC. Desde terminal se puede añadir `-retention-hold-csv` al listado y aplicar la misma búsqueda.
