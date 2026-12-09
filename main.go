@@ -50,6 +50,7 @@ func main() {
 	verifyTempDir := flag.String("verify-temp-dir", "", "carpeta temporal para leer el ZIP con -verify-backup")
 	backupEvidence := flag.Bool("backup-evidence", false, "comprobar las huellas de las evidencias al verificar o recuperar una copia")
 	backupJSON := flag.Bool("backup-json", false, "mostrar el resultado de -verify-backup como JSON")
+	backupReceipt := flag.String("backup-receipt", "", "guardar el acta JSON de -verify-backup en un archivo nuevo")
 	backupHash := flag.String("backup-sha256", "", "huella SHA-256 esperada al verificar o recuperar una copia")
 	var hostHistory hostHistoryCLIOptions
 	hostHistory.register(flag.CommandLine)
@@ -113,6 +114,9 @@ func main() {
 	}
 	if *backupJSON && *verifyBackup == "" {
 		log.Fatal("Usa -backup-json junto con -verify-backup.")
+	}
+	if *backupReceipt != "" && *verifyBackup == "" {
+		log.Fatal("Usa -backup-receipt junto con -verify-backup.")
 	}
 	if *verifyTempDir != "" && *verifyBackup == "" {
 		log.Fatal("Usa -verify-temp-dir junto con -verify-backup.")
@@ -416,6 +420,11 @@ func main() {
 			}
 			log.Fatal(err)
 		}
+		if *backupReceipt != "" {
+			if err := writeCLIJSON(ctx, os.Stdout, *backupReceipt, newBackupVerificationReceipt(details, "")); err != nil {
+				log.Fatal(err)
+			}
+		}
 		if *backupJSON {
 			document := struct {
 				SchemaVersion int `json:"schema_version"`
@@ -424,7 +433,7 @@ func main() {
 			if err := json.NewEncoder(os.Stdout).Encode(document); err != nil {
 				log.Fatal(err)
 			}
-		} else {
+		} else if *backupReceipt == "" {
 			fmt.Printf("Copia compatible e íntegra según SQLite.\nSHA-256 %s\nEsquema %d · %d informes · %d ejecuciones · %d perfiles · %s\n",
 				details.SHA256, details.HistorySchema, details.Reports, details.Runs, details.Profiles, details.Size())
 			if evidence := details.Evidence; evidence != nil {

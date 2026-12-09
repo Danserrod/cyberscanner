@@ -282,7 +282,7 @@ def exercise_backup_rejection(candidate, root, browser):
     require(final == result, "La copia original ya no coincide con la verificación inicial.")
 
 
-def exercise_backup_receipt(candidate, root):
+def exercise_backup_receipt(candidate, root, check_file=False):
     """Coteja el acta de la interfaz con la verificación de la misma copia en terminal."""
     data = root / "historial para el acta"
     root.mkdir()
@@ -305,6 +305,35 @@ def exercise_backup_receipt(candidate, root):
         require(receipt["verification"] == terminal, "El acta no coincide con la verificación de terminal.")
         timestamp = datetime.datetime.fromisoformat(receipt["verified_at_utc"])
         require(timestamp.utcoffset() == datetime.timedelta(0), "El acta no registra la hora en UTC.")
+        if check_file:
+            path = root / "acta de terminal ñ.json"
+            options = ("-verify-backup", source, "-backup-evidence", "-backup-receipt", path)
+            require(command(candidate, *options) == b"", "Guardar el acta emitió texto en la salida estándar.")
+            saved = path.read_bytes()
+            require(compare_recovery_receipts(receipt, json.loads(saved)), "El acta guardada en terminal difiere de la web.")
+            command(candidate, *options, status=1)
+            require(path.read_bytes() == saved, "Un reintento reemplazó el acta existente.")
+            structural = root / "acta solo de estructura.json"
+            details = json.loads(command(candidate, "-verify-backup", source, "-backup-receipt", structural, "-backup-json"))
+            document = json.loads(structural.read_bytes())
+            require(document["result"] == "structural_only" and details.pop("schema_version") == 1 and
+                    details == document["verification"], "El acta sin auditoría no coincide con la verificación estructural.")
+
+            damaged = root / "base ficticia con evidencia cambiada.db"
+            with zipfile.ZipFile(io.BytesIO(backup)) as archive:
+                damaged.write_bytes(archive.read("historial.db"))
+            with closing(sqlite3.connect(damaged)) as conn, conn:
+                conn.execute("UPDATE imports SET original_xml = ?", (b"Evidencia modificada para el acta",))
+            bad = root / "acta con discrepancia.json"
+            command(candidate, "-verify-backup", damaged, "-backup-evidence", "-backup-receipt", bad, status=1)
+            report = json.loads(bad.read_bytes())
+            require(report["result"] == "discrepancies" and report["verification"]["evidence"]["changed"] == 1,
+                    "El acta no conserva la discrepancia que produjo el código de error.")
+            absent = root / "sin acta tras rechazar.json"
+            command(candidate, "-backup-receipt", absent, status=1)
+            command(candidate, "-verify-backup", source, "-backup-sha256", "0" * 64, "-backup-receipt", absent, status=1)
+            require(not absent.exists() and not list(root.glob("cyberscanner-export-*.pendiente")),
+                    "Una verificación rechazada dejó un acta pendiente.")
     recoveries = data / "recuperaciones"
     require(not recoveries.exists() or not list(recoveries.iterdir()),
             "Descargar el acta abrió un historial recuperado.")
@@ -1974,6 +2003,7 @@ def main():
         "backup-zip-direct": "verificar también la recuperación directa de los ZIP",
         "backup-zip-browser": "verificar la recuperación de los ZIP desde navegador y terminal",
         "backup-receipt": "cotejar el acta web de la copia con la terminal",
+        "backup-receipt-file": "cotejar el acta guardada en terminal y conservar la salida de una discrepancia",
         "save-recovery": "guardar sin abrir y recuperar tras reiniciar",
         "export-recovery": "descargar una recuperación guardada, incluidos cambios del WAL",
         "export-recovery-cli": "cotejar el ZIP de recuperación entre navegador y terminal",
@@ -2039,8 +2069,8 @@ def main():
                                args.report_list_csv, args.audit_csv, args.retention_zip_cli)
             if backup_zip in ("direct", "browser"):
                 exercise_backup_rejection(candidate, root / "rechazo seguro de copias", backup_zip == "browser")
-            if args.backup_receipt:
-                exercise_backup_receipt(candidate, root / "acta de copia")
+            if args.backup_receipt or args.backup_receipt_file:
+                exercise_backup_receipt(candidate, root / "acta de copia", args.backup_receipt_file)
             if (args.save_recovery or args.export_recovery or args.export_recovery_cli or args.verify_recovery or args.verify_recovery_cli or
                     args.recovery_pages or args.recovery_search):
                 exercise_save_recovery(candidate, root / "guardado sin abrir", export=args.export_recovery,
@@ -2127,7 +2157,8 @@ def main():
                       "recuperacion_zip_navegador": args.backup_zip_browser,
                       "copias_danadas_rechazadas_terminal": backup_zip in ("direct", "browser"),
                       "copias_danadas_rechazadas_web": args.backup_zip_browser,
-                      "acta_de_copia_coincide_con_terminal": args.backup_receipt,
+                      "acta_de_copia_coincide_con_terminal": args.backup_receipt or args.backup_receipt_file,
+                      "acta_de_copia_guardada_desde_terminal": args.backup_receipt_file,
                       "recuperacion_guardada_sin_abrir": args.save_recovery or args.export_recovery or args.export_recovery_cli or args.verify_recovery or args.verify_recovery_cli or args.recovery_pages or args.recovery_search,
                       "recuperacion_guardada_exportada": args.export_recovery or args.export_recovery_cli or args.verify_recovery or args.verify_recovery_cli,
                       "zip_recuperado_coincide_con_terminal": args.export_recovery_cli,

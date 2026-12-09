@@ -8,7 +8,7 @@ Desde la carpeta del proyecto, con PowerShell 7 y Go instalados, ejecuta:
 go mod verify
 go test ./...
 go vet ./...
-$version = 'v0.1.0-rc.138'
+$version = 'v0.1.0-rc.139'
 pwsh -File ./scripts/package.ps1 -Version $version -OutputDirectory "./dist/paquetes/$version"
 ```
 
@@ -42,7 +42,7 @@ Si el binario viene de una carpeta compartida con VirtualBox, ejecuta las tandas
 Con Python 3.11 o posterior, pasa al verificador la carpeta que contiene ambos ZIP y su manifiesto. Ejecuta el recorrido en cada plataforma de la matriz.
 
 ```sh
-python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.138 --version v0.1.0-rc.138 --previous dist/paquetes/v0.1.0-rc.137 --previous-version v0.1.0-rc.137 --full --source .
+python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.139 --version v0.1.0-rc.139 --previous dist/paquetes/v0.1.0-rc.138 --previous-version v0.1.0-rc.138 --full --source .
 ```
 
 Coteja el candidato con la batería completa mediante `--full`. Las opciones individuales de esta sección permiten repetir una comprobación concreta junto con el recorrido básico. `--source` y la comparación con el paquete anterior necesitan las rutas correspondientes.
@@ -142,6 +142,8 @@ Con `--retention-removal`, verifica la retirada manual en un historial ficticio.
 Los modos directo y navegador incluyen dos controles negativos: una copia cuyo manifiesto no coincide con la base y otra cuya descarga quedó incompleta. La validación exige que se rechacen sin instalar un historial recuperado. También comprueba que la copia de control sigue siendo válida y no desaparece el informe del historial temporal.
 
 Con --backup-receipt se coteja el acta de verificación que descarga la interfaz con la verificación de la misma copia en la terminal, incluyendo la huella y los recuentos. También se comprueba que la descarga no abre un historial recuperado.
+
+`--backup-receipt-file` compara el documento guardado desde terminal y comprueba la conservación de un acta que informa de una discrepancia.
 
 ## Validar antes de publicar
 

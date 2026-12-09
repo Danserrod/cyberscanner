@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.139 · 2026-12-09
+
+- `-verify-backup` admite `-backup-receipt` para guardar un acta JSON con la fecha UTC, los recuentos, el resultado y la huella de una copia. También guarda el acta cuando hay discrepancias de evidencias.
+
 ## v0.1.0-rc.138 · 2026-12-09
 
 - Las copias SQLite guardadas o recuperadas sincronizan el archivo con el volumen antes de instalarlo. El manifiesto y la procedencia se sincronizan antes de que la copia aparezca en el destino.
