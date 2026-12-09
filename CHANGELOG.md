@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.153 · 2026-12-09
+
+- Copia del historial permite comprobar el índice de equipos al verificar o recuperar un archivo. En Copias recuperadas, la misma opción añade los resultados del índice a la vista y al acta JSON.
+
 ## v0.1.0-rc.152 · 2026-12-09
 
 - `-backup-check-index` comprueba también el índice de equipos con `-verify-recovery`, `-restore` y `-save-recovery`. Si hay diferencias, la recuperación se detiene antes de instalar la copia.

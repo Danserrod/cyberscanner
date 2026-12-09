@@ -979,6 +979,54 @@ def exercise_recovery_host_index(candidate, root):
             "La migración de la copia anterior no reconstruyó el índice.")
 
 
+def exercise_recovery_host_index_web(candidate, root):
+    base = "/historial/copia"
+    data = root / "historial para el índice de las copias web"
+    args = ("-data-dir", data)
+    command(candidate, *args, "-import-xml", candidate.parent / EXAMPLES[0])
+    clean = root / "índice íntegro para el navegador.zip"
+    command(candidate, *args, "-backup-zip", clean)
+    database = data / "historial.db"
+    with closing(sqlite3.connect(database)) as conn, conn:
+        term, report = conn.execute("SELECT term, report_id FROM report_host_terms ORDER BY term LIMIT 1").fetchone()
+        conn.execute("DELETE FROM report_host_terms WHERE term = ? AND report_id = ?", (term, report))
+    original = sha256(database)
+    altered = root / "índice incompleto para el navegador.zip"
+    command(candidate, *args, "-backup-zip", altered)
+    entry = json.loads(command(candidate, *args, "-save-recovery", altered))
+    recovered = data / "recuperaciones"
+    saved = recovered / entry["id"] / "historial.db"
+    before = sha256(saved)
+    with web_session(candidate, data) as request:
+        page = request(base)
+        require(page.count(b'name="comprobar_indice"') == 2, "Falta la opción de índice para el archivo o la copia guardada.")
+        form = {"csrf": read_csrf(page), "comprobar_evidencias": "1", "comprobar_indice": "1"}
+        payload = altered.read_bytes()
+        request(base + "/verificar", form=dict(form, csrf="incorrecto"), backup_zip=b"", status=403)
+        request(base + "/verificar", form=dict(form, comprobar_indice="no válido"), backup_zip=payload, status=400)
+        denied = request(base + "/verificar", form=form, backup_zip=payload, status=422)
+        require(b"Informes con diferencias</dt><dd>1</dd>" in denied and b"Huellas verificadas</dt><dd>2</dd>" in denied and
+                report.encode() in denied, "La vista no mostró la diferencia del índice y las huellas válidas.")
+        from_web = json.loads(request(base + "/verificar?formato=json", form=form, backup_zip=payload))
+        from_cli = json.loads(command(candidate, "-verify-backup", altered, "-backup-json", "-backup-evidence", "-backup-check-index", status=1))
+        require(from_web["result"] == "discrepancies" and from_cli.pop("schema_version") == 1 and
+                from_web["verification"] == from_cli, "El acta web del índice difiere de terminal.")
+        for route in ("/recuperar", "/guardar-recuperacion"):
+            rejected = request(base + route, form=form, backup_zip=payload, status=422)
+            require("La recuperación se detuvo".encode() in rejected and list(recovered.iterdir()) == [saved.parent],
+                    "La recuperación web dejó una copia con diferencias en el índice.")
+        saved_form = dict(form, copia=entry["id"])
+        route = base + "/verificar-recuperacion"
+        request(route, form=dict(saved_form, comprobar_indice="0"), status=400)
+        request(route, form=saved_form, status=422)
+        opened = json.loads(request(route + "?formato=json", form=saved_form))
+        verified = json.loads(command(candidate, *args, "-verify-recovery", entry["id"], "-backup-check-index", status=1))
+        require(compare_recovery_receipts(opened, verified), "El índice de la copia guardada difiere entre navegador y terminal.")
+        request(base + "/guardar-recuperacion", form=form, backup_zip=clean.read_bytes())
+        require(len(list(recovered.iterdir())) == 2, "El navegador no guardó la copia con el índice íntegro.")
+    require(sha256(database) == original and sha256(saved) == before, "Auditar cambió el historial o la copia guardada.")
+
+
 def exercise_backup_issue_limit(candidate, root):
     data = root / "historial para limitar actas"
     args = ("-data-dir", data)
@@ -2329,6 +2377,7 @@ def main():
         "host-index-web": "comprobar la auditoría web del índice y cotejar su descarga JSON",
         "backup-host-index": "verificar también la coherencia del índice de equipos en una copia externa",
         "recovery-host-index": "comprobar el índice de equipos al recuperar o verificar una copia guardada",
+        "recovery-host-index-web": "cotejar la comprobación opcional del índice en la interfaz y la terminal",
         "backup-issue-limit": "cotejar los totales y el límite de actas de copias con más de cien discrepancias",
         "report-host-terms": "comprobar la búsqueda indexada y su conservación en copias selectivas",
         "report-list-csv": "cotejar el CSV de informes filtrados entre navegador, terminal y archivo",
@@ -2410,6 +2459,8 @@ def main():
                 exercise_backup_host_index(candidate, root)
             if args.recovery_host_index:
                 exercise_recovery_host_index(candidate, root)
+            if args.recovery_host_index_web:
+                exercise_recovery_host_index_web(candidate, root)
             if args.backup_issue_limit:
                 exercise_backup_issue_limit(candidate, root)
             exercise_candidate(candidate, root, backup_zip, args.inventory_csv, args.comparison_csv, args.host_csv,
@@ -2492,6 +2543,7 @@ def main():
                       "auditoria_web_del_indice_de_equipos": args.host_index_web,
                       "auditoria_del_indice_de_una_copia": args.backup_host_index,
                       "auditoria_del_indice_al_recuperar": args.recovery_host_index,
+                      "auditoria_del_indice_de_copias_en_la_interfaz": args.recovery_host_index_web,
                       "limite_de_detalles_de_copias_conserva_totales": args.backup_issue_limit,
                       "reconstruccion_transaccional_de_terminos": args.host_index_rebuild or args.host_index_rebuild_from_xml,
                       "reconstruccion_desde_xml_verificado": args.host_index_rebuild_from_xml,

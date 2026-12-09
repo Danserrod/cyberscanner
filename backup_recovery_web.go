@@ -24,7 +24,10 @@ const (
 	recoveriesPerPage  = 25
 )
 
-var errInvalidEvidenceOption = errors.New("La opción de comprobar evidencias no es válida.")
+var (
+	errInvalidEvidenceOption = errors.New("La opción de comprobar evidencias no es válida.")
+	errInvalidIndexOption    = errors.New("La opción de comprobar el índice de equipos no es válida.")
+)
 var errZipUploadStorageFull = errors.New("No hay espacio suficiente en el volumen de la carpeta temporal para leer el ZIP.")
 
 type backupUpload struct {
@@ -339,7 +342,7 @@ func (a *app) showBackupVerification(w http.ResponseWriter, r *http.Request, det
 		return
 	}
 	status := http.StatusOK
-	if details.Evidence.HasIssues() {
+	if details.HasIssues() {
 		status = http.StatusUnprocessableEntity
 	}
 	a.renderBackupResult(w, r, status, "", &details, recoveryID)
@@ -357,6 +360,7 @@ func (a *app) verifyBackupInBrowser(w http.ResponseWriter, r *http.Request) {
 		details, err = verifyHistoryBackupFromReader(r.Context(), upload.data, backupVerificationOptions{
 			expectedHash:  upload.options.expectedHash,
 			checkEvidence: upload.options.checkEvidence || r.URL.Query().Get("evidencias") == "1",
+			checkIndex:    upload.options.checkIndex,
 			issueLimit:    webEvidenceIssueLimit,
 		})
 	}
@@ -402,9 +406,11 @@ func (a *app) readBackupUpload(w http.ResponseWriter, r *http.Request) *backupUp
 	extendBackupTransfer(w, true)
 	file, options, err := backupFilePart(parts)
 	if err != nil {
+		// Con la sesión validada, termina la carga acotada para entregar el error completo.
+		_, _ = io.Copy(io.Discard, contextReader{ctx: r.Context(), input: r.Body})
 		var limit *http.MaxBytesError
 		if errors.As(err, &limit) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, errInvalidBackupHash) ||
-			errors.Is(err, errInvalidEvidenceOption) {
+			errors.Is(err, errInvalidEvidenceOption) || errors.Is(err, errInvalidIndexOption) {
 			a.recoveryResult(w, r, err)
 			return nil
 		}
@@ -412,6 +418,7 @@ func (a *app) readBackupUpload(w http.ResponseWriter, r *http.Request) *backupUp
 		return nil
 	}
 	if file.FormName() != "copia" || file.FileName() == "" {
+		_, _ = io.Copy(io.Discard, contextReader{ctx: r.Context(), input: r.Body})
 		a.renderBackup(w, r, http.StatusBadRequest, "Selecciona un archivo de copia del historial.")
 		return nil
 	}
@@ -444,17 +451,34 @@ func backupFilePart(parts *multipart.Reader) (*multipart.Part, restoreOptions, e
 		}
 	}
 	if part.FormName() == "comprobar_evidencias" {
-		raw, err := io.ReadAll(io.LimitReader(part, 2))
-		if err != nil {
+		if err := readBackupCheckbox(part, errInvalidEvidenceOption); err != nil {
 			return nil, options, err
-		}
-		if string(raw) != "1" || part.FileName() != "" {
-			return nil, options, errInvalidEvidenceOption
 		}
 		options.checkEvidence = true
 		part, err = parts.NextPart()
+		if err != nil {
+			return nil, options, err
+		}
+	}
+	if part.FormName() == "comprobar_indice" {
+		if err := readBackupCheckbox(part, errInvalidIndexOption); err != nil {
+			return nil, options, err
+		}
+		options.checkIndex = true
+		part, err = parts.NextPart()
 	}
 	return part, options, err
+}
+
+func readBackupCheckbox(part *multipart.Part, invalid error) error {
+	value, err := io.ReadAll(io.LimitReader(part, 2))
+	if err != nil {
+		return err
+	}
+	if string(value) != "1" || part.FileName() != "" {
+		return invalid
+	}
+	return nil
 }
 
 func (a *app) openRecoveredHistory(w http.ResponseWriter, r *http.Request) {
@@ -500,9 +524,14 @@ func (a *app) verifyRecoveredHistory(w http.ResponseWriter, r *http.Request) {
 	if !a.checkForm(w, r) {
 		return
 	}
+	index := r.PostForm["comprobar_indice"]
+	if len(index) > 0 && (len(index) != 1 || index[0] != "1") {
+		a.recoveryResult(w, r, errInvalidIndexOption)
+		return
+	}
 	extendBackupTransfer(w, false)
 	id := r.PostForm.Get("copia")
-	verified, err := a.recovery.verify(r.Context(), id, backupVerificationOptions{issueLimit: webEvidenceIssueLimit})
+	verified, err := a.recovery.verify(r.Context(), id, backupVerificationOptions{checkIndex: len(index) != 0, issueLimit: webEvidenceIssueLimit})
 	if err != nil {
 		a.snapshotRecoveryError(w, r, err)
 		return
@@ -557,7 +586,7 @@ func (a *app) recoveryResult(w http.ResponseWriter, r *http.Request, err error) 
 		a.renderBackup(w, r, http.StatusRequestEntityTooLarge, "La carga supera 256 MiB. Usa la opción de terminal para abrir esta copia.")
 	case errors.Is(err, io.ErrUnexpectedEOF):
 		a.renderBackup(w, r, http.StatusBadRequest, "La carga de la copia quedó incompleta. Selecciona el archivo y vuelve a intentarlo.")
-	case errors.Is(err, errInvalidEvidenceOption), errors.Is(err, errInvalidRecoveryLabel), errors.Is(err, errInvalidRecoveryQuery):
+	case errors.Is(err, errInvalidEvidenceOption), errors.Is(err, errInvalidIndexOption), errors.Is(err, errInvalidRecoveryLabel), errors.Is(err, errInvalidRecoveryQuery):
 		a.renderBackup(w, r, http.StatusBadRequest, err.Error())
 	case errors.As(err, &verificationError):
 		a.renderBackupResult(w, r, http.StatusUnprocessableEntity, err.Error(), &verificationError.verification, "")

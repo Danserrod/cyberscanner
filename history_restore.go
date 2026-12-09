@@ -24,14 +24,15 @@ var (
 )
 
 type backupVerification struct {
-	HistorySchema int                  `json:"history_schema_version"`
-	Reports       int                  `json:"reports"`
-	Runs          int                  `json:"scan_runs"`
-	Profiles      int                  `json:"profiles"`
-	Bytes         int64                `json:"bytes"`
-	SHA256        string               `json:"sha256"`
-	Evidence      *backupEvidenceCheck `json:"evidence,omitempty"`
-	HostIndex     *hostIndexAudit      `json:"host_index,omitempty"`
+	HistorySchema    int                  `json:"history_schema_version"`
+	Reports          int                  `json:"reports"`
+	Runs             int                  `json:"scan_runs"`
+	Profiles         int                  `json:"profiles"`
+	Bytes            int64                `json:"bytes"`
+	SHA256           string               `json:"sha256"`
+	Evidence         *backupEvidenceCheck `json:"evidence,omitempty"`
+	HostIndex        *hostIndexAudit      `json:"host_index,omitempty"`
+	IndexUnavailable bool                 `json:"-"`
 }
 
 func (result backupVerification) Size() string { return formatByteSize(result.Bytes) }
@@ -323,7 +324,10 @@ func inspectBackupContents(ctx context.Context, file string, details *backupVeri
 		}
 		details.Evidence = audit
 	}
-	if options.checkIndex && details.HistorySchema >= 18 {
+	if options.checkIndex && details.HistorySchema < 18 {
+		details.IndexUnavailable = true
+	}
+	if options.checkIndex && !details.IndexUnavailable {
 		db, err := sql.Open("sqlite", historyBackupDSN(file))
 		if err != nil {
 			return err
