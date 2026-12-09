@@ -388,6 +388,29 @@ def exercise_host_history_dates(candidate, root, full_csv=False):
         command(candidate, *args, "-host-history", "192.0.2.20", "-host-from", "2026-02-31", status=1)
 
 
+def exercise_competing_exports(candidate, root):
+    data = root / "historial para exportaciones"
+    args = ("-data-dir", data)
+    sample = candidate.parent / EXAMPLES[0]
+    original, = json.loads(command(candidate, *args, "-import-xml", sample, "-import-json"))["reports"]
+    options = (("-report-json", original["id"]), ("-report-csv", original["id"]))
+    expected = [command(candidate, *args, *mode) for mode in options]
+    with ThreadPoolExecutor(2) as pool:
+        for index in range(8):
+            output = root / f"exportacion-{index}.dat"
+            barrier = threading.Barrier(2)
+
+            def export(mode):
+                barrier.wait(timeout=5)
+                return subprocess.run([candidate, *args, *mode, "-report-out", output], capture_output=True, timeout=20).returncode
+
+            pending = [pool.submit(export, mode) for mode in options]
+            outcomes = [job.result(timeout=25) for job in pending]
+            require(sorted(outcomes) == [0, 1] and output.read_bytes() == expected[outcomes.index(0)],
+                    "Las dos exportaciones no conservaron un único resultado completo.")
+    require(not list(root.glob("cyberscanner-export-*.pendiente")), "La exportación dejó un archivo pendiente.")
+
+
 def exercise_candidate(candidate, root, backup_zip=None, check_inventory_csv=False, check_comparison_csv=False,
                        check_host_csv=False, check_report_list_csv=False, check_audit_csv=False):
     data = root / "historial de prueba"
@@ -1621,6 +1644,7 @@ def main():
         "host-dates": "cotejar el seguimiento por fechas UTC entre navegador y terminal",
         "host-csv-all": "cotejar el CSV de todas las observaciones del intervalo",
         "audit-csv": "cotejar el CSV de auditoría y sus recuentos con y sin discrepancias",
+        "atomic-exports": "comprobar dos exportaciones que compiten por el mismo destino",
         "report-host-terms": "comprobar la búsqueda indexada y su conservación en copias selectivas",
         "report-list-csv": "cotejar el CSV de informes filtrados entre navegador, terminal y archivo",
         "run-list-csv": "cotejar el CSV de ejecuciones filtradas entre navegador y terminal",
@@ -1674,6 +1698,8 @@ def main():
                 exercise_report_host_terms(candidate, root)
             if args.host_dates or args.host_csv_all:
                 exercise_host_history_dates(candidate, root, args.host_csv_all)
+            if args.atomic_exports:
+                exercise_competing_exports(candidate, root)
             exercise_candidate(candidate, root, backup_zip, args.inventory_csv, args.comparison_csv, args.host_csv,
                                args.report_list_csv, args.audit_csv)
             if backup_zip in ("direct", "browser"):
@@ -1740,6 +1766,7 @@ def main():
                       "lista_ejecuciones_csv_coincide": args.run_list_csv,
                       "limite_auditoria_conserva_totales": True, "auditoria_json_coincide": True,
                       "auditoria_csv_coincide": args.audit_csv,
+                      "exportaciones_atomicas": args.atomic_exports,
                       "perfil_web_y_terminal_coinciden": True, "lista_y_zip_de_ejecuciones_coinciden": True,
                       "retirada_manual": args.retention_removal or args.retention_protection or args.retention_revisions or args.retention_saved_copy,
                       "retirada_rechaza_huella_cambiada": args.retention_revisions,

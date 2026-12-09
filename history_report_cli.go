@@ -108,7 +108,7 @@ func (options historyCLIOptions) write(ctx context.Context, output io.Writer, di
 		if err != nil {
 			return err
 		}
-		return writeCLIExport(output, options.OutputPath, data)
+		return writeCLIExport(ctx, output, options.OutputPath, data)
 	}
 
 	comparison, err := store.compareStoredReports(ctx, options.Base, options.Current, target)
@@ -127,7 +127,7 @@ func (options historyCLIOptions) write(ctx context.Context, output io.Writer, di
 		if err != nil {
 			return err
 		}
-		return writeCLIExport(output, options.OutputPath, data)
+		return writeCLIExport(ctx, output, options.OutputPath, data)
 	}
 	data, err := comparisonJSON(comparison.Base, comparison.Current, comparison.Result, target)
 	if err != nil {
@@ -171,7 +171,7 @@ func (options historyCLIOptions) writeReportList(ctx context.Context, output io.
 		if err != nil {
 			return err
 		}
-		return writeCLIExport(output, options.OutputPath, data)
+		return writeCLIExport(ctx, output, options.OutputPath, data)
 	}
 	document, err := store.reportListDocument(ctx, filter, page)
 	if err != nil {

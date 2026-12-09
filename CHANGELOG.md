@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.127 · 2026-12-09
+
+- Los archivos de exportación de terminal aparecen en su destino una vez completos. Si la escritura se interrumpe o dos exportaciones compiten por la misma ruta, CyberScanner conserva el archivo existente.
+
 ## v0.1.0-rc.126 · 2026-12-09
 
 - La auditoría de evidencias se descarga en CSV. El archivo conserva los recuentos completos y distingue las discrepancias incluidas del número de detalles omitidos.

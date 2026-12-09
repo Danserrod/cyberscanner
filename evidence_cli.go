@@ -45,7 +45,7 @@ func (options evidenceCLIOptions) write(ctx context.Context, output io.Writer, d
 	if err != nil {
 		return false, err
 	}
-	err = writeCLIExport(output, options.OutputPath, archive)
+	err = writeCLIExport(ctx, output, options.OutputPath, archive)
 	return err == nil, err
 }
 
@@ -71,23 +71,6 @@ func (options evidenceCLIOptions) archive(ctx context.Context, history *historyS
 		return nil, err
 	}
 	return createEvidenceZip(evidence, options.IncludeDiagnostic)
-}
-
-func writeCLIExport(output io.Writer, path string, data []byte) error {
-	if path == "" {
-		_, err := output.Write(data)
-		return err
-	}
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return err
-	}
-	_, writeErr := file.Write(data)
-	if err := errors.Join(writeErr, file.Close()); err != nil {
-		_ = removeBackupFile(path)
-		return err
-	}
-	return nil
 }
 
 func verifyEvidenceFile(ctx context.Context, output io.Writer, path string) (bool, error) {

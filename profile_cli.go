@@ -71,5 +71,5 @@ func (options profileCLIOptions) write(ctx context.Context, output io.Writer, di
 	if err != nil {
 		return err
 	}
-	return writeCLIExport(output, options.OutputPath, data)
+	return writeCLIExport(ctx, output, options.OutputPath, data)
 }
