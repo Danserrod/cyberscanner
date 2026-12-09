@@ -502,7 +502,7 @@ func (a *app) verifyRecoveredHistory(w http.ResponseWriter, r *http.Request) {
 	}
 	extendBackupTransfer(w, false)
 	id := r.PostForm.Get("copia")
-	verified, err := a.recovery.verify(r.Context(), id)
+	verified, err := a.recovery.verify(r.Context(), id, webEvidenceIssueLimit)
 	if err != nil {
 		a.snapshotRecoveryError(w, r, err)
 		return

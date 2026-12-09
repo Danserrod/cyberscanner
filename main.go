@@ -53,6 +53,7 @@ func main() {
 	verifyTempDir := flag.String("verify-temp-dir", "", "carpeta temporal para leer el ZIP con -verify-backup")
 	backupEvidence := flag.Bool("backup-evidence", false, "comprobar las huellas de las evidencias al verificar o recuperar una copia")
 	backupCheckIndex := flag.Bool("backup-check-index", false, "comprobar también el índice de equipos con -verify-backup")
+	backupLimit := flag.Int("backup-limit", 0, "máximo de discrepancias por comprobación de una copia; 0 muestra todas")
 	backupJSON := flag.Bool("backup-json", false, "mostrar el resultado de -verify-backup como JSON")
 	backupReceipt := flag.String("backup-receipt", "", "guardar el acta JSON de -verify-backup en un archivo nuevo")
 	backupHash := flag.String("backup-sha256", "", "huella SHA-256 esperada al verificar o recuperar una copia")
@@ -102,6 +103,12 @@ func main() {
 	importJSON := flag.Bool("import-json", false, "mostrar los informes guardados por -import-xml como JSON")
 	showVersion := flag.Bool("version", false, "mostrar la versión y salir")
 	flag.Parse()
+	backupLimitProvided := false
+	flag.Visit(func(option *flag.Flag) {
+		if option.Name == "backup-limit" {
+			backupLimitProvided = true
+		}
+	})
 	if flag.NArg() != 0 {
 		log.Fatal("Las opciones se indican con un guion. Consulta -help.")
 	}
@@ -123,6 +130,9 @@ func main() {
 	}
 	if *backupCheckIndex && *verifyBackup == "" {
 		log.Fatal("Usa -backup-check-index junto con -verify-backup.")
+	}
+	if *backupLimit < 0 || (backupLimitProvided && *verifyBackup == "" && *verifyRecovery == "") {
+		log.Fatal("Usa un límite no negativo con -verify-backup o -verify-recovery.")
 	}
 	if *backupReceipt != "" && *verifyBackup == "" {
 		log.Fatal("Usa -backup-receipt junto con -verify-backup.")
@@ -230,7 +240,11 @@ func main() {
 	}
 	if *verifyRecovery != "" {
 		recovery := browserRecovery{root: filepath.Join(*dataDir, "recuperaciones")}
-		details, err := recovery.verify(ctx, *verifyRecovery)
+		limit := webEvidenceIssueLimit
+		if backupLimitProvided {
+			limit = *backupLimit
+		}
+		details, err := recovery.verify(ctx, *verifyRecovery, limit)
 		if err != nil {
 			if errors.Is(err, context.Canceled) {
 				log.Fatal("Verificación cancelada.")
@@ -443,7 +457,7 @@ func main() {
 	if *verifyBackup != "" {
 		details, err := verifyHistoryBackupWithOptions(ctx, *verifyBackup, backupVerificationOptions{
 			expectedHash: expectedHash, checkEvidence: *backupEvidence, temporaryDir: *verifyTempDir,
-			checkIndex: *backupCheckIndex,
+			checkIndex: *backupCheckIndex, issueLimit: *backupLimit,
 		})
 		if err != nil {
 			if errors.Is(err, context.Canceled) {

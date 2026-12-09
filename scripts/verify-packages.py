@@ -901,6 +901,33 @@ def exercise_backup_host_index(candidate, root):
             "El acta perdió la diferencia del índice o cambió la copia.")
 
 
+def exercise_backup_issue_limit(candidate, root):
+    data = root / "historial para limitar actas"
+    args = ("-data-dir", data)
+    sample = candidate.parent / EXAMPLES[0]
+    for _ in range(7):
+        command(candidate, *args, *(("-import-xml", sample) * 8))
+    entry = json.loads(command(candidate, *args, "-save-local-backup"))
+    saved = data / "recuperaciones" / entry["id"] / "historial.db"
+    with closing(sqlite3.connect(saved)) as conn, conn:
+        conn.execute("UPDATE imports SET original_xml = ?, report_html = ?", (b"XML de prueba cambiado", b"HTML de prueba cambiado"))
+    before = sha256(saved)
+    recovery = (*args, "-verify-recovery", entry["id"])
+    verify = ("-verify-backup", saved, "-backup-evidence", "-backup-json")
+    complete = json.loads(command(candidate, *verify, status=1))["evidence"]
+    require(complete["changed"] == len(complete["issues"]) == 112, "La copia de prueba no contiene las 112 diferencias previstas.")
+    for flags, base, n in ((verify, "archivo", 1), (recovery, "recuperada", 1), (recovery, "recuperada", 100),
+                           (recovery, "recuperada", 0)):
+        limit = () if n == 100 else ("-backup-limit", str(n))
+        document = json.loads(command(candidate, *flags, *limit, status=1))
+        evidence = document["evidence"] if base == "archivo" else document["verification"]["evidence"]
+        expected = complete if n == 0 else dict(complete, issues=complete["issues"][:n], omitted_issues=112-n)
+        require(evidence == expected, "Limitar el acta cambió los totales o la selección de diferencias.")
+    command(candidate, *verify, "-backup-limit", "-1", status=1)
+    command(candidate, *args, "-backup-limit", "0", status=1)
+    require(sha256(saved) == before, "Consultar el acta modificó la copia recuperada.")
+
+
 def exercise_candidate(candidate, root, backup_zip=None, check_inventory_csv=False, check_comparison_csv=False,
                        check_host_csv=False, check_report_list_csv=False, check_audit_csv=False, check_retention_zip=False):
     data = root / "historial de prueba"
@@ -2204,6 +2231,7 @@ def main():
         "host-index-rebuild-from-xml": "restaurar también los metadatos del seguimiento desde los XML verificados",
         "host-index-web": "comprobar la auditoría web del índice y cotejar su descarga JSON",
         "backup-host-index": "verificar también la coherencia del índice de equipos en una copia externa",
+        "backup-issue-limit": "cotejar los totales y el límite de actas de copias con más de cien discrepancias",
         "report-host-terms": "comprobar la búsqueda indexada y su conservación en copias selectivas",
         "report-list-csv": "cotejar el CSV de informes filtrados entre navegador, terminal y archivo",
         "run-list-csv": "cotejar el CSV de ejecuciones filtradas entre navegador y terminal",
@@ -2282,6 +2310,8 @@ def main():
                                           args.host_index_rebuild_from_xml, args.host_index_web)
             if args.backup_host_index:
                 exercise_backup_host_index(candidate, root)
+            if args.backup_issue_limit:
+                exercise_backup_issue_limit(candidate, root)
             exercise_candidate(candidate, root, backup_zip, args.inventory_csv, args.comparison_csv, args.host_csv,
                                args.report_list_csv, args.audit_csv, args.retention_zip_cli)
             if backup_zip in ("direct", "browser"):
@@ -2361,6 +2391,7 @@ def main():
                       "auditoria_de_terminos_de_equipos": args.host_index_audit or args.host_index_rebuild or args.host_index_rebuild_from_xml or args.host_index_web,
                       "auditoria_web_del_indice_de_equipos": args.host_index_web,
                       "auditoria_del_indice_de_una_copia": args.backup_host_index,
+                      "limite_de_detalles_de_copias_conserva_totales": args.backup_issue_limit,
                       "reconstruccion_transaccional_de_terminos": args.host_index_rebuild or args.host_index_rebuild_from_xml,
                       "reconstruccion_desde_xml_verificado": args.host_index_rebuild_from_xml,
                       "perfil_web_y_terminal_coinciden": True, "lista_y_zip_de_ejecuciones_coinciden": True,

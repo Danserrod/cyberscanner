@@ -19,6 +19,11 @@ Actualizado el 9 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.148
+
+- `-backup-limit` permite elegir cuánto detalle guardan las actas de verificación de una copia externa o recuperada. Se conservan los totales y el código de salida cuando hay discrepancias.
+- Pasaron seis tandas en Windows y Kali, con 112 y 111 pruebas por tanda. Se cotejaron actas con 112 diferencias ficticias, con límite y con el detalle completo. Los ZIP y su manifiesto se reprodujeron con caché vacía.
+
 ### Candidato local rc.147
 
 - `-verify-backup -backup-check-index` verifica el índice de equipos de una copia de esquema 18 o posterior. El acta separa las diferencias del índice de las comprobaciones de huellas.

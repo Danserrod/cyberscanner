@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.148 · 2026-12-09
+
+- `-backup-limit` permite elegir cuánto detalle incluyen las actas de `-verify-backup` y `-verify-recovery`. Mantiene los totales y permite solicitar todas las discrepancias de una recuperación guardada.
+
 ## v0.1.0-rc.147 · 2026-12-09
 
 - `-verify-backup -backup-check-index` comprueba también la coherencia del índice de equipos de una copia y guarda sus diferencias en el acta cuando se solicita.

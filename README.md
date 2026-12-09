@@ -134,6 +134,8 @@ Con `-backup-receipt ACTA.json` puedes guardar la fecha UTC, el resultado y la h
 
 Añade `-backup-check-index` a `-verify-backup` para cotejar también el índice de equipos de la copia con los metadatos que contiene. El resultado distingue las diferencias del índice de las huellas de evidencias. La opción se aplica a las copias con esquema 18 o posterior.
 
+Con `-backup-limit N` puedes fijar cuántas discrepancias detalla cada comprobación al usar `-verify-backup` o `-verify-recovery`. Se conservan todos los totales. Usa `-backup-limit 0` para incluir el detalle completo. De forma predeterminada, `-verify-recovery` incluye las primeras 100 discrepancias.
+
 Si solo quieres dejar la copia preparada, usa **Recuperar sin abrir**. CyberScanner aplica la misma comprobación y guarda la base en una carpeta nueva, pero no inicia una sesión. La copia aparece en **Copias recuperadas** y sigue disponible tras reiniciar. Puedes pulsar **Abrir** ahí cuando quieras consultarla. El historial actual no se sustituye. Si no quieres guardar otra base, usa **Verificar copia**.
 
 Desde **Copias recuperadas**, usa **Descargar ZIP** para guardar fuera de CyberScanner una instantánea del historial recuperado, con sus cambios confirmados y un manifiesto SHA-256. La descarga genera una huella para la instantánea. La huella que aparece en **Copia de origen** corresponde al archivo que cargaste al recuperar.
