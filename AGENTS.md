@@ -19,6 +19,12 @@ Actualizado el 9 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.141
+
+- `-list-reports -report-out` guarda el JSON por filas y conserva el formato de la salida de terminal. El archivo queda disponible al completarse la consulta.
+- El JSON de 480.000 informes ficticios coincidió byte a byte. El mayor heap observado pasó de 191 a 3 MiB en Windows y de 191 a 4 MiB en Kali. En la primera medición de Kali el guardado con confirmación tardó 6,74 s, frente a 4,52 s al redirigir la salida en rc.140.
+- Pasaron seis tandas en Windows y Kali, con 112 y 111 pruebas por tanda. Se comprobaron los listados filtrados, la paginación y la retirada del archivo temporal si falla una consulta. Se reprodujeron ambos ZIP y el manifiesto con caché vacía.
+
 ### Candidato local rc.140
 
 - `-report-xml` y `-report-html` exportan los originales con las comprobaciones de la descarga web. `-report-out` admite también comparaciones en JSON.

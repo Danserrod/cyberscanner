@@ -91,8 +91,8 @@ func (options historyCLIOptions) write(ctx context.Context, output io.Writer, di
 	if options.ComparePDF && options.CompareCSV {
 		return errors.New("Usa -compare-pdf y -compare-csv en comandos separados.")
 	}
-	if options.OutputPath != "" && exportID == "" && !options.comparisonRequested() && !options.ListCSV {
-		return errors.New("Usa -report-out para exportar un informe, una comparación o la lista de informes en CSV.")
+	if options.OutputPath != "" && exportID == "" && !options.comparisonRequested() && !options.List {
+		return errors.New("Usa -report-out para exportar un informe, una comparación o la lista de informes.")
 	}
 	if options.comparisonRequested() && (options.Base == "" || options.Current == "" || options.Base == options.Current) {
 		return errors.New("Indica dos informes diferentes con -compare-base y -compare-with.")
@@ -160,6 +160,8 @@ type historyReportListDocument struct {
 	Pagination    *reportListPagination   `json:"pagination,omitempty"`
 }
 
+const reportListSchemaVersion = 1
+
 func (options historyCLIOptions) writeReportList(ctx context.Context, output io.Writer, store *historyStore) error {
 	query := url.Values{"q": {options.Query}, "desde": {options.From}, "hasta": {options.To}, "puertos": {options.Ports}}
 	if options.BySize {
@@ -176,16 +178,20 @@ func (options historyCLIOptions) writeReportList(ctx context.Context, output io.
 			return err
 		}
 	}
-	if options.ListCSV {
-		if options.OutputPath != "" {
-			return writeNewExportFile(ctx, options.OutputPath, func(destination io.Writer) error {
-				buffer := bufio.NewWriterSize(destination, 64*1024)
-				if err := store.writeReportListCSV(ctx, buffer, filter, page); err != nil {
-					return err
-				}
-				return buffer.Flush()
-			})
+	if options.OutputPath != "" {
+		write := store.writeReportListJSON
+		if options.ListCSV {
+			write = store.writeReportListCSV
 		}
+		return writeNewExportFile(ctx, options.OutputPath, func(destination io.Writer) error {
+			buffer := bufio.NewWriterSize(destination, 64*1024)
+			if err := write(ctx, buffer, filter, page); err != nil {
+				return err
+			}
+			return buffer.Flush()
+		})
+	}
+	if options.ListCSV {
 		data, err := store.reportListCSV(ctx, filter, page)
 		if err != nil {
 			return err
@@ -200,13 +206,45 @@ func (options historyCLIOptions) writeReportList(ctx context.Context, output io.
 }
 
 func (store *historyStore) reportListDocument(ctx context.Context, filter historyFilter, page int) (historyReportListDocument, error) {
-	document := historyReportListDocument{SchemaVersion: 1, Reports: []historyReportListItem{}}
+	document := historyReportListDocument{SchemaVersion: reportListSchemaVersion, Reports: []historyReportListItem{}}
 	pagination, err := store.visitReportList(ctx, filter, page, func(item historyReportListItem) error {
 		document.Reports = append(document.Reports, item)
 		return nil
 	})
 	document.Pagination = pagination
 	return document, err
+}
+
+func (store *historyStore) writeReportListJSON(ctx context.Context, output io.Writer, filter historyFilter, page int) error {
+	if _, err := fmt.Fprintf(output, `{"schema_version":%d,"reports":[`, reportListSchemaVersion); err != nil {
+		return err
+	}
+	separator := ""
+	pagination, err := store.visitReportList(ctx, filter, page, func(item historyReportListItem) error {
+		data, err := json.Marshal(item)
+		if err != nil {
+			return err
+		}
+		if _, err := io.WriteString(output, separator); err != nil {
+			return err
+		}
+		separator = ","
+		_, err = output.Write(data)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	if pagination == nil {
+		_, err := io.WriteString(output, "]}\n")
+		return err
+	}
+	metadata, err := json.Marshal(pagination)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(output, `],"pagination":%s}`+"\n", metadata)
+	return err
 }
 
 func (store *historyStore) visitReportList(ctx context.Context, filter historyFilter, page int, visit func(historyReportListItem) error) (*reportListPagination, error) {

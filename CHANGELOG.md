@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.141 · 2026-12-09
+
+- `-list-reports -report-out` guarda un listado JSON de forma incremental, con todos los filtros y la paginación solicitada. El archivo queda disponible al completarse la consulta.
+
 ## v0.1.0-rc.140 · 2026-12-09
 
 - `-report-xml` y `-report-html` exportan desde terminal los archivos guardados de un informe. `-report-out` permite guardar también la comparación en JSON.

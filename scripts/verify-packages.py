@@ -741,6 +741,35 @@ def exercise_report_file_exports(candidate, root):
             "Un informe rechazado dejó un destino incompleto.")
 
 
+def exercise_report_list_file(candidate, root):
+    data = root / "historial para listado de informes JSON"
+    args = ("-data-dir", data)
+    names = tuple(value for name in EXAMPLES for value in ("-import-xml", candidate.parent / name))
+    for _ in range(4):
+        command(candidate, *args, *(names * 4))
+    options = (*args, "-list-reports")
+    cases = (
+        ((), 32),
+        (("-report-page", "2", "-report-sort-size"), 7),
+        (("-report-query", EXAMPLES[1]), 16),
+        (("-report-query", "filtro sin coincidencias", "-report-page", "1"), 0),
+    )
+    for index, (filters, count) in enumerate(cases):
+        target = root / f"listado {index}.json"
+        expected = command(candidate, *options, *filters)
+        require(len(json.loads(expected)["reports"]) == count, "El historial de prueba no contiene las filas esperadas.")
+        require(command(candidate, *options, *filters, "-report-out", target) == b"" and target.read_bytes() == expected,
+                "El listado JSON guardado cambió el documento de terminal.")
+        command(candidate, *options, *filters, "-report-out", target, status=1)
+        require(target.read_bytes() == expected, "Guardar de nuevo reemplazó el listado anterior.")
+    absent = root / "listado incompleto.json"
+    with closing(sqlite3.connect(data / "historial.db")) as conn, conn:
+        conn.execute("UPDATE imports SET imported_at = 'fecha de prueba ilegible' WHERE rowid = (SELECT min(rowid) FROM imports)")
+    command(candidate, *options, "-report-sort-size", "-report-out", absent, status=1)
+    require(not absent.exists() and not list(root.glob("cyberscanner-export-*.pendiente")),
+            "Una fecha no legible dejó un listado a medio escribir.")
+
+
 def exercise_candidate(candidate, root, backup_zip=None, check_inventory_csv=False, check_comparison_csv=False,
                        check_host_csv=False, check_report_list_csv=False, check_audit_csv=False, check_retention_zip=False):
     data = root / "historial de prueba"
@@ -2038,6 +2067,7 @@ def main():
         "verify-temp-dir": "verificar un ZIP cuando la carpeta temporal del sistema falta y retirar los temporales",
         "save-recovery-cli": "registrar tres formatos de copia externa en Copias recuperadas sin abrir sesión",
         "report-original-files": "cotejar el XML, el HTML y la comparación JSON guardados desde terminal",
+        "report-list-json-file": "cotejar la lista JSON completa, paginada o filtrada guardada en disco",
         "report-host-terms": "comprobar la búsqueda indexada y su conservación en copias selectivas",
         "report-list-csv": "cotejar el CSV de informes filtrados entre navegador, terminal y archivo",
         "run-list-csv": "cotejar el CSV de ejecuciones filtradas entre navegador y terminal",
@@ -2109,6 +2139,8 @@ def main():
                 exercise_save_external_recovery(candidate, root)
             if args.report_original_files:
                 exercise_report_file_exports(candidate, root)
+            if args.report_list_json_file:
+                exercise_report_list_file(candidate, root)
             exercise_candidate(candidate, root, backup_zip, args.inventory_csv, args.comparison_csv, args.host_csv,
                                args.report_list_csv, args.audit_csv, args.retention_zip_cli)
             if backup_zip in ("direct", "browser"):
@@ -2184,6 +2216,7 @@ def main():
                       "verificacion_zip_en_otra_carpeta_temporal": args.verify_temp_dir,
                       "registro_de_copias_externas_desde_terminal": args.save_recovery_cli,
                       "archivos_originales_y_comparacion_guardados": args.report_original_files,
+                      "lista_json_de_informes_guardada": args.report_list_json_file,
                       "perfil_web_y_terminal_coinciden": True, "lista_y_zip_de_ejecuciones_coinciden": True,
                       "retirada_manual": args.retention_removal or args.retention_protection or args.retention_revisions or args.retention_saved_copy,
                       "retirada_rechaza_huella_cambiada": args.retention_revisions,
