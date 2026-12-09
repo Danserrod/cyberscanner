@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.144 · 2026-12-09
+
+- `-rebuild-host-index-from-xml` recupera los metadatos de seguimiento con los XML originales cuyas huellas coinciden. El índice y los metadatos se guardan en la misma transacción.
+
 ## v0.1.0-rc.143 · 2026-12-09
 
 - `-rebuild-host-index` reconstruye en una transacción los términos del seguimiento a partir de los metadatos guardados y devuelve los recuentos en JSON.

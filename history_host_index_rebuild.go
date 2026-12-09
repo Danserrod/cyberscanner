@@ -10,12 +10,13 @@ import (
 )
 
 type hostIndexRebuild struct {
-	SchemaVersion  int `json:"schema_version"`
-	ReportsIndexed int `json:"reports_indexed"`
-	TermsIndexed   int `json:"terms_indexed"`
+	SchemaVersion     int `json:"schema_version"`
+	ReportsIndexed    int `json:"reports_indexed"`
+	TermsIndexed      int `json:"terms_indexed"`
+	RefreshedMetadata int `json:"refreshed_metadata,omitempty"`
 }
 
-func rebuildHostIndex(ctx context.Context, directory string) (hostIndexRebuild, error) {
+func rebuildHostIndex(ctx context.Context, directory string, fromEvidence bool) (hostIndexRebuild, error) {
 	result := hostIndexRebuild{SchemaVersion: 1}
 	path, err := filepath.Abs(filepath.Join(directory, historyFilename))
 	if err != nil {
@@ -45,29 +46,77 @@ func rebuildHostIndex(ctx context.Context, directory string) (hostIndexRebuild, 
 	if _, err := tx.ExecContext(ctx, "DELETE FROM report_host_terms"); err != nil {
 		return result, err
 	}
-	rows, err := tx.QueryContext(ctx, "SELECT id, host_search FROM imports ORDER BY id")
+	if fromEvidence {
+		result.ReportsIndexed, result.RefreshedMetadata, err = rebuildHostTermsFromEvidence(ctx, tx)
+	} else {
+		result.ReportsIndexed, err = rebuildCachedHostTerms(ctx, tx)
+	}
 	if err != nil {
-		return result, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id, search string
-		if err := rows.Scan(&id, &search); err != nil {
-			return result, err
-		}
-		if !utf8.ValidString(search) {
-			return result, fmt.Errorf("Los términos guardados del informe %s contienen texto ilegible.", id)
-		}
-		if err := saveReportHostTerms(ctx, tx, id, search); err != nil {
-			return result, err
-		}
-		result.ReportsIndexed++
-	}
-	if err := rows.Err(); err != nil {
 		return result, err
 	}
 	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM report_host_terms").Scan(&result.TermsIndexed); err != nil {
 		return result, err
 	}
 	return result, tx.Commit()
+}
+
+func rebuildCachedHostTerms(ctx context.Context, tx *sql.Tx) (int, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT id, host_search FROM imports ORDER BY id")
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	count := 0
+	for rows.Next() {
+		var id, search string
+		if err := rows.Scan(&id, &search); err != nil {
+			return 0, err
+		}
+		if !utf8.ValidString(search) {
+			return 0, fmt.Errorf("Los términos guardados del informe %s contienen texto ilegible.", id)
+		}
+		if err := saveReportHostTerms(ctx, tx, id, search); err != nil {
+			return 0, err
+		}
+		count++
+	}
+	return count, rows.Err()
+}
+
+func rebuildHostTermsFromEvidence(ctx context.Context, tx *sql.Tx) (count, refreshed int, err error) {
+	read, err := tx.PrepareContext(ctx, `SELECT id, host_search, xml_sha256,
+		CASE WHEN octet_length(original_xml) <= ?2 THEN original_xml END
+		FROM imports WHERE id > ?1 ORDER BY id LIMIT 1`)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer read.Close()
+	var after string
+	for {
+		var id, search, digest string
+		var original []byte
+		err := read.QueryRowContext(ctx, after, maxXMLSize).Scan(&id, &search, &digest, &original)
+		if errors.Is(err, sql.ErrNoRows) {
+			return count, refreshed, nil
+		}
+		if err != nil {
+			return 0, 0, err
+		}
+		after = id
+		inventory, err := verifiedReportInventory(original, nil, digest)
+		if err != nil {
+			return 0, 0, fmt.Errorf("comprobar el XML del informe %s: %w", id, err)
+		}
+		calculated := inventoryHostSearch(inventory)
+		if calculated != search {
+			if _, err := tx.ExecContext(ctx, "UPDATE imports SET host_search = ? WHERE id = ?", calculated, id); err != nil {
+				return 0, 0, err
+			}
+			refreshed++
+		}
+		if err := saveReportHostTerms(ctx, tx, id, calculated); err != nil {
+			return 0, 0, err
+		}
+		count++
+	}
 }

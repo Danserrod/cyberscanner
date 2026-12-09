@@ -29,6 +29,7 @@ func main() {
 	auditHistory := flag.Bool("audit-history", false, "verificar las huellas de las evidencias del historial en JSON")
 	auditHostIndex := flag.Bool("audit-host-index", false, "comprobar la coherencia de los términos del seguimiento de equipos")
 	rebuildIndex := flag.Bool("rebuild-host-index", false, "reconstruir el índice del seguimiento a partir de los metadatos guardados")
+	rebuildIndexFromXML := flag.Bool("rebuild-host-index-from-xml", false, "reconstruir también los metadatos del seguimiento a partir de los XML verificados")
 	historyStorage := flag.Bool("history-storage", false, "consultar el tamaño de los archivos SQLite y las evidencias guardadas en JSON")
 	auditCSV := flag.Bool("audit-csv", false, "exportar el resultado de -audit-history en CSV")
 	auditOut := flag.String("audit-out", "", "archivo nuevo para -audit-history o -audit-host-index")
@@ -172,7 +173,7 @@ func main() {
 		hostHistoryRequested, profilesRequested, retentionRequested, runsRequested, evidenceRequested, queriesRequested, len(imports) != 0,
 		*auditHistory, *backupDir != "", *backupZip != "", *saveLocalBackup, *verifyBackup != "", *restore != "",
 		*listRecoveries, *verifyRecovery != "", *exportRecovery != "", *listRetentionHolds,
-		*historyStorage, *saveRecovery != "", *auditHostIndex, *rebuildIndex,
+		*historyStorage, *saveRecovery != "", *auditHostIndex, *rebuildIndex || *rebuildIndexFromXML,
 	} {
 		if requested {
 			operations++
@@ -184,7 +185,7 @@ func main() {
 	needsDataDir := hostHistoryRequested || profilesRequested || retentionRequested || runsRequested || evidenceOptions.exports() ||
 		queriesRequested || len(imports) != 0 || *auditHistory || *backupDir != "" || *backupZip != "" || *saveLocalBackup ||
 		*listRecoveries || *verifyRecovery != "" || *exportRecovery != "" || *listRetentionHolds || *historyStorage ||
-		*saveRecovery != "" || *auditHostIndex || *rebuildIndex
+		*saveRecovery != "" || *auditHostIndex || *rebuildIndex || *rebuildIndexFromXML
 	if needsDataDir && *dataDir == "" {
 		*dataDir, err = defaultDataDir()
 		if err != nil {
@@ -369,8 +370,8 @@ func main() {
 		}
 		return
 	}
-	if *rebuildIndex {
-		report, err := rebuildHostIndex(ctx, *dataDir)
+	if *rebuildIndex || *rebuildIndexFromXML {
+		report, err := rebuildHostIndex(ctx, *dataDir, *rebuildIndexFromXML)
 		if err != nil {
 			log.Fatal(err)
 		}
