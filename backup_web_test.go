@@ -626,7 +626,7 @@ func TestRestoreBackupsFromEarlierSchemas(t *testing.T) {
 				t.Fatalf("el historial previo no recuperó sus términos: %+v (%v)", page, err)
 			}
 			if schema >= 17 {
-				holds, err := restored.retentionHolds(ctx, 1)
+				holds, err := restored.retentionHolds(ctx, 1, "")
 				if err != nil || len(holds.Entries) != 1 || holds.Entries[0].ID != reportID || holds.Entries[0].Reason != "" {
 					t.Fatalf("la migración eliminó una protección: %+v (%v)", holds, err)
 				}

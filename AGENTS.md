@@ -19,6 +19,11 @@ Actualizado el 9 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.121
+
+- Protecciones guardadas busca por identificador, nombre o motivo. El filtro se conserva en la paginación y la descarga JSON incluye todas las coincidencias. La terminal ofrece el mismo filtro.
+- Pasaron seis tandas en Windows y Kali, con 109 y 108 pruebas por tanda. Se cotejaron búsquedas con tildes, una segunda página y un resultado vacío. Ambos ZIP y su manifiesto se reprodujeron con caché vacía.
+
 ### Candidato local rc.120
 
 - El esquema 19 conserva un motivo opcional para cada protección. La edición comprueba el motivo anterior y la fecha en que se guardó la protección para detectar formularios antiguos.

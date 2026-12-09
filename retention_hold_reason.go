@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"unicode"
@@ -49,6 +48,11 @@ func (a *app) editRetentionHoldReason(w http.ResponseWriter, r *http.Request) {
 		a.renderRetentionHolds(w, r, http.StatusBadRequest, 1, err.Error())
 		return
 	}
+	term, err := parseRetentionHoldQuery(r.URL.Query().Get("q"))
+	if err != nil {
+		a.renderRetentionHolds(w, r, http.StatusUnprocessableEntity, page, err.Error())
+		return
+	}
 	id, kind := r.PostForm.Get("id"), r.PostForm.Get("tipo")
 	stamp, err := strconv.ParseInt(r.PostForm.Get("desde"), 10, 64)
 	if err != nil || !retentionIDPattern.MatchString(id) {
@@ -68,7 +72,8 @@ func (a *app) editRetentionHoldReason(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		serverError(w, err)
 	default:
-		query := url.Values{"pagina": {strconv.Itoa(page)}, "motivo": {"guardado"}}
+		query := retentionHoldsQuery(term, page)
+		query.Set("motivo", "guardado")
 		http.Redirect(w, r, retentionHoldsPath+"?"+query.Encode()+"#motivo-"+kind+"-"+id, http.StatusSeeOther)
 	}
 }

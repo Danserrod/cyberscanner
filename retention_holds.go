@@ -8,7 +8,9 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const retentionHoldsPath = "/historial/copia/protecciones"
@@ -31,6 +33,7 @@ func migrateRetentionHoldReasons(ctx context.Context, tx *sql.Tx) error {
 }
 
 var errUnknownRetentionHold = errors.New("Ese registro ya no está en el historial.")
+var errInvalidRetentionHoldQuery = errors.New("Escribe hasta 160 caracteres para buscar protecciones.")
 
 type retentionHold struct {
 	ID          string    `json:"id"`
@@ -49,6 +52,8 @@ type retentionHoldsPage struct {
 	Page, Pages, Total       int
 	MaxReason                int
 	Previous, Next           string
+	Query, Download          string
+	Action, ReasonAction     string
 	Entries                  []retentionHold
 }
 
@@ -109,19 +114,41 @@ func (store *historyStore) changeRetentionHold(ctx context.Context, id, kind str
 	return err
 }
 
-func (store *historyStore) retentionHolds(ctx context.Context, page int) (retentionHoldsPage, error) {
+const retentionHoldsJoin = ` FROM retention_holds AS holds
+	LEFT JOIN imports ON imports.id = holds.report_id LEFT JOIN scan_runs ON scan_runs.id = holds.run_id`
+
+func parseRetentionHoldQuery(value string) (string, error) {
+	term := strings.TrimSpace(value)
+	if !utf8.ValidString(term) || utf8.RuneCountInString(term) > 160 {
+		return "", errInvalidRetentionHoldQuery
+	}
+	return term, nil
+}
+
+func retentionHoldFilter(term string) (string, []any) {
+	if term == "" {
+		return "", nil
+	}
+	query := strings.ToLower(term)
+	return ` WHERE instr(cyberscanner_lower(coalesce(holds.report_id, holds.run_id)), ?) > 0
+		OR instr(cyberscanner_lower(coalesce(imports.source, scan_runs.target)), ?) > 0
+		OR instr(cyberscanner_lower(holds.reason), ?) > 0`, []any{query, query, query}
+}
+
+func (store *historyStore) retentionHolds(ctx context.Context, page int, query string) (retentionHoldsPage, error) {
 	tx, err := store.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return retentionHoldsPage{}, err
 	}
 	defer tx.Rollback()
 	var view retentionHoldsPage
-	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM retention_holds").Scan(&view.Total); err != nil {
+	where, args := retentionHoldFilter(query)
+	if err := tx.QueryRowContext(ctx, "SELECT count(*)"+retentionHoldsJoin+where, args...).Scan(&view.Total); err != nil {
 		return view, err
 	}
 	view.Pages = max(1, (view.Total+retentionPerPage-1)/retentionPerPage)
 	view.Page = min(max(page, 1), view.Pages)
-	view.Entries, err = readRetentionHolds(ctx, tx, retentionPerPage, (view.Page-1)*retentionPerPage)
+	view.Entries, err = readRetentionHolds(ctx, tx, query, retentionPerPage, (view.Page-1)*retentionPerPage)
 	if err != nil {
 		return view, err
 	}
@@ -130,12 +157,12 @@ func (store *historyStore) retentionHolds(ctx context.Context, page int) (retent
 
 func readRetentionHolds(ctx context.Context, db interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
-}, limit, offset int) ([]retentionHold, error) {
+}, term string, limit, offset int) ([]retentionHold, error) {
+	where, args := retentionHoldFilter(term)
 	rows, err := db.QueryContext(ctx, `SELECT coalesce(holds.report_id, holds.run_id) AS id,
 		coalesce(imports.source, scan_runs.target), CASE WHEN holds.report_id IS NULL THEN 'ejecucion' ELSE 'informe' END AS kind,
-		holds.protected_at, holds.reason FROM retention_holds AS holds
-		LEFT JOIN imports ON imports.id = holds.report_id LEFT JOIN scan_runs ON scan_runs.id = holds.run_id
-		ORDER BY holds.protected_at DESC, kind, id LIMIT ? OFFSET ?`, limit, offset)
+		holds.protected_at, holds.reason`+retentionHoldsJoin+where+
+		" ORDER BY holds.protected_at DESC, kind, id LIMIT ? OFFSET ?", append(args, limit, offset)...)
 	if err != nil {
 		return nil, err
 	}
@@ -153,8 +180,12 @@ func readRetentionHolds(ctx context.Context, db interface {
 	return entries, rows.Err()
 }
 
-func (store *historyStore) retentionHoldsJSON(ctx context.Context) ([]byte, error) {
-	entries, err := readRetentionHolds(ctx, store.db, -1, 0)
+func (store *historyStore) retentionHoldsJSON(ctx context.Context, value string) ([]byte, error) {
+	term, err := parseRetentionHoldQuery(value)
+	if err != nil {
+		return nil, err
+	}
+	entries, err := readRetentionHolds(ctx, store.db, term, -1, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -171,8 +202,12 @@ func (store *historyStore) retentionHoldsJSON(ctx context.Context) ([]byte, erro
 }
 
 func (a *app) downloadRetentionHolds(w http.ResponseWriter, r *http.Request) {
-	data, err := a.history.retentionHoldsJSON(r.Context())
+	data, err := a.history.retentionHoldsJSON(r.Context(), r.URL.Query().Get("q"))
 	if err != nil {
+		if errors.Is(err, errInvalidRetentionHoldQuery) {
+			http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+			return
+		}
 		serverError(w, err)
 		return
 	}
@@ -188,8 +223,29 @@ func (a *app) viewRetentionHolds(w http.ResponseWriter, r *http.Request) {
 	a.renderRetentionHolds(w, r, http.StatusOK, page, "")
 }
 
+func retentionHoldsQuery(term string, page int) url.Values {
+	query := make(url.Values)
+	if term != "" {
+		query.Set("q", term)
+	}
+	if page > 1 {
+		query.Set("pagina", strconv.Itoa(page))
+	}
+	return query
+}
+
+func retentionHoldsURL(path, term string, page int) string {
+	return (&url.URL{Path: path, RawQuery: retentionHoldsQuery(term, page).Encode()}).String()
+}
+
 func (a *app) renderRetentionHolds(w http.ResponseWriter, r *http.Request, status, page int, reasonError string) {
-	view, err := a.history.retentionHolds(r.Context(), page)
+	query := r.URL.Query()
+	term, err := parseRetentionHoldQuery(query.Get("q"))
+	if err != nil {
+		renderPage(w, http.StatusUnprocessableEntity, "retention-holds.html", retentionHoldsPage{Error: err.Error()})
+		return
+	}
+	view, err := a.history.retentionHolds(r.Context(), page, term)
 	if err != nil {
 		serverError(w, err)
 		return
@@ -197,15 +253,18 @@ func (a *app) renderRetentionHolds(w http.ResponseWriter, r *http.Request, statu
 	view.CSRF = a.csrfKey
 	view.MaxReason = maxRetentionHoldReason
 	view.ReasonError = reasonError
-	query := r.URL.Query()
+	view.Query = term
+	view.Download = retentionHoldsURL(retentionHoldsPath+".json", term, 0)
+	view.Action = retentionHoldsURL(retentionHoldsPath, term, view.Page)
+	view.ReasonAction = retentionHoldsURL(retentionHoldsPath+"/motivo", term, 0)
 	view.Saved = query.Get("guardada") == "1"
 	view.Released = query.Get("retirada") == "1"
 	view.ReasonSaved = query.Get("motivo") == "guardado"
 	if view.Page > 1 {
-		view.Previous = retentionHoldsPath + "?pagina=" + strconv.Itoa(view.Page-1)
+		view.Previous = retentionHoldsURL(retentionHoldsPath, term, view.Page-1)
 	}
 	if view.Page < view.Pages {
-		view.Next = retentionHoldsPath + "?pagina=" + strconv.Itoa(view.Page+1)
+		view.Next = retentionHoldsURL(retentionHoldsPath, term, view.Page+1)
 	}
 	renderPage(w, status, "retention-holds.html", view)
 }
@@ -220,16 +279,25 @@ func (a *app) changeRetentionHold(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query := r.URL.Query()
-	location := retentionHoldsPath + "?retirada=1"
+	term, err := parseRetentionHoldQuery(query.Get("q"))
+	if err != nil {
+		renderPage(w, http.StatusUnprocessableEntity, "retention-holds.html", retentionHoldsPage{Error: err.Error()})
+		return
+	}
+	page, err := readHistoryPage(query.Get("pagina"))
+	if err != nil {
+		renderPage(w, http.StatusBadRequest, "retention-holds.html", retentionHoldsPage{Error: err.Error()})
+		return
+	}
+	params := retentionHoldsQuery(term, page)
+	params.Set("retirada", "1")
+	location := retentionHoldsPath + "?" + params.Encode()
 	if action == "guardar" {
-		location = retentionHoldsPath + "?guardada=1"
+		params.Del("retirada")
+		params.Set("guardada", "1")
+		location = retentionHoldsPath + "?" + params.Encode()
 		if query.Has("antiguedad") {
 			selection, err := readRetentionSelection(query, time.Now())
-			if err != nil {
-				renderPage(w, http.StatusBadRequest, "retention-holds.html", retentionHoldsPage{Error: err.Error()})
-				return
-			}
-			page, err := readHistoryPage(query.Get("pagina"))
 			if err != nil {
 				renderPage(w, http.StatusBadRequest, "retention-holds.html", retentionHoldsPage{Error: err.Error()})
 				return

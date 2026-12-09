@@ -22,9 +22,15 @@
       {{if .Released}}<p class="notice" role="status">Protección quitada. El registro sigue en el historial.</p>{{end}}
       {{if .ReasonSaved}}<p class="notice" role="status">Motivo guardado.</p>{{end}}
       {{if .ReasonError}}<p class="error" role="alert">{{.ReasonError}}</p>{{end}}
+      <form class="actions" action="/historial/copia/protecciones" method="get" role="search" aria-label="Buscar protecciones">
+        <label for="hold-query">Identificador, nombre o motivo</label>
+        <input id="hold-query" type="search" name="q" value="{{.Query}}" maxlength="160">
+        <button class="secondary" type="submit">Buscar</button>
+        {{if .Query}}<a href="/historial/copia/protecciones">Limpiar búsqueda</a>{{end}}
+      </form>
       <details class="scan-parameters">
         <summary>Añadir protección por identificador</summary>
-        <form class="actions" action="/historial/copia/protecciones" method="post">
+        <form class="actions" action="{{.Action}}" method="post">
           <input type="hidden" name="csrf" value="{{.CSRF}}">
           <label for="hold-kind">Tipo de registro</label>
           <select id="hold-kind" name="tipo"><option value="informe">Informe</option><option value="ejecucion">Ejecución</option></select>
@@ -33,8 +39,8 @@
           <button class="secondary" name="accion" value="guardar" type="submit">Guardar protección</button>
         </form>
       </details>
+      {{if or .Query .Entries}}<p><a href="{{.Download}}">Descargar lista JSON</a></p>{{end}}
       {{if .Entries}}
-      <p><a href="/historial/copia/protecciones.json">Descargar lista JSON</a></p>
       <div class="table-frame">
         <table>
           <caption class="visually-hidden">Registros con protección de caducidad guardada</caption>
@@ -51,7 +57,7 @@
                 {{if .Reason}}<p>{{.Reason}}</p>{{end}}
                 <details id="motivo-{{.Kind}}-{{.ID}}">
                   <summary>Editar motivo</summary>
-                  <form action="/historial/copia/protecciones/motivo" method="post">
+                  <form action="{{$.ReasonAction}}" method="post">
                     <input type="hidden" name="csrf" value="{{$.CSRF}}">
                     <input type="hidden" name="id" value="{{.ID}}">
                     <input type="hidden" name="tipo" value="{{.Kind}}">
@@ -63,7 +69,7 @@
                     <button class="secondary" type="submit">Guardar motivo</button>
                   </form>
                 </details>
-                <form action="/historial/copia/protecciones" method="post">
+                <form action="{{$.Action}}" method="post">
                   <input type="hidden" name="csrf" value="{{$.CSRF}}">
                   <input type="hidden" name="id" value="{{.ID}}">
                   <input type="hidden" name="tipo" value="{{.Kind}}">
@@ -83,7 +89,11 @@
       </nav>
       {{end}}
       {{else}}
+      {{if .Query}}
+      <p class="empty">Ninguna protección coincide con la búsqueda.</p>
+      {{else}}
       <p class="empty">Este historial todavía no tiene protecciones guardadas.</p>
+      {{end}}
       {{end}}
       {{end}}
     </section>

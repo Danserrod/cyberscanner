@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.121 · 2026-12-09
+
+- Protecciones guardadas permite buscar por identificador, nombre o motivo. El listado JSON y `-list-retention-holds -retention-hold-query` aplican la misma búsqueda.
+
 ## v0.1.0-rc.120 · 2026-12-09
 
 - Puedes anotar el motivo de una protección de caducidad guardada. El motivo se conserva al respaldar el historial y figura en el JSON de protecciones.

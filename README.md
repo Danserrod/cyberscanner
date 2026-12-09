@@ -170,7 +170,7 @@ Para conservar un registro en futuras revisiones de caducidad, pulsa **Guardar p
 
 También puedes guardar la protección desde **Evidencias** o el detalle de una ejecución aunque el registro sea reciente. Si ya está protegido por otro registro, la pantalla muestra el vínculo.
 
-En **Protecciones guardadas**, **Editar motivo** permite anotar por qué quieres conservar un registro. Puedes quitar el texto dejando vacío el campo y guardándolo. **Descargar lista JSON** guarda todos los identificadores, nombres, tipos, fechas UTC y motivos disponibles. El mismo listado está disponible con `-list-retention-holds`. Usa `-data-dir` para elegir otro historial.
+En **Protecciones guardadas**, **Editar motivo** permite anotar por qué quieres conservar un registro. Puedes quitar el texto dejando vacío el campo y guardándolo. También puedes buscar por identificador, nombre o motivo. **Descargar lista JSON** incluye todas las coincidencias, con sus identificadores, nombres, tipos, fechas UTC y motivos disponibles. El mismo listado está disponible con `-list-retention-holds` y puedes filtrarlo con `-retention-hold-query "texto"`. Usa `-data-dir` para elegir otro historial.
 
 **Descargar ZIP con SHA-256** guarda el historial completo y **Descargar ZIP de la selección** guarda solo los registros del corte. Puedes abrir el ZIP desde **Verificar copia** o **Recuperar copia** en el navegador, o pasarlo a `-verify-backup` o `-restore`. CyberScanner coteja la huella de `historial.db` con `SHA256SUMS`.
 

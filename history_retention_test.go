@@ -510,7 +510,7 @@ func TestSavedRetentionHoldsCoverLinkedRecordsAndFollowManualDeletion(t *testing
 	if err := store.changeRetentionHold(ctx, "primera", "ejecucion", true); err != nil {
 		t.Fatal(err)
 	}
-	holds, err := store.retentionHolds(ctx, 1)
+	holds, err := store.retentionHolds(ctx, 1, "")
 	if err != nil || holds.Total != 1 || holds.Entries[0].ID != "primera" {
 		t.Fatalf("protección guardada: %+v (%v)", holds, err)
 	}
@@ -524,7 +524,7 @@ func TestSavedRetentionHoldsCoverLinkedRecordsAndFollowManualDeletion(t *testing
 	if _, err := store.db.ExecContext(ctx, "DELETE FROM scan_runs WHERE id = 'primera'"); err != nil {
 		t.Fatal(err)
 	}
-	holds, err = store.retentionHolds(ctx, 1)
+	holds, err = store.retentionHolds(ctx, 1, "")
 	if err != nil || holds.Total != 0 {
 		t.Fatalf("la retirada manual dejó una protección huérfana: %+v (%v)", holds, err)
 	}

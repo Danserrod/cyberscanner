@@ -37,6 +37,7 @@ func main() {
 	exportRecovery := flag.String("export-recovery", "", "exportar una copia recuperada por identificador en ZIP")
 	recoveryOut := flag.String("recovery-out", "", "archivo ZIP nuevo para -export-recovery")
 	listRetentionHolds := flag.Bool("list-retention-holds", false, "listar las protecciones de caducidad guardadas en JSON")
+	retentionHoldQuery := flag.String("retention-hold-query", "", "buscar por identificador, nombre o motivo con -list-retention-holds")
 	recoveryQuery := flag.String("recovery-query", "", "filtrar -list-recoveries por nombre, SHA-256 de origen o identificador")
 	verifyBackup := flag.String("verify-backup", "", "verificar una copia SQLite, una carpeta de respaldo o un ZIP de CyberScanner y mostrar el SHA-256 de la base")
 	backupEvidence := flag.Bool("backup-evidence", false, "comprobar las huellas de las evidencias al verificar o recuperar una copia")
@@ -113,6 +114,9 @@ func main() {
 	}
 	if *recoveryQuery != "" && !*listRecoveries {
 		log.Fatal("Usa -recovery-query junto con -list-recoveries.")
+	}
+	if *retentionHoldQuery != "" && !*listRetentionHolds {
+		log.Fatal("Usa -retention-hold-query junto con -list-retention-holds.")
 	}
 	if (*exportRecovery == "") != (*recoveryOut == "") {
 		log.Fatal("Usa -export-recovery y -recovery-out juntos.")
@@ -206,7 +210,7 @@ func main() {
 			log.Fatal(err)
 		}
 		defer store.db.Close()
-		document, err := store.retentionHoldsJSON(ctx)
+		document, err := store.retentionHoldsJSON(ctx, *retentionHoldQuery)
 		if err != nil {
 			log.Fatal(err)
 		}
