@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.133 · 2026-12-09
+
+- Uso del historial muestra el tamaño del WAL y otros archivos auxiliares de SQLite. `-history-storage` ofrece en JSON el desglose en bytes, el espacio reutilizable y el espacio disponible en el volumen.
+
 ## v0.1.0-rc.132 · 2026-12-09
 
 - `-backup-zip` guarda una copia completa del historial en un ZIP nuevo con un manifiesto SHA-256. La instantánea incluye las escrituras de SQLite ya confirmadas y se prepara en el volumen del destino.

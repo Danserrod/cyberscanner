@@ -27,6 +27,7 @@ func main() {
 	port := flag.Int("port", 8080, "puerto local; 0 elige uno libre")
 	dataDir := flag.String("data-dir", "", "carpeta del historial (por defecto, datos locales del usuario)")
 	auditHistory := flag.Bool("audit-history", false, "verificar las huellas de las evidencias del historial en JSON")
+	historyStorage := flag.Bool("history-storage", false, "consultar el tamaño de los archivos SQLite y las evidencias guardadas en JSON")
 	auditCSV := flag.Bool("audit-csv", false, "exportar el resultado de -audit-history en CSV")
 	auditOut := flag.String("audit-out", "", "archivo nuevo JSON o CSV para -audit-history")
 	auditLimit := flag.Int("audit-limit", 0, "máximo de discrepancias detalladas con -audit-history; 0 muestra todas")
@@ -158,6 +159,7 @@ func main() {
 		hostHistoryRequested, profilesRequested, retentionRequested, runsRequested, evidenceRequested, queriesRequested, len(imports) != 0,
 		*auditHistory, *backupDir != "", *backupZip != "", *saveLocalBackup, *verifyBackup != "", *restore != "",
 		*listRecoveries, *verifyRecovery != "", *exportRecovery != "", *listRetentionHolds,
+		*historyStorage,
 	} {
 		if requested {
 			operations++
@@ -168,7 +170,7 @@ func main() {
 	}
 	needsDataDir := hostHistoryRequested || profilesRequested || retentionRequested || runsRequested || evidenceOptions.exports() ||
 		queriesRequested || len(imports) != 0 || *auditHistory || *backupDir != "" || *backupZip != "" || *saveLocalBackup ||
-		*listRecoveries || *verifyRecovery != "" || *exportRecovery != "" || *listRetentionHolds
+		*listRecoveries || *verifyRecovery != "" || *exportRecovery != "" || *listRetentionHolds || *historyStorage
 	if needsDataDir && *dataDir == "" {
 		*dataDir, err = defaultDataDir()
 		if err != nil {
@@ -177,6 +179,21 @@ func main() {
 	}
 	if hostHistoryRequested {
 		if err := hostHistory.write(ctx, os.Stdout, *dataDir); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	if *historyStorage {
+		store, err := openHistoryReadOnly(ctx, *dataDir)
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer store.db.Close()
+		storage, err := store.storage(ctx)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if err := writeCLIJSON(ctx, os.Stdout, "", storage); err != nil {
 			log.Fatal(err)
 		}
 		return

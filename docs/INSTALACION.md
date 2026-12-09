@@ -32,6 +32,8 @@ El historial se guarda en los datos locales del usuario. Puedes seleccionar otra
 
 En **Perfiles**, usa **Exportar** para descargar un perfil en JSON e **Importar perfil** para editarlo y guardarlo en otra instalación. En **Historial → Comparar informes**, puedes limitar los resultados a una IP y descargar la comparación en PDF o JSON.
 
+`-history-storage` muestra el uso del historial en JSON. Distingue el tamaño de `historial.db`, los archivos auxiliares de SQLite y el espacio disponible en el volumen, en bytes.
+
 Puedes importar XML desde la terminal con `-import-xml "ruta-del-informe.xml"`. Repite la opción para un lote de hasta ocho archivos. `-import-json` muestra sus identificadores cuando se guarda el lote.
 
 `-list-reports` lista los informes guardados. Usa `-compare-base ID -compare-with ID` para comparar dos informes en JSON. Añade `-compare-pdf -report-out "comparacion.pdf"` si quieres guardar el PDF. Para guardar un solo informe, usa `-report-pdf ID -report-out "inventario.pdf"` o `-report-json ID -report-out "inventario.json"`. Añade `-report-page N` al listado para consultar una página.

@@ -494,6 +494,43 @@ def exercise_cli_backup_zip(candidate, root):
             "La copia ZIP dejó archivos pendientes.")
 
 
+def exercise_history_storage(candidate, root):
+    data = root / "historial para consultar espacio"
+    args = ("-data-dir", data)
+    command(candidate, *args, "-history-storage", status=1)
+    require(not data.exists(), "Consultar el espacio creó un historial que faltaba.")
+    command(candidate, *args, "-import-xml", candidate.parent / EXAMPLES[0])
+    command(candidate, *args, "-history-storage", "-list-reports", status=1)
+    database = data / "historial.db"
+    baseline = json.loads(command(candidate, *args, "-history-storage"))
+    require(baseline["schema_version"] == 1 and Path(baseline["path"]) == database and
+            baseline["database_bytes"] == baseline["total_sqlite_bytes"] == database.stat().st_size and
+            baseline["wal_bytes"] == baseline["shared_memory_bytes"] == baseline["journal_bytes"] == 0,
+            "El resumen sin diario no coincide con el archivo principal.")
+    with web_session(candidate, data) as request:
+        with closing(sqlite3.connect(database)) as conn:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA wal_autocheckpoint=0")
+            conn.execute("UPDATE imports SET source = 'Informe ficticio con diario activo'")
+            conn.commit()
+            evidence, = conn.execute("SELECT length(CAST(original_xml AS BLOB)) + length(CAST(report_html AS BLOB)) FROM imports").fetchone()
+            wal = database.with_name("historial.db-wal")
+            shared = database.with_name("historial.db-shm")
+            before = (sha256(database), sha256(wal))
+            active = json.loads(command(candidate, *args, "-history-storage"))
+            require(active["report_bytes"] == evidence and active["partial_xml_bytes"] == active["diagnostic_bytes"] == 0,
+                    "El resumen perdió los tamaños de las evidencias.")
+            require(active["wal_bytes"] == wal.stat().st_size > 0 and active["shared_memory_bytes"] == shared.stat().st_size > 0 and
+                    active["total_sqlite_bytes"] == sum(p.stat().st_size for p in (database, wal, shared)),
+                    "El total omite el diario WAL o la memoria compartida.")
+            require(isinstance(active["volume_free_bytes"], int) and active["volume_free_bytes"] >= 0,
+                    "El resumen perdió el espacio del volumen.")
+            page = request("/historial/copia")
+            require(b"WAL y archivos auxiliares de SQLite" in page and b"Total de archivos SQLite" in page,
+                    "El uso del historial no muestra los archivos auxiliares.")
+            require((sha256(database), sha256(wal)) == before, "Consultar el almacenamiento cambió los datos del historial.")
+
+
 def exercise_candidate(candidate, root, backup_zip=None, check_inventory_csv=False, check_comparison_csv=False,
                        check_host_csv=False, check_report_list_csv=False, check_audit_csv=False):
     data = root / "historial de prueba"
@@ -1756,6 +1793,7 @@ def main():
         "atomic-exports": "comprobar dos exportaciones que compiten por el mismo destino",
         "validation-receipt-files": "guardar auditorías y actas de recuperación con y sin discrepancias",
         "backup-zip-cli": "guardar una copia ZIP del historial desde terminal y comprobar los cambios confirmados en WAL",
+        "history-storage": "cotejar el tamaño del SQLite y los archivos WAL con el volumen y la vista de almacenamiento",
         "report-host-terms": "comprobar la búsqueda indexada y su conservación en copias selectivas",
         "report-list-csv": "cotejar el CSV de informes filtrados entre navegador, terminal y archivo",
         "run-list-csv": "cotejar el CSV de ejecuciones filtradas entre navegador y terminal",
@@ -1816,6 +1854,8 @@ def main():
                 exercise_saved_validation_receipts(candidate, root)
             if args.backup_zip_cli:
                 exercise_cli_backup_zip(candidate, root)
+            if args.history_storage:
+                exercise_history_storage(candidate, root)
             exercise_candidate(candidate, root, backup_zip, args.inventory_csv, args.comparison_csv, args.host_csv,
                                args.report_list_csv, args.audit_csv)
             if backup_zip in ("direct", "browser"):
@@ -1885,6 +1925,7 @@ def main():
                       "exportaciones_atomicas": args.atomic_exports,
                       "actas_guardadas_con_resultado_de_verificacion": args.validation_receipt_files,
                       "copia_zip_completa_desde_terminal": args.backup_zip_cli,
+                      "uso_de_sqlite_con_wal": args.history_storage,
                       "perfil_web_y_terminal_coinciden": True, "lista_y_zip_de_ejecuciones_coinciden": True,
                       "retirada_manual": args.retention_removal or args.retention_protection or args.retention_revisions or args.retention_saved_copy,
                       "retirada_rechaza_huella_cambiada": args.retention_revisions,

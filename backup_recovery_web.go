@@ -96,7 +96,7 @@ type backupPage struct {
 	RecoveredDBSize  string
 	SavedRecoveryID  string
 	NamedRecoveryID  string
-	Storage          *historyStorage
+	Storage          *historyStorageView
 	Retention        retentionPage
 }
 
@@ -119,7 +119,8 @@ func (a *app) renderBackupResult(w http.ResponseWriter, r *http.Request, status 
 		}
 		storage, err := a.history.storage(r.Context())
 		if err == nil {
-			page.Storage = &storage
+			view := storage.view()
+			page.Storage = &view
 		} else if r.Context().Err() == nil {
 			log.Printf("CyberScanner: consultar el uso del historial: %v", err)
 		}
