@@ -56,6 +56,8 @@ Para verificar una copia SQLite desde la terminal, ejecuta CyberScanner con `-ve
 
 En **Copia del historial**, descarga el ZIP del historial completo o de la selección de caducidad. Puedes verificarlo o recuperarlo sin extraerlo primero, desde el navegador o con `-verify-backup` y `-restore`. La huella que comprueba CyberScanner es la de `historial.db`. Si el ZIP supera 256 MiB, usa la terminal.
 
+Al verificar un ZIP desde la terminal, `-verify-temp-dir RUTA` coloca el SQLite temporal en la carpeta existente que indiques. La comprobación de una copia SQLite sin comprimir lee su archivo directamente.
+
 Usa `-export-evidence ID -evidence-out "archivo-nuevo.zip"` para exportar las evidencias de un informe y `-export-run-evidence ID -evidence-out "ejecucion.zip"` para exportar una ejecución guardada sin informe. Usa `-verify-evidence "archivo.zip"` para comprobar el manifiesto desde terminal.
 
 Después de seleccionar la copia del historial, **Descargar acta de verificación (JSON)** guarda la fecha UTC, el SHA-256 de la base y el resultado de la comprobación. No restaura nada. Revisa las discrepancias y las evidencias sin huella antes de considerar verificada una copia.

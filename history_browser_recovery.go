@@ -322,7 +322,7 @@ func (recovery *browserRecovery) verify(ctx context.Context, id string) (backupV
 		return backupVerification{}, err
 	}
 	defer cleanup()
-	return verifyHistoryBackupFileLimited(ctx, path, "", true, webEvidenceIssueLimit)
+	return verifyHistoryBackupWithOptions(ctx, path, backupVerificationOptions{checkEvidence: true, issueLimit: webEvidenceIssueLimit})
 }
 
 func (recovery *browserRecovery) closeSession() error {

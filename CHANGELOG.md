@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.136 · 2026-12-09
+
+- `-verify-temp-dir` permite verificar una copia ZIP en otro volumen temporal y retira el archivo de trabajo al terminar o rechazar la copia.
+
 ## v0.1.0-rc.135 · 2026-12-09
 
 - `-retention-zip` guarda el respaldo de una selección de caducidad revisada en un ZIP nuevo. Comprueba la clave antes de preparar la copia y conserva el historial de origen.

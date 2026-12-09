@@ -159,7 +159,9 @@ func TestEvidenceAuditKeepsCountsWhenDetailsAreLimited(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	webCopy, err := verifyHistoryBackupFromReader(ctx, bytes.NewReader(data), sha256Hex(data), true, webEvidenceIssueLimit)
+	webCopy, err := verifyHistoryBackupFromReader(ctx, bytes.NewReader(data), backupVerificationOptions{
+		expectedHash: sha256Hex(data), checkEvidence: true, issueLimit: webEvidenceIssueLimit,
+	})
 	if err != nil || webCopy.Evidence.Verified != 2 || webCopy.Evidence.Missing != affected*2 ||
 		len(webCopy.Evidence.Issues) != webEvidenceIssueLimit || webCopy.Evidence.Omitted != affected*2-webEvidenceIssueLimit {
 		t.Fatalf("la verificación web de la copia no aplicó el mismo límite: %+v (%v)", webCopy.Evidence, err)

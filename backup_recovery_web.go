@@ -351,8 +351,11 @@ func (a *app) verifyBackupInBrowser(w http.ResponseWriter, r *http.Request) {
 	var details backupVerification
 	if err == nil {
 		defer cleanup()
-		details, err = verifyHistoryBackupFromReader(r.Context(), upload.data, upload.options.expectedHash,
-			upload.options.checkEvidence || r.URL.Query().Get("evidencias") == "1", webEvidenceIssueLimit)
+		details, err = verifyHistoryBackupFromReader(r.Context(), upload.data, backupVerificationOptions{
+			expectedHash:  upload.options.expectedHash,
+			checkEvidence: upload.options.checkEvidence || r.URL.Query().Get("evidencias") == "1",
+			issueLimit:    webEvidenceIssueLimit,
+		})
 	}
 	switch {
 	case err == nil:

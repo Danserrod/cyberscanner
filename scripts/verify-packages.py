@@ -585,6 +585,41 @@ def exercise_retention_preview_csv(candidate, root):
     require(sha256(database) == pristine, "Exportar la selección cambió el historial.")
 
 
+def exercise_backup_verification_directory(candidate, root):
+    data = root / "historial para temporales de verificación"
+    archive_path = root / "copia para verificar.zip"
+    command(candidate, "-data-dir", data, "-import-xml", candidate.parent / EXAMPLES[0])
+    command(candidate, "-data-dir", data, "-backup-zip", archive_path)
+    options = ("-verify-backup", archive_path, "-backup-evidence", "-backup-json")
+    expected = command(candidate, *options)
+    expected_hash = sha256(archive_path)
+    require(json.loads(expected)["evidence"]["verified"] == 2, "Faltan huellas válidas en el ZIP de prueba.")
+    missing = root / "carpeta temporal ausente"
+    scratch = root / "volumen temporal ñ"
+    scratch.mkdir()
+    sentinel = scratch / "archivo de prueba ajeno"
+    sentinel.write_bytes(b"Se conserva.\n")
+    env = dict(os.environ, TMPDIR=str(missing), TEMP=str(missing), TMP=str(missing))
+    unavailable = subprocess.run([candidate, *options], env=env, capture_output=True, timeout=30)
+    require(unavailable.returncode == 1, "La prueba no reprodujo la carpeta temporal ausente.")
+    preferred = subprocess.run([candidate, *options, "-verify-temp-dir", scratch], env=env, capture_output=True, timeout=30)
+    require(preferred.returncode == 0 and preferred.stdout == expected,
+            "La verificación en el destino alternativo no coincide: " + preferred.stderr.decode("utf-8", "replace"))
+    command(candidate, *options, "-verify-temp-dir", missing, status=1)
+    command(candidate, "-verify-temp-dir", scratch, status=1)
+    database = data / "historial.db"
+    plain = json.loads(command(candidate, "-verify-backup", database, "-backup-json", "-verify-temp-dir", missing))
+    require(plain["reports"] == 1, "La verificación directa pasó a necesitar una carpeta temporal.")
+    mismatch = root / "copia con huella distinta.zip"
+    with zipfile.ZipFile(archive_path) as source, zipfile.ZipFile(mismatch, "w") as rejected:
+        rejected.writestr("historial.db", source.read("historial.db"))
+        rejected.writestr("SHA256SUMS", "0" * 64 + "  historial.db\n")
+    command(candidate, "-verify-backup", mismatch, "-verify-temp-dir", scratch, status=1)
+    require(list(scratch.iterdir()) == [sentinel] and sentinel.read_bytes() == b"Se conserva.\n" and
+            not missing.exists() and sha256(archive_path) == expected_hash,
+            "Verificar dejó un temporal o cambió los archivos de origen.")
+
+
 def exercise_candidate(candidate, root, backup_zip=None, check_inventory_csv=False, check_comparison_csv=False,
                        check_host_csv=False, check_report_list_csv=False, check_audit_csv=False, check_retention_zip=False):
     data = root / "historial de prueba"
@@ -1879,6 +1914,7 @@ def main():
         "history-storage": "cotejar el tamaño del SQLite y los archivos WAL con el volumen y la vista de almacenamiento",
         "retention-preview-csv": "cotejar el CSV de caducidad con JSON y la selección de varias páginas",
         "retention-zip-cli": "guardar el ZIP de la selección revisada y comprobar el rechazo de claves anteriores",
+        "verify-temp-dir": "verificar un ZIP cuando la carpeta temporal del sistema falta y retirar los temporales",
         "report-host-terms": "comprobar la búsqueda indexada y su conservación en copias selectivas",
         "report-list-csv": "cotejar el CSV de informes filtrados entre navegador, terminal y archivo",
         "run-list-csv": "cotejar el CSV de ejecuciones filtradas entre navegador y terminal",
@@ -1943,6 +1979,8 @@ def main():
                 exercise_history_storage(candidate, root)
             if args.retention_preview_csv:
                 exercise_retention_preview_csv(candidate, root)
+            if args.verify_temp_dir:
+                exercise_backup_verification_directory(candidate, root)
             exercise_candidate(candidate, root, backup_zip, args.inventory_csv, args.comparison_csv, args.host_csv,
                                args.report_list_csv, args.audit_csv, args.retention_zip_cli)
             if backup_zip in ("direct", "browser"):
@@ -2015,6 +2053,7 @@ def main():
                       "uso_de_sqlite_con_wal": args.history_storage,
                       "vista_previa_csv_de_caducidad": args.retention_preview_csv,
                       "copia_zip_selectiva_desde_terminal": args.retention_zip_cli,
+                      "verificacion_zip_en_otra_carpeta_temporal": args.verify_temp_dir,
                       "perfil_web_y_terminal_coinciden": True, "lista_y_zip_de_ejecuciones_coinciden": True,
                       "retirada_manual": args.retention_removal or args.retention_protection or args.retention_revisions or args.retention_saved_copy,
                       "retirada_rechaza_huella_cambiada": args.retention_revisions,

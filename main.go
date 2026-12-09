@@ -46,6 +46,7 @@ func main() {
 	retentionHoldQuery := flag.String("retention-hold-query", "", "buscar por identificador, nombre o motivo con -list-retention-holds")
 	recoveryQuery := flag.String("recovery-query", "", "filtrar -list-recoveries por nombre, SHA-256 de origen o identificador")
 	verifyBackup := flag.String("verify-backup", "", "verificar una copia SQLite, una carpeta de respaldo o un ZIP de CyberScanner y mostrar el SHA-256 de la base")
+	verifyTempDir := flag.String("verify-temp-dir", "", "carpeta temporal para leer el ZIP con -verify-backup")
 	backupEvidence := flag.Bool("backup-evidence", false, "comprobar las huellas de las evidencias al verificar o recuperar una copia")
 	backupJSON := flag.Bool("backup-json", false, "mostrar el resultado de -verify-backup como JSON")
 	backupHash := flag.String("backup-sha256", "", "huella SHA-256 esperada al verificar o recuperar una copia")
@@ -111,6 +112,9 @@ func main() {
 	}
 	if *backupJSON && *verifyBackup == "" {
 		log.Fatal("Usa -backup-json junto con -verify-backup.")
+	}
+	if *verifyTempDir != "" && *verifyBackup == "" {
+		log.Fatal("Usa -verify-temp-dir junto con -verify-backup.")
 	}
 	if *backupEvidence && *verifyBackup == "" && *restore == "" {
 		log.Fatal("Usa -backup-evidence junto con -verify-backup o -restore.")
@@ -381,10 +385,15 @@ func main() {
 		return
 	}
 	if *verifyBackup != "" {
-		details, err := verifyHistoryBackupFile(ctx, *verifyBackup, expectedHash, *backupEvidence)
+		details, err := verifyHistoryBackupWithOptions(ctx, *verifyBackup, backupVerificationOptions{
+			expectedHash: expectedHash, checkEvidence: *backupEvidence, temporaryDir: *verifyTempDir,
+		})
 		if err != nil {
 			if errors.Is(err, context.Canceled) {
 				log.Fatal("Verificación cancelada.")
+			}
+			if historyStorageFull(err) {
+				log.Fatal("No hay espacio suficiente en el volumen temporal para verificar la copia ZIP. Usa -verify-temp-dir para elegir otra carpeta.")
 			}
 			log.Fatal(err)
 		}

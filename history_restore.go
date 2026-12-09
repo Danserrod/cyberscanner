@@ -205,13 +205,19 @@ func stageHistoryRestore(ctx context.Context, dir string, options restoreOptions
 	return digest, nil
 }
 
-func verifyHistoryBackupFromReader(ctx context.Context, input io.Reader, expectedHash string, checkEvidence bool, issueLimit int) (backupVerification, error) {
+type backupVerificationOptions struct {
+	expectedHash, temporaryDir string
+	checkEvidence              bool
+	issueLimit                 int
+}
+
+func verifyHistoryBackupFromReader(ctx context.Context, input io.Reader, options backupVerificationOptions) (backupVerification, error) {
 	if err := ctx.Err(); err != nil {
 		return backupVerification{}, err
 	}
-	pending, err := os.CreateTemp("", "cyberscanner-verificar-copia-*.db")
+	pending, err := os.CreateTemp(options.temporaryDir, "cyberscanner-verificar-copia-*.db")
 	if err != nil {
-		return backupVerification{}, err
+		return backupVerification{}, fmt.Errorf("preparar el archivo temporal de verificación: %w", err)
 	}
 	defer func() {
 		if err := removeBackupFile(pending.Name()); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -222,10 +228,10 @@ func verifyHistoryBackupFromReader(ctx context.Context, input io.Reader, expecte
 	if err != nil {
 		return backupVerification{}, err
 	}
-	if err := checkBackupHash(digest, expectedHash); err != nil {
+	if err := checkBackupHash(digest, options.expectedHash); err != nil {
 		return backupVerification{}, err
 	}
-	return verifyPreparedHistory(ctx, pending.Name(), digest, checkEvidence, issueLimit)
+	return verifyPreparedHistory(ctx, pending.Name(), digest, options.checkEvidence, options.issueLimit)
 }
 
 func verifyPreparedHistory(ctx context.Context, file, digest string, checkEvidence bool, issueLimit int) (backupVerification, error) {
@@ -240,21 +246,22 @@ func verifyPreparedHistory(ctx context.Context, file, digest string, checkEviden
 	return details, nil
 }
 
-// La comprobación por terminal lee una copia ya descargada y no necesita otra copia temporal.
+// Los SQLite sueltos se comprueban directamente, sin preparar un archivo temporal.
 func verifyHistoryBackupFile(ctx context.Context, source, expectedHash string, checkEvidence bool) (backupVerification, error) {
-	return verifyHistoryBackupFileLimited(ctx, source, expectedHash, checkEvidence, 0)
+	return verifyHistoryBackupWithOptions(ctx, source, backupVerificationOptions{expectedHash: expectedHash, checkEvidence: checkEvidence})
 }
 
-func verifyHistoryBackupFileLimited(ctx context.Context, source, expectedHash string, checkEvidence bool, issueLimit int) (backupVerification, error) {
-	archive, err := openHistoryBackupZip(source, expectedHash)
+func verifyHistoryBackupWithOptions(ctx context.Context, source string, options backupVerificationOptions) (backupVerification, error) {
+	archive, err := openHistoryBackupZip(source, options.expectedHash)
 	if err != nil {
 		return backupVerification{}, err
 	}
 	if archive != nil {
 		defer archive.Close()
-		return verifyHistoryBackupFromReader(ctx, archive.database, archive.digest, checkEvidence, issueLimit)
+		options.expectedHash = archive.digest
+		return verifyHistoryBackupFromReader(ctx, archive.database, options)
 	}
-	resolved, err := resolveHistoryBackupInput(source, expectedHash)
+	resolved, err := resolveHistoryBackupInput(source, options.expectedHash)
 	if err != nil {
 		return backupVerification{}, err
 	}
@@ -273,7 +280,7 @@ func verifyHistoryBackupFileLimited(ctx context.Context, source, expectedHash st
 		return backupVerification{}, err
 	}
 	details := backupVerification{Bytes: resolved.info.Size(), SHA256: digest}
-	if err := inspectBackupContents(ctx, resolved.path, &details, checkEvidence, issueLimit); err != nil {
+	if err := inspectBackupContents(ctx, resolved.path, &details, options.checkEvidence, options.issueLimit); err != nil {
 		return backupVerification{}, err
 	}
 	if err := resolved.confirmUnchanged(); err != nil {
