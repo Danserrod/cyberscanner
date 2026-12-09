@@ -35,6 +35,7 @@ func main() {
 	restore := flag.String("restore", "", "recuperar una copia SQLite, una carpeta de respaldo o un ZIP en un destino nuevo con -data-dir")
 	restoreOnly := flag.Bool("restore-only", false, "guardar y validar la copia con -restore sin abrir una sesión")
 	listRecoveries := flag.Bool("list-recoveries", false, "listar las copias recuperadas del historial en JSON")
+	recoveryListCSV := flag.Bool("recovery-list-csv", false, "exportar el resultado de -list-recoveries en CSV")
 	verifyRecovery := flag.String("verify-recovery", "", "verificar una copia recuperada por identificador y emitir el acta JSON")
 	exportRecovery := flag.String("export-recovery", "", "exportar una copia recuperada por identificador en ZIP")
 	recoveryOut := flag.String("recovery-out", "", "archivo nuevo ZIP para -export-recovery o JSON para -verify-recovery")
@@ -118,6 +119,9 @@ func main() {
 	if *recoveryQuery != "" && !*listRecoveries {
 		log.Fatal("Usa -recovery-query junto con -list-recoveries.")
 	}
+	if *recoveryListCSV && !*listRecoveries {
+		log.Fatal("Usa -recovery-list-csv junto con -list-recoveries.")
+	}
 	if *retentionHoldQuery != "" && !*listRetentionHolds {
 		log.Fatal("Usa -retention-hold-query junto con -list-retention-holds.")
 	}
@@ -178,7 +182,7 @@ func main() {
 	}
 	if *listRecoveries {
 		recovery := browserRecovery{root: filepath.Join(*dataDir, "recuperaciones")}
-		document, err := recovery.recoveryIndexJSON(ctx, *recoveryQuery)
+		document, err := recovery.exportRecoveryIndex(ctx, *recoveryQuery, *recoveryListCSV)
 		if err != nil {
 			log.Fatal(err)
 		}

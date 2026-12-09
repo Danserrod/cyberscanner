@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.130 · 2026-12-09
+
+- La lista de copias recuperadas se descarga en CSV con el filtro vigente. Incluye el archivo de origen y su SHA-256 cuando están disponibles. La terminal ofrece el mismo CSV con `-list-recoveries -recovery-list-csv`.
+
 ## v0.1.0-rc.129 · 2026-12-09
 
 - `-audit-out` guarda la auditoría en JSON o CSV. `-verify-recovery` admite `-recovery-out` para guardar el acta JSON. Si hay discrepancias, el archivo queda guardado y la terminal devuelve el estado de error.

@@ -8,7 +8,7 @@ Desde la carpeta del proyecto, con PowerShell 7 y Go instalados, ejecuta:
 go mod verify
 go test ./...
 go vet ./...
-$version = 'v0.1.0-rc.129'
+$version = 'v0.1.0-rc.130'
 pwsh -File ./scripts/package.ps1 -Version $version -OutputDirectory "./dist/paquetes/$version"
 ```
 
@@ -42,7 +42,7 @@ Si el binario viene de una carpeta compartida con VirtualBox, ejecuta las tandas
 Con Python 3.11 o posterior, pasa al verificador la carpeta que contiene ambos ZIP y su manifiesto. Ejecuta el recorrido en cada plataforma de la matriz.
 
 ```sh
-python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.129 --version v0.1.0-rc.129 --previous dist/paquetes/v0.1.0-rc.128 --previous-version v0.1.0-rc.128 --full --source .
+python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.130 --version v0.1.0-rc.130 --previous dist/paquetes/v0.1.0-rc.129 --previous-version v0.1.0-rc.129 --full --source .
 ```
 
 Coteja el candidato con la batería completa mediante `--full`. Las opciones individuales de esta sección permiten repetir una comprobación concreta junto con el recorrido básico. `--source` y la comparación con el paquete anterior necesitan las rutas correspondientes.
@@ -124,6 +124,8 @@ Con `--retention-removal`, verifica la retirada manual en un historial ficticio.
 `--recovery-name-concurrent` intenta nombrar la misma copia desde dos instancias y comprueba que se conserve el único cambio confirmado y la huella de la base.
 
 `--recovery-index` coteja el mismo JSON entre navegador y terminal para listados completos, filtrados y vacíos, incluidos resultados que ocupan varias páginas.
+
+`--recovery-index-csv` también coteja el CSV y comprueba que conserva los datos de origen y los nombres para hojas de cálculo.
 
 Los modos directo y navegador incluyen dos controles negativos: una copia cuyo manifiesto no coincide con la base y otra cuya descarga quedó incompleta. La validación exige que se rechacen sin instalar un historial recuperado. También comprueba que la copia de control sigue siendo válida y no desaparece el informe del historial temporal.
 

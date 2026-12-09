@@ -1095,15 +1095,22 @@ def exercise_recovery_name_concurrently(candidate, root):
                 "Editar el nombre desde dos instancias modificó el origen o el SQLite.")
 
 
-def exercise_recovery_index(candidate, root):
+def exercise_recovery_index(candidate, root, check_csv=False):
     base = "/historial/copia"
     route = base + "/recuperaciones.json"
+    csv_route = base + "/recuperaciones.csv"
     data = root / "historial para listar recuperaciones"
     cli = ("-data-dir", data, "-list-recoveries")
     empty = json.loads(command(candidate, *cli))
     require(empty == {"schema_version": 1, "total": 0, "matched": 0, "recoveries": []} and not data.exists(),
             "Listar sin copias creó el historial o no devolvió una lista vacía.")
     command(candidate, "-data-dir", data, "-recovery-query", "archivo", status=1)
+    if check_csv:
+        command(candidate, "-data-dir", data, "-recovery-list-csv", status=1)
+        empty_csv = command(candidate, *cli, "-recovery-list-csv")
+        require(empty_csv.decode("utf-8-sig").splitlines() ==
+                ["copia_id,recuperada_utc,bytes_sqlite,nombre,archivo_origen,sha256_origen"] and not data.exists(),
+                "El CSV vacío cambió sus columnas o creó un historial.")
     with web_session(candidate, data) as request:
         request("/importar-ejemplo", form={"csrf": read_csrf(request("/"))})
         csrf = read_csrf(request(base))
@@ -1116,14 +1123,20 @@ def exercise_recovery_index(candidate, root):
             folder = example.with_name(name)
             folder.mkdir()
             (folder / "historial.db").write_bytes(raw)
-            (folder / "nombre.txt").write_text("Revisión ficticia", encoding="utf-8")
+            name_label = "=Revisión ficticia" if check_csv and name == names[0] else "Revisión ficticia"
+            (folder / "nombre.txt").write_text(name_label, encoding="utf-8")
         order = list(reversed(names)) + [example.name]
         form = {"csrf": csrf}
         request(route, form={"csrf": "incorrecto"}, status=403)
         request(route, form=dict(form, **{"q-copia": "á" * 256}), status=400)
         require(b'action="/historial/copia/recuperaciones.json"' in request(base), "Falta la descarga de la lista.")
+        if check_csv:
+            require(b'formaction="/historial/copia/recuperaciones.csv"' in request(base), "Falta el botón CSV de copias.")
+            request(csv_route, form={"csrf": "incorrecto"}, status=403)
+            request(csv_route, form=dict(form, **{"q-copia": "á" * 256}), status=400)
         for term, expected in (("", order), ("REVISIÓN", order[:-1]), ("copia.zip", order[-1:]), ("sin resultados", [])):
-            browser = request(route, form=dict(form, **{"q-copia": term}))
+            filtered_form = dict(form, **{"q-copia": term})
+            browser = request(route, form=filtered_form)
             terminal = command(candidate, *cli, "-recovery-query", term)
             require(browser == terminal, "La lista de recuperaciones difiere entre navegador y terminal.")
             index = json.loads(browser)
@@ -1132,6 +1145,19 @@ def exercise_recovery_index(candidate, root):
             for entry in index["recoveries"]:
                 require(entry["bytes"] == len(raw) and entry["recovered_at_utc"].endswith("Z") and
                         set(entry) <= {"id", "bytes", "label", "origin", "recovered_at_utc"}, "La lista cambió el formato.")
+            if check_csv:
+                csv_data = request(csv_route, form=filtered_form)
+                require(csv_data == command(candidate, *cli, "-recovery-query", term, "-recovery-list-csv"),
+                        "El CSV de copias difiere entre navegador y terminal.")
+                rows = list(csv.DictReader(io.StringIO(csv_data.decode("utf-8-sig"))))
+                require([row["copia_id"] for row in rows] == expected, "El CSV perdió el filtro o el orden de las copias.")
+                for row, entry in zip(rows, index["recoveries"], strict=True):
+                    origin = entry.get("origin", {})
+                    label = entry.get("label", "")
+                    require(row["bytes_sqlite"] == str(entry["bytes"]) and row["recuperada_utc"] == entry["recovered_at_utc"] and
+                            row["nombre"] == ("'" + label if label.startswith("=") else label) and
+                            row["archivo_origen"] == origin.get("filename", "") and row["sha256_origen"] == origin.get("sha256", ""),
+                            "El CSV perdió la procedencia o el nombre apto para hoja de cálculo.")
         require((example / "historial.db").read_bytes() == raw, "Listar copias cambió el SQLite recuperado.")
 
 
@@ -1708,6 +1734,7 @@ def main():
         "recovery-name": "nombrar y buscar copias sin modificar el SQLite",
         "recovery-name-concurrent": "comprobar cambios simultáneos de nombre desde dos instancias",
         "recovery-index": "cotejar la lista de copias recuperadas entre navegador y terminal",
+        "recovery-index-csv": "cotejar el CSV filtrado de copias recuperadas y su procedencia",
     }
     for option, description in features.items():
         checks.add_argument("--" + option, action="store_true", help=description)
@@ -1765,8 +1792,8 @@ def main():
                 exercise_recovery_name(candidate, root / "nombre de recuperación")
             if args.recovery_name_concurrent:
                 exercise_recovery_name_concurrently(candidate, root / "nombres de recuperación concurrentes")
-            if args.recovery_index:
-                exercise_recovery_index(candidate, root / "lista de recuperaciones")
+            if args.recovery_index or args.recovery_index_csv:
+                exercise_recovery_index(candidate, root / "lista de recuperaciones", args.recovery_index_csv)
             exercise_saved_runs_and_profiles(candidate, root, args.run_list_csv)
             if args.retention_removal or args.retention_protection or args.retention_revisions or args.retention_saved_copy:
                 exercise_retention_removal(candidate, root, args.retention_protection,
@@ -1844,7 +1871,8 @@ def main():
                       "recuperacion_terminal_sin_abrir": args.restore_only,
                       "recuperacion_con_nombre": args.recovery_name,
                       "nombre_concurrente_protegido": args.recovery_name_concurrent,
-                      "lista_de_recuperaciones_coincide": args.recovery_index,
+                      "lista_de_recuperaciones_coincide": args.recovery_index or args.recovery_index_csv,
+                      "lista_csv_de_recuperaciones_coincide": args.recovery_index_csv,
                       "recuperacion_anterior": bool(args.previous)}, ensure_ascii=False))
     return 0
 

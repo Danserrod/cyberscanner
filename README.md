@@ -142,7 +142,7 @@ Puedes buscar por una parte del nombre de origen, del SHA-256 de origen o del id
 
 Usa **Poner nombre** en una copia recuperada para identificarla en la lista y encontrarla después con el buscador. El nombre se guarda junto a la copia recuperada. Para quitarlo, deja el campo en blanco y pulsa **Guardar nombre**.
 
-**Descargar lista JSON** guarda el identificador, la fecha UTC, el tamaño, el nombre asignado y los datos de origen disponibles de cada copia que coincida con la búsqueda. Incluye todas las páginas del resultado. En la terminal, usa `-list-recoveries` y, si quieres filtrar, añade `-recovery-query "nombre o huella"`. Puedes indicar el historial con `-data-dir`.
+**Descargar lista JSON** y **Descargar lista CSV** guardan el identificador, la fecha UTC, el tamaño, el nombre asignado y los datos de origen disponibles de cada copia que coincida con la búsqueda. Incluyen todas las páginas del resultado. En la terminal, usa `-list-recoveries`, añade `-recovery-list-csv` para el CSV y usa `-recovery-query "nombre o huella"` para filtrar. Puedes indicar el historial con `-data-dir`.
 
 Usa `-verify-recovery ID` para comprobar una copia guardada desde terminal mediante su identificador de `-list-recoveries`. El comando emite el acta JSON y devuelve un código de error si hay discrepancias. Añade `-recovery-out RUTA` para guardar el acta en un archivo nuevo, incluso si hay discrepancias. La instantánea incluye los cambios de SQLite ya confirmados.
 

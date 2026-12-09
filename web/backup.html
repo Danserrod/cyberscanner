@@ -149,6 +149,7 @@
             <input type="hidden" name="csrf" value="{{.CSRF}}">
             <input type="hidden" name="q-copia" value="{{.RecoveryQuery}}">
             <button class="secondary" type="submit">Descargar lista JSON</button>
+            <button class="secondary" type="submit" formaction="/historial/copia/recuperaciones.csv">Descargar lista CSV</button>
           </form>
           {{if .RecoveryQuery}}<p class="hint" role="status">{{.RecoveryMatches}} de {{.RecoveryTotal}} copias.</p>{{end}}
           {{if .Entries}}

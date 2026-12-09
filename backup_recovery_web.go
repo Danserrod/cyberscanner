@@ -526,10 +526,15 @@ func (a *app) downloadRecoveryIndex(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	extendBackupTransfer(w, false)
-	document, err := a.recovery.recoveryIndexJSON(r.Context(), r.PostForm.Get("q-copia"))
+	csv := strings.HasSuffix(r.URL.Path, ".csv")
+	document, err := a.recovery.exportRecoveryIndex(r.Context(), r.PostForm.Get("q-copia"), csv)
 	a.recovery.mu.Unlock()
 	if err != nil {
 		a.recoveryResult(w, r, err)
+		return
+	}
+	if csv {
+		downloadAttachment(w, "copias-recuperadas.csv", "text/csv; charset=utf-8", document)
 		return
 	}
 	downloadJSON(w, "copias-recuperadas.json", document)
