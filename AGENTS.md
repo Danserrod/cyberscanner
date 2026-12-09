@@ -19,6 +19,11 @@ Actualizado el 9 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.146
+
+- El listado JSON incremental codifica grupos de 128 informes. En 480.003 registros ficticios, las tres estrategias generaron exactamente el mismo archivo.
+- Frente a rc.145, la mediana al guardar bajó de 1.087 a 964 ms en Windows y de 3,53 a 2,58 s en Kali. El mayor heap observado fue de 4 MiB en ambos sistemas. Pasaron seis tandas en Windows y Kali, con 112 y 111 pruebas por tanda. Se reprodujeron ambos ZIP y su manifiesto.
+
 ### Candidato local rc.145
 
 - Desde Copia del historial se puede auditar el índice de equipos, consultar los totales y abrir los informes con diferencias. El resultado se descarga en JSON.

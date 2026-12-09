@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.146 · 2026-12-09
+
+- El listado JSON incremental codifica los informes en grupos de 128 filas y conserva los bytes de la exportación.
+
 ## v0.1.0-rc.145 · 2026-12-09
 
 - Copia del historial ofrece una auditoría del índice de equipos con los totales y enlaces a los informes afectados. El resultado se puede descargar en JSON.

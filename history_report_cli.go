@@ -219,9 +219,14 @@ func (store *historyStore) writeReportListJSON(ctx context.Context, output io.Wr
 	if _, err := fmt.Fprintf(output, `{"schema_version":%d,"reports":[`, reportListSchemaVersion); err != nil {
 		return err
 	}
+	const batchSize = 128
+	batch := make([]historyReportListItem, 0, batchSize)
 	separator := ""
-	pagination, err := store.visitReportList(ctx, filter, page, func(item historyReportListItem) error {
-		data, err := json.Marshal(item)
+	flush := func() error {
+		if len(batch) == 0 {
+			return nil
+		}
+		data, err := json.Marshal(batch)
 		if err != nil {
 			return err
 		}
@@ -229,10 +234,22 @@ func (store *historyStore) writeReportListJSON(ctx context.Context, output io.Wr
 			return err
 		}
 		separator = ","
-		_, err = output.Write(data)
+		// El documento ya contiene el corchete de apertura de la lista completa.
+		_, err = output.Write(data[1 : len(data)-1])
+		batch = batch[:0]
 		return err
+	}
+	pagination, err := store.visitReportList(ctx, filter, page, func(item historyReportListItem) error {
+		batch = append(batch, item)
+		if len(batch) == batchSize {
+			return flush()
+		}
+		return nil
 	})
 	if err != nil {
+		return err
+	}
+	if err := flush(); err != nil {
 		return err
 	}
 	if pagination == nil {
