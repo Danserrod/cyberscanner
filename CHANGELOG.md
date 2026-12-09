@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.119 · 2026-12-09
+
+- La auditoría lee las evidencias pequeñas junto con sus huellas guardadas. Las evidencias grandes se siguen leyendo por fragmentos para acotar la memoria.
+
 ## v0.1.0-rc.118 · 2026-12-09
 
 - El esquema 18 indexa las direcciones y los nombres exactos del seguimiento de equipos. Las copias anteriores reconstruyen los términos al abrirse y las copias selectivas conservan los términos de sus informes.

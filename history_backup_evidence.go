@@ -9,6 +9,7 @@ import (
 )
 
 const webEvidenceIssueLimit = 100
+const backupEvidenceChunkSize int64 = 4 << 20
 
 type backupEvidenceIssue struct {
 	ID      string `json:"id"`
@@ -95,31 +96,40 @@ func inspectStoredEvidence(ctx context.Context, db *sql.DB, schema, issueLimit i
 
 func (source backupEvidenceSource) inspect(ctx context.Context, tx *sql.Tx, result *backupEvidenceCheck, issueLimit int) error {
 	// Los nombres de tabla y columna proceden de las consultas conocidas del historial.
-	query := "SELECT id, coalesce(" + source.digest + ", ''), coalesce(octet_length(" + source.data + "), 0) FROM " +
-		source.table + " " + source.filter + " ORDER BY id"
-	rows, err := tx.QueryContext(ctx, query)
+	stored := "coalesce(" + source.digest + ", '')"
+	size := "octet_length(" + source.data + ")"
+	raw := "CAST(" + source.data + " AS BLOB)"
+	query := "SELECT id, " + stored + ", coalesce(" + size + ", 0), CASE WHEN " + stored +
+		" != '' AND " + size + " <= ? THEN " + raw + " END FROM " + source.table + " " + source.filter + " ORDER BY id"
+	chunks, err := tx.PrepareContext(ctx, "SELECT substr("+raw+", ?, ?) FROM "+source.table+" WHERE id = ?")
+	if err != nil {
+		return err
+	}
+	defer chunks.Close()
+	rows, err := tx.QueryContext(ctx, query, backupEvidenceChunkSize)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
+	var id, expectedHash string
+	var sizeBytes int64
+	var inline []byte
 	for rows.Next() {
-		var id, stored string
-		var size int64
-		if err := rows.Scan(&id, &stored, &size); err != nil {
+		if err := rows.Scan(&id, &expectedHash, &sizeBytes, &inline); err != nil {
 			return err
 		}
 		switch {
-		case size == 0:
+		case sizeBytes == 0:
 			result.Missing++
 			result.addIssue(backupEvidenceIssue{ID: id, Kind: source.kind, Problem: "missing"}, issueLimit)
-		case stored == "":
+		case expectedHash == "":
 			result.Unrecorded++
 		default:
-			actual, err := source.hash(ctx, tx, id, size)
+			actual, err := hashBackupEvidence(ctx, chunks, id, sizeBytes, inline)
 			if err != nil {
 				return err
 			}
-			if actual == stored {
+			if actual == expectedHash {
 				result.Verified++
 			} else {
 				result.Changed++
@@ -130,14 +140,18 @@ func (source backupEvidenceSource) inspect(ctx context.Context, tx *sql.Tx, resu
 	return rows.Err()
 }
 
-func (source backupEvidenceSource) hash(ctx context.Context, tx *sql.Tx, id string, length int64) (string, error) {
-	const chunkSize int64 = 4 << 20
-	query := "SELECT substr(CAST(" + source.data + " AS BLOB), ?, ?) FROM " + source.table + " WHERE id = ?"
+func hashBackupEvidence(ctx context.Context, chunks *sql.Stmt, id string, length int64, inline []byte) (string, error) {
+	if length <= backupEvidenceChunkSize {
+		if int64(len(inline)) != length {
+			return "", errors.New("no se pudo leer toda una evidencia guardada")
+		}
+		return sha256Hex(inline), nil
+	}
 	hash := sha256.New()
-	for offset := int64(0); offset < length; offset += chunkSize {
-		expected := min(chunkSize, length-offset)
+	for offset := int64(0); offset < length; offset += backupEvidenceChunkSize {
+		expected := min(backupEvidenceChunkSize, length-offset)
 		var data []byte
-		if err := tx.QueryRowContext(ctx, query, offset+1, expected, id).Scan(&data); err != nil {
+		if err := chunks.QueryRowContext(ctx, offset+1, expected, id).Scan(&data); err != nil {
 			return "", err
 		}
 		if int64(len(data)) != expected {

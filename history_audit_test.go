@@ -169,3 +169,41 @@ func TestEvidenceAuditKeepsCountsWhenDetailsAreLimited(t *testing.T) {
 		t.Fatalf("se perdió el listado completo por terminal: %+v (%v)", completeCopy.Evidence, err)
 	}
 }
+
+func TestHistoryEvidenceAuditReadsBytesAcrossChunkBoundary(t *testing.T) {
+	t.Parallel()
+	ctx, directory := t.Context(), t.TempDir()
+	store, err := openHistory(ctx, directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+	sizes := []int64{backupEvidenceChunkSize - 1, backupEvidenceChunkSize, backupEvidenceChunkSize + 1}
+	for _, size := range sizes {
+		id := fmt.Sprintf("informe-%d", size)
+		html := bytes.Repeat([]byte("X"), int(size))
+		copy(html, []byte("á\x00é"))
+		if err := store.save(ctx, historyEntry{ID: id, Source: "Informe ficticio"}, sha256Hex(exampleXML), exampleXML, html); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.db.ExecContext(ctx, `UPDATE imports SET report_html = CAST(report_html AS TEXT) WHERE id = ?`, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	audit, err := auditHistoryEvidence(ctx, directory, 0)
+	if err != nil || audit.Evidence.Verified != 6 || audit.Evidence.HasIssues() {
+		t.Fatalf("la auditoría no conservó los bytes alrededor del límite: %+v (%v)", audit, err)
+	}
+	id := fmt.Sprintf("informe-%d", sizes[2])
+	changed := bytes.Repeat([]byte("X"), int(sizes[2]))
+	copy(changed, []byte("á\x00é"))
+	changed[len(changed)-1] = 'Y'
+	if _, err := store.db.ExecContext(ctx, `UPDATE imports SET report_html = CAST(? AS TEXT) WHERE id = ?`, changed, id); err != nil {
+		t.Fatal(err)
+	}
+	audit, err = auditHistoryEvidence(ctx, directory, 0)
+	if err != nil || audit.Evidence.Verified != 5 || audit.Evidence.Changed != 1 ||
+		len(audit.Evidence.Issues) != 1 || audit.Evidence.Issues[0].ID != id {
+		t.Fatalf("la auditoría perdió una modificación en el último fragmento: %+v (%v)", audit, err)
+	}
+}
