@@ -700,6 +700,47 @@ def exercise_save_external_recovery(candidate, root):
             "Registrar copias cambió el historial principal o un respaldo original.")
 
 
+def exercise_report_file_exports(candidate, root):
+    data = root / "historial para exportar informes originales"
+    args = ("-data-dir", data)
+    inputs = tuple(value for name in EXAMPLES for value in ("-import-xml", candidate.parent / name))
+    base, current = [item["id"] for item in json.loads(command(candidate, *args, *inputs, "-import-json"))["reports"]]
+    database = data / "historial.db"
+    pristine = sha256(database)
+    available = (("xml", "xml"), ("html", "descargar"))
+    with web_session(candidate, data) as request:
+        for extension, action in available:
+            path = root / f"informe original ñ.{extension}"
+            options = (*args, f"-report-{extension}", base)
+            expected = request(f"/informes/{base}/{action}")
+            require(expected == command(candidate, *options), "El archivo original de terminal difiere de la descarga.")
+            require(command(candidate, *options, "-report-out", path) == b"" and path.read_bytes() == expected,
+                    "Guardar el archivo original cambió sus bytes.")
+            command(candidate, *options, "-report-out", path, status=1)
+            require(path.read_bytes() == expected, "Repetir la exportación reemplazó el original guardado.")
+        for index, address in enumerate(("", "2001:db8::20")):
+            options = (*args, "-compare-base", base, "-compare-with", current)
+            query = {"base": base, "comparado": current, "formato": "json"}
+            if address:
+                options += ("-compare-ip", address)
+                query["ip"] = address
+            expected = request("/comparar?" + urlencode(query))
+            path = root / f"comparacion-{index}.json"
+            require(expected == command(candidate, *options) and
+                    command(candidate, *options, "-report-out", path) == b"" and path.read_bytes() == expected,
+                    "La comparación JSON guardada difiere de la descarga.")
+    require(sha256(database) == pristine, "Exportar los informes cambió el historial.")
+    absent = root / "exportación rechazada"
+    command(candidate, *args, "-report-xml", base, "-report-html", base, "-report-out", absent, status=1)
+    command(candidate, *args, "-report-xml", "informe-ausente", "-report-out", absent, status=1)
+    with closing(sqlite3.connect(database)) as conn, conn:
+        conn.execute("UPDATE imports SET original_xml = ?, report_html = ? WHERE id = ?", (b"XML de prueba cambiado", b"HTML de prueba cambiado", base))
+    for extension, _ in available:
+        command(candidate, *args, f"-report-{extension}", base, "-report-out", absent, status=1)
+    require(not absent.exists() and not list(root.glob("cyberscanner-export-*.pendiente")),
+            "Un informe rechazado dejó un destino incompleto.")
+
+
 def exercise_candidate(candidate, root, backup_zip=None, check_inventory_csv=False, check_comparison_csv=False,
                        check_host_csv=False, check_report_list_csv=False, check_audit_csv=False, check_retention_zip=False):
     data = root / "historial de prueba"
@@ -1996,6 +2037,7 @@ def main():
         "retention-zip-cli": "guardar el ZIP de la selección revisada y comprobar el rechazo de claves anteriores",
         "verify-temp-dir": "verificar un ZIP cuando la carpeta temporal del sistema falta y retirar los temporales",
         "save-recovery-cli": "registrar tres formatos de copia externa en Copias recuperadas sin abrir sesión",
+        "report-original-files": "cotejar el XML, el HTML y la comparación JSON guardados desde terminal",
         "report-host-terms": "comprobar la búsqueda indexada y su conservación en copias selectivas",
         "report-list-csv": "cotejar el CSV de informes filtrados entre navegador, terminal y archivo",
         "run-list-csv": "cotejar el CSV de ejecuciones filtradas entre navegador y terminal",
@@ -2065,6 +2107,8 @@ def main():
                 exercise_backup_verification_directory(candidate, root)
             if args.save_recovery_cli:
                 exercise_save_external_recovery(candidate, root)
+            if args.report_original_files:
+                exercise_report_file_exports(candidate, root)
             exercise_candidate(candidate, root, backup_zip, args.inventory_csv, args.comparison_csv, args.host_csv,
                                args.report_list_csv, args.audit_csv, args.retention_zip_cli)
             if backup_zip in ("direct", "browser"):
@@ -2139,6 +2183,7 @@ def main():
                       "copia_zip_selectiva_desde_terminal": args.retention_zip_cli,
                       "verificacion_zip_en_otra_carpeta_temporal": args.verify_temp_dir,
                       "registro_de_copias_externas_desde_terminal": args.save_recovery_cli,
+                      "archivos_originales_y_comparacion_guardados": args.report_original_files,
                       "perfil_web_y_terminal_coinciden": True, "lista_y_zip_de_ejecuciones_coinciden": True,
                       "retirada_manual": args.retention_removal or args.retention_protection or args.retention_revisions or args.retention_saved_copy,
                       "retirada_rechaza_huella_cambiada": args.retention_revisions,

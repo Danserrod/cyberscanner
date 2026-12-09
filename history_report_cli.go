@@ -20,6 +20,7 @@ type historyCLIOptions struct {
 	Base, Current                    string
 	Address                          string
 	ReportPDF, ReportJSON, ReportCSV string
+	ReportXML, ReportHTML            string
 	ComparePDF, CompareCSV           bool
 	OutputPath                       string
 }
@@ -34,7 +35,8 @@ type historyReportListItem struct {
 }
 
 func (options historyCLIOptions) requested() bool {
-	return options.List || options.ListCSV || options.hasListFilters() || options.ReportPDF != "" || options.ReportJSON != "" || options.ReportCSV != "" || options.OutputPath != "" || options.comparisonRequested()
+	return options.List || options.ListCSV || options.hasListFilters() || options.ReportPDF != "" || options.ReportJSON != "" ||
+		options.ReportCSV != "" || options.ReportXML != "" || options.ReportHTML != "" || options.OutputPath != "" || options.comparisonRequested()
 }
 
 func (options historyCLIOptions) hasListFilters() bool {
@@ -45,16 +47,28 @@ func (options historyCLIOptions) comparisonRequested() bool {
 	return options.Base != "" || options.Current != "" || options.Address != "" || options.ComparePDF || options.CompareCSV
 }
 
+func inventoryExport(encode func(storedEvidence) ([]byte, error)) func(*historyStore, context.Context, string) ([]byte, error) {
+	return func(store *historyStore, ctx context.Context, id string) ([]byte, error) {
+		evidence, err := store.evidence(ctx, id, false)
+		if err != nil {
+			return nil, err
+		}
+		return encode(evidence)
+	}
+}
+
 func (options historyCLIOptions) write(ctx context.Context, output io.Writer, directory string) error {
 	var exportID, exportFlag string
-	var export func(storedEvidence) ([]byte, error)
+	var export func(*historyStore, context.Context, string) ([]byte, error)
 	for _, format := range []struct {
 		id, flag string
-		encode   func(storedEvidence) ([]byte, error)
+		read     func(*historyStore, context.Context, string) ([]byte, error)
 	}{
-		{options.ReportPDF, "-report-pdf", storedEvidence.reportPDF},
-		{options.ReportJSON, "-report-json", storedEvidence.reportJSON},
-		{options.ReportCSV, "-report-csv", storedEvidence.reportCSV},
+		{options.ReportPDF, "-report-pdf", inventoryExport(storedEvidence.reportPDF)},
+		{options.ReportJSON, "-report-json", inventoryExport(storedEvidence.reportJSON)},
+		{options.ReportCSV, "-report-csv", inventoryExport(storedEvidence.reportCSV)},
+		{options.ReportXML, "-report-xml", (*historyStore).original},
+		{options.ReportHTML, "-report-html", (*historyStore).report},
 	} {
 		if format.id == "" {
 			continue
@@ -62,7 +76,7 @@ func (options historyCLIOptions) write(ctx context.Context, output io.Writer, di
 		if exportID != "" {
 			return fmt.Errorf("Usa %s y %s en comandos separados.", exportFlag, format.flag)
 		}
-		exportID, exportFlag, export = format.id, format.flag, format.encode
+		exportID, exportFlag, export = format.id, format.flag, format.read
 	}
 	if options.List && (options.comparisonRequested() || exportID != "") ||
 		exportID != "" && options.comparisonRequested() {
@@ -77,8 +91,8 @@ func (options historyCLIOptions) write(ctx context.Context, output io.Writer, di
 	if options.ComparePDF && options.CompareCSV {
 		return errors.New("Usa -compare-pdf y -compare-csv en comandos separados.")
 	}
-	if options.OutputPath != "" && exportID == "" && !options.ComparePDF && !options.CompareCSV && !options.ListCSV {
-		return errors.New("Usa -report-out junto con -report-pdf, -report-json, -report-csv, -compare-pdf, -compare-csv o -report-list-csv.")
+	if options.OutputPath != "" && exportID == "" && !options.comparisonRequested() && !options.ListCSV {
+		return errors.New("Usa -report-out para exportar un informe, una comparación o la lista de informes en CSV.")
 	}
 	if options.comparisonRequested() && (options.Base == "" || options.Current == "" || options.Base == options.Current) {
 		return errors.New("Indica dos informes diferentes con -compare-base y -compare-with.")
@@ -98,14 +112,10 @@ func (options historyCLIOptions) write(ctx context.Context, output io.Writer, di
 	}
 
 	if exportID != "" {
-		evidence, err := store.evidence(ctx, exportID, false)
+		data, err := export(store, ctx, exportID)
 		if errors.Is(err, sql.ErrNoRows) {
 			return errors.New("El informe elegido ya no está disponible en el historial.")
 		}
-		if err != nil {
-			return err
-		}
-		data, err := export(evidence)
 		if err != nil {
 			return err
 		}
@@ -134,8 +144,7 @@ func (options historyCLIOptions) write(ctx context.Context, output io.Writer, di
 	if err != nil {
 		return err
 	}
-	_, err = output.Write(append(data, '\n'))
-	return err
+	return writeCLIExport(ctx, output, options.OutputPath, append(data, '\n'))
 }
 
 type reportListPagination struct {

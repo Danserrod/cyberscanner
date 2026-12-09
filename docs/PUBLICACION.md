@@ -8,7 +8,7 @@ Desde la carpeta del proyecto, con PowerShell 7 y Go instalados, ejecuta:
 go mod verify
 go test ./...
 go vet ./...
-$version = 'v0.1.0-rc.139'
+$version = 'v0.1.0-rc.140'
 pwsh -File ./scripts/package.ps1 -Version $version -OutputDirectory "./dist/paquetes/$version"
 ```
 
@@ -42,7 +42,7 @@ Si el binario viene de una carpeta compartida con VirtualBox, ejecuta las tandas
 Con Python 3.11 o posterior, pasa al verificador la carpeta que contiene ambos ZIP y su manifiesto. Ejecuta el recorrido en cada plataforma de la matriz.
 
 ```sh
-python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.139 --version v0.1.0-rc.139 --previous dist/paquetes/v0.1.0-rc.138 --previous-version v0.1.0-rc.138 --full --source .
+python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.140 --version v0.1.0-rc.140 --previous dist/paquetes/v0.1.0-rc.139 --previous-version v0.1.0-rc.139 --full --source .
 ```
 
 Coteja el candidato con la batería completa mediante `--full`. Las opciones individuales de esta sección permiten repetir una comprobación concreta junto con el recorrido básico. `--source` y la comparación con el paquete anterior necesitan las rutas correspondientes.
@@ -96,6 +96,8 @@ Con `--retention-removal`, verifica la retirada manual en un historial ficticio.
 `--retention-hold-detail-reason` comprueba los motivos y los enlaces a las protecciones de origen desde un informe y las ejecuciones asociadas.
 
 `--inventory-csv` coteja los puertos del CSV con el inventario verificado y los bytes entre descarga, terminal y archivo guardado.
+
+`--report-original-files` coteja los archivos originales y la comparación JSON. Comprueba el rechazo de un original con una huella distinta.
 
 `--comparison-csv` coteja las diferencias del CSV con el JSON en una comparación completa y otra limitada a una IPv6 secundaria.
 

@@ -85,6 +85,8 @@ func main() {
 	flag.StringVar(&queries.ReportJSON, "report-json", "", "identificador del informe que se exportará como inventario JSON")
 	flag.StringVar(&queries.ReportCSV, "report-csv", "", "identificador del informe que se exportará como inventario CSV")
 	flag.StringVar(&queries.ReportPDF, "report-pdf", "", "identificador del informe que se exportará como PDF")
+	flag.StringVar(&queries.ReportXML, "report-xml", "", "identificador del informe cuyo XML original se exportará")
+	flag.StringVar(&queries.ReportHTML, "report-html", "", "identificador del informe cuyo HTML original se exportará")
 	flag.StringVar(&queries.OutputPath, "report-out", "", "archivo nuevo para exportar informes o comparaciones")
 	flag.StringVar(&queries.Base, "compare-base", "", "identificador del informe base para comparar")
 	flag.StringVar(&queries.Current, "compare-with", "", "identificador del segundo informe para comparar")

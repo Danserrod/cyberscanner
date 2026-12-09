@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.140 · 2026-12-09
+
+- `-report-xml` y `-report-html` exportan desde terminal los archivos guardados de un informe. `-report-out` permite guardar también la comparación en JSON.
+
 ## v0.1.0-rc.139 · 2026-12-09
 
 - `-verify-backup` admite `-backup-receipt` para guardar un acta JSON con la fecha UTC, los recuentos, el resultado y la huella de una copia. También guarda el acta cuando hay discrepancias de evidencias.

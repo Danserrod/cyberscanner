@@ -222,6 +222,8 @@ Desde terminal, `-list-reports` lista los identificadores y nombres en JSON. Añ
 
 **Descargar lista de informes en CSV** aplica los filtros y el orden del historial a todas las páginas. En terminal, añade `-report-list-csv` a `-list-reports` y usa `-report-page N` si necesitas una página concreta. Con `-report-out RUTA`, la terminal escribe las filas de forma incremental y confirma el archivo al terminar.
 
+Usa `-report-xml ID` o `-report-html ID` para obtener los archivos guardados con las mismas comprobaciones que realiza la descarga web. `-report-out RUTA` guarda el resultado en un archivo nuevo. También se puede usar con `-compare-base ID -compare-with ID` para guardar la comparación JSON.
+
 ## Compartir informes en PDF
 
 En **Historial**, pulsa **PDF** en la fila de un informe para descargar el inventario de equipos, puertos y servicios. En **Comparar informes**, elige los dos informes y pulsa **Descargar comparación en PDF** para compartir el resumen de diferencias. CyberScanner genera ambos archivos localmente. En informes de escaneos, el PDF incluye el nombre DNS revisado, las direcciones resueltas, la versión de Nmap comprobada y la revisión del perfil cuando se registraron.
