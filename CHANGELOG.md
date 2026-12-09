@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.142 · 2026-12-09
+
+- `-audit-host-index` comprueba los términos del seguimiento de equipos y registra en JSON los que faltan, sobran o hacen referencia a informes ausentes. La auditoría conserva los totales cuando se limita el detalle.
+
 ## v0.1.0-rc.141 · 2026-12-09
 
 - `-list-reports -report-out` guarda un listado JSON de forma incremental, con todos los filtros y la paginación solicitada. El archivo queda disponible al completarse la consulta.

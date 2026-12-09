@@ -8,7 +8,7 @@ Desde la carpeta del proyecto, con PowerShell 7 y Go instalados, ejecuta:
 go mod verify
 go test ./...
 go vet ./...
-$version = 'v0.1.0-rc.141'
+$version = 'v0.1.0-rc.142'
 pwsh -File ./scripts/package.ps1 -Version $version -OutputDirectory "./dist/paquetes/$version"
 ```
 
@@ -42,7 +42,7 @@ Si el binario viene de una carpeta compartida con VirtualBox, ejecuta las tandas
 Con Python 3.11 o posterior, pasa al verificador la carpeta que contiene ambos ZIP y su manifiesto. Ejecuta el recorrido en cada plataforma de la matriz.
 
 ```sh
-python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.141 --version v0.1.0-rc.141 --previous dist/paquetes/v0.1.0-rc.140 --previous-version v0.1.0-rc.140 --full --source .
+python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.142 --version v0.1.0-rc.142 --previous dist/paquetes/v0.1.0-rc.141 --previous-version v0.1.0-rc.141 --full --source .
 ```
 
 Coteja el candidato con la batería completa mediante `--full`. Las opciones individuales de esta sección permiten repetir una comprobación concreta junto con el recorrido básico. `--source` y la comparación con el paquete anterior necesitan las rutas correspondientes.
@@ -108,6 +108,8 @@ Con `--retention-removal`, verifica la retirada manual en un historial ficticio.
 `--host-csv-all` coteja el CSV completo del navegador con el de terminal y comprueba que mantenga los filtros por fecha.
 
 `--report-host-terms` comprueba la búsqueda exacta, la recuperación desde la versión anterior y los términos que conserva una copia selectiva.
+
+`--host-index-audit` verifica los recuentos y el archivo JSON de la auditoría del seguimiento, con y sin diferencias en los términos de prueba.
 
 `--report-list-csv` comprueba que la lista de informes exportada conserva los filtros y coincide con la terminal y con el archivo guardado.
 

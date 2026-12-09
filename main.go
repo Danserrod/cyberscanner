@@ -27,10 +27,11 @@ func main() {
 	port := flag.Int("port", 8080, "puerto local; 0 elige uno libre")
 	dataDir := flag.String("data-dir", "", "carpeta del historial (por defecto, datos locales del usuario)")
 	auditHistory := flag.Bool("audit-history", false, "verificar las huellas de las evidencias del historial en JSON")
+	auditHostIndex := flag.Bool("audit-host-index", false, "comprobar la coherencia de los términos del seguimiento de equipos")
 	historyStorage := flag.Bool("history-storage", false, "consultar el tamaño de los archivos SQLite y las evidencias guardadas en JSON")
 	auditCSV := flag.Bool("audit-csv", false, "exportar el resultado de -audit-history en CSV")
-	auditOut := flag.String("audit-out", "", "archivo nuevo JSON o CSV para -audit-history")
-	auditLimit := flag.Int("audit-limit", 0, "máximo de discrepancias detalladas con -audit-history; 0 muestra todas")
+	auditOut := flag.String("audit-out", "", "archivo nuevo para -audit-history o -audit-host-index")
+	auditLimit := flag.Int("audit-limit", 0, "máximo de discrepancias detalladas en la auditoría; 0 muestra todas")
 	backupDir := flag.String("backup-dir", "", "crear una copia SQLite y su SHA-256 en una carpeta nueva")
 	backupZip := flag.String("backup-zip", "", "guardar una copia completa del historial en un archivo ZIP nuevo")
 	saveLocalBackup := flag.Bool("save-local-backup", false, "guardar y verificar una copia completa en Copias recuperadas")
@@ -147,14 +148,14 @@ func main() {
 	if *recoveryOut != "" && *exportRecovery == "" && *verifyRecovery == "" {
 		log.Fatal("Usa -recovery-out junto con -export-recovery o -verify-recovery.")
 	}
-	if *auditLimit < 0 || (*auditLimit > 0 && !*auditHistory) {
-		log.Fatal("Usa un límite no negativo con -audit-history.")
+	if *auditLimit < 0 || (*auditLimit > 0 && !*auditHistory && !*auditHostIndex) {
+		log.Fatal("Usa un límite no negativo con -audit-history o -audit-host-index.")
 	}
 	if *auditCSV && !*auditHistory {
 		log.Fatal("Usa -audit-csv junto con -audit-history.")
 	}
-	if *auditOut != "" && !*auditHistory {
-		log.Fatal("Usa -audit-out junto con -audit-history.")
+	if *auditOut != "" && !*auditHistory && !*auditHostIndex {
+		log.Fatal("Usa -audit-out junto con -audit-history o -audit-host-index.")
 	}
 	if *importJSON && len(imports) == 0 {
 		log.Fatal("Usa -import-json junto con -import-xml.")
@@ -170,7 +171,7 @@ func main() {
 		hostHistoryRequested, profilesRequested, retentionRequested, runsRequested, evidenceRequested, queriesRequested, len(imports) != 0,
 		*auditHistory, *backupDir != "", *backupZip != "", *saveLocalBackup, *verifyBackup != "", *restore != "",
 		*listRecoveries, *verifyRecovery != "", *exportRecovery != "", *listRetentionHolds,
-		*historyStorage, *saveRecovery != "",
+		*historyStorage, *saveRecovery != "", *auditHostIndex,
 	} {
 		if requested {
 			operations++
@@ -181,7 +182,8 @@ func main() {
 	}
 	needsDataDir := hostHistoryRequested || profilesRequested || retentionRequested || runsRequested || evidenceOptions.exports() ||
 		queriesRequested || len(imports) != 0 || *auditHistory || *backupDir != "" || *backupZip != "" || *saveLocalBackup ||
-		*listRecoveries || *verifyRecovery != "" || *exportRecovery != "" || *listRetentionHolds || *historyStorage || *saveRecovery != ""
+		*listRecoveries || *verifyRecovery != "" || *exportRecovery != "" || *listRetentionHolds || *historyStorage ||
+		*saveRecovery != "" || *auditHostIndex
 	if needsDataDir && *dataDir == "" {
 		*dataDir, err = defaultDataDir()
 		if err != nil {
@@ -344,6 +346,24 @@ func main() {
 			log.Fatal(err)
 		}
 		if report.Evidence.HasIssues() {
+			os.Exit(1)
+		}
+		return
+	}
+	if *auditHostIndex {
+		store, err := openHistoryReadOnly(ctx, *dataDir)
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer store.db.Close()
+		report, err := store.auditHostIndex(ctx, *auditLimit)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if err := writeCLIJSON(ctx, os.Stdout, *auditOut, report); err != nil {
+			log.Fatal(err)
+		}
+		if report.hasIssues() {
 			os.Exit(1)
 		}
 		return

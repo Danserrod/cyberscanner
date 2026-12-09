@@ -19,6 +19,11 @@ Actualizado el 9 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.142
+
+- `-audit-host-index` comprueba en modo de lectura los términos del seguimiento. El acta JSON conserva recuentos de términos ausentes, adicionales y sin informe aunque se limite el detalle.
+- Pasaron seis tandas en Windows y Kali, con 112 y 111 pruebas por tanda. Se distinguieron tres casos ficticios y se verificó que la auditoría conservara las evidencias y el archivo SQLite. Los ZIP y su manifiesto se reprodujeron con caché vacía.
+
 ### Candidato local rc.141
 
 - `-list-reports -report-out` guarda el JSON por filas y conserva el formato de la salida de terminal. El archivo queda disponible al completarse la consulta.

@@ -43,7 +43,7 @@ func migrateReportHostTerms(ctx context.Context, tx *sql.Tx) error {
 }
 
 func saveReportHostTerms(ctx context.Context, tx *sql.Tx, id, search string) error {
-	terms := strings.FieldsFunc(search, func(r rune) bool { return r == '\n' })
+	terms := reportHostSearchTerms(search)
 	if len(terms) == 0 {
 		return nil
 	}
@@ -54,6 +54,10 @@ func saveReportHostTerms(ctx context.Context, tx *sql.Tx, id, search string) err
 	_, err = tx.ExecContext(ctx, `INSERT OR IGNORE INTO report_host_terms (term, report_id)
 		SELECT value, ? FROM json_each(?)`, id, string(encoded))
 	return err
+}
+
+func reportHostSearchTerms(search string) []string {
+	return strings.FieldsFunc(search, func(r rune) bool { return r == '\n' })
 }
 
 func inventoryHostSearch(inv inventory) string {

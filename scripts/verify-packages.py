@@ -770,6 +770,42 @@ def exercise_report_list_file(candidate, root):
             "Una fecha no legible dejó un listado a medio escribir.")
 
 
+def exercise_host_index_audit(candidate, root):
+    data = root / "historial para auditar el índice"
+    args = ("-data-dir", data)
+    inputs = tuple(value for name in EXAMPLES for value in ("-import-xml", candidate.parent / name))
+    reports = json.loads(command(candidate, *args, *inputs, "-import-json"))["reports"]
+    missing, extra = sorted(item["id"] for item in reports)
+    flags = (*args, "-audit-host-index")
+    pristine = json.loads(command(candidate, *flags))
+    require(pristine["reports_checked"] == 2 and pristine["reports_with_issues"] == 0 and not pristine["issues"],
+            "El índice de los informes importados presenta diferencias.")
+    database = data / "historial.db"
+    evidence_before = command(candidate, *args, "-audit-history")
+    with closing(sqlite3.connect(database)) as conn, conn:
+        term, = conn.execute("SELECT term FROM report_host_terms WHERE report_id = ? ORDER BY term LIMIT 1", (missing,)).fetchone()
+        conn.execute("DELETE FROM report_host_terms WHERE term = ? AND report_id = ?", (term, missing))
+        conn.execute("INSERT INTO report_host_terms(term, report_id) VALUES (?, ?)", ("nombre-ficticio.example.test", extra))
+        conn.execute("INSERT INTO report_host_terms(term, report_id) VALUES (?, ?)", ("termino-ficticio.example.test", "informe-ausente"))
+    altered = sha256(database)
+    complete = json.loads(command(candidate, *flags, status=1))
+    require(complete["reports_checked"] == complete["reports_with_issues"] == 2 and
+            complete["missing_terms"] == complete["extra_terms"] == complete["orphan_terms"] == 1 and
+            complete["issues"] == [{"report_id": missing, "missing_terms": 1, "extra_terms": 0},
+                                   {"report_id": extra, "missing_terms": 0, "extra_terms": 1}],
+            "La auditoría cambió la clasificación de las diferencias.")
+    flags = (*flags, "-audit-limit", "1")
+    limited = command(candidate, *flags, status=1)
+    require(json.loads(limited) == dict(complete, issues=complete["issues"][:1], omitted_issues=1),
+            "El límite de la auditoría cambió los totales.")
+    destination = root / "auditoría del índice.json"
+    require(command(candidate, *flags, "-audit-out", destination, status=1) == b"" and destination.read_bytes() == limited,
+            "El acta de auditoría del índice cambió al guardarla.")
+    command(candidate, *flags, "-audit-history", status=1)
+    require(sha256(database) == altered and command(candidate, *args, "-audit-history") == evidence_before,
+            "Auditar el índice cambió el historial o sus evidencias.")
+
+
 def exercise_candidate(candidate, root, backup_zip=None, check_inventory_csv=False, check_comparison_csv=False,
                        check_host_csv=False, check_report_list_csv=False, check_audit_csv=False, check_retention_zip=False):
     data = root / "historial de prueba"
@@ -2068,6 +2104,7 @@ def main():
         "save-recovery-cli": "registrar tres formatos de copia externa en Copias recuperadas sin abrir sesión",
         "report-original-files": "cotejar el XML, el HTML y la comparación JSON guardados desde terminal",
         "report-list-json-file": "cotejar la lista JSON completa, paginada o filtrada guardada en disco",
+        "host-index-audit": "contar los términos de seguimiento ausentes, adicionales y sin informe",
         "report-host-terms": "comprobar la búsqueda indexada y su conservación en copias selectivas",
         "report-list-csv": "cotejar el CSV de informes filtrados entre navegador, terminal y archivo",
         "run-list-csv": "cotejar el CSV de ejecuciones filtradas entre navegador y terminal",
@@ -2141,6 +2178,8 @@ def main():
                 exercise_report_file_exports(candidate, root)
             if args.report_list_json_file:
                 exercise_report_list_file(candidate, root)
+            if args.host_index_audit:
+                exercise_host_index_audit(candidate, root)
             exercise_candidate(candidate, root, backup_zip, args.inventory_csv, args.comparison_csv, args.host_csv,
                                args.report_list_csv, args.audit_csv, args.retention_zip_cli)
             if backup_zip in ("direct", "browser"):
@@ -2217,6 +2256,7 @@ def main():
                       "registro_de_copias_externas_desde_terminal": args.save_recovery_cli,
                       "archivos_originales_y_comparacion_guardados": args.report_original_files,
                       "lista_json_de_informes_guardada": args.report_list_json_file,
+                      "auditoria_de_terminos_de_equipos": args.host_index_audit,
                       "perfil_web_y_terminal_coinciden": True, "lista_y_zip_de_ejecuciones_coinciden": True,
                       "retirada_manual": args.retention_removal or args.retention_protection or args.retention_revisions or args.retention_saved_copy,
                       "retirada_rechaza_huella_cambiada": args.retention_revisions,
