@@ -8,7 +8,7 @@ Desde la carpeta del proyecto, con PowerShell 7 y Go instalados, ejecuta:
 go mod verify
 go test ./...
 go vet ./...
-$version = 'v0.1.0-rc.156'
+$version = 'v0.1.0-rc.157'
 pwsh -File ./scripts/package.ps1 -Version $version -OutputDirectory "./dist/paquetes/$version"
 ```
 
@@ -42,7 +42,7 @@ Si el binario viene de una carpeta compartida con VirtualBox, ejecuta las tandas
 Con Python 3.11 o posterior, pasa al verificador la carpeta que contiene ambos ZIP y su manifiesto. Ejecuta el recorrido en cada plataforma de la matriz.
 
 ```sh
-python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.156 --version v0.1.0-rc.156 --previous dist/paquetes/v0.1.0-rc.155 --previous-version v0.1.0-rc.155 --full --source .
+python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.157 --version v0.1.0-rc.157 --previous dist/paquetes/v0.1.0-rc.156 --previous-version v0.1.0-rc.156 --full --source .
 ```
 
 Coteja el candidato con la batería completa mediante `--full`. Las opciones individuales de esta sección permiten repetir una comprobación concreta junto con el recorrido básico. `--source` y la comparación con el paquete anterior necesitan las rutas correspondientes.
@@ -56,6 +56,8 @@ El recorrido también arranca el binario desde el ZIP extraído con un historial
 Con `--retention-removal`, verifica la retirada manual en un historial ficticio. Comprueba la confirmación, el rechazo de una revisión obsoleta, la copia anterior a la retirada y la conservación de un informe protegido.
 
 `--retention-protection` añade el recorrido por los enlaces de la tabla. `--retention-suggestion` comprueba el plazo guardado después de reiniciar y recuperar una copia. `--backup-zip` comprueba la copia completa y la selectiva. `--backup-zip-direct` verifica y recupera el ZIP por terminal, y `--backup-zip-browser` prueba el recorrido en ambos medios. `--source` coteja la documentación y los ejemplos de ambos ZIP con la fuente indicada.
+
+El recorrido de `--retention-suggestion` también coteja el plazo entre Configuración y la terminal y comprueba el rechazo de valores fuera del intervalo.
 
 `--retention-revisions` comprueba que un cambio de huella sin cambio de tamaño invalide tanto la retirada como la descarga de la selección anterior.
 

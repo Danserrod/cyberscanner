@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.157 · 2026-12-09
+
+- `-retention-settings` consulta el plazo de caducidad sugerido. `-set-retention-days` guarda la misma preferencia que Configuración para el historial indicado.
+
 ## v0.1.0-rc.156 · 2026-12-09
 
 - `-retention-out` guarda la vista previa de caducidad en JSON o CSV en un archivo nuevo. El archivo queda disponible tras completar la consulta.

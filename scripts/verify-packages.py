@@ -1887,19 +1887,40 @@ def exercise_recovery_index(candidate, root, check_csv=False):
 
 def exercise_retention_suggestion(candidate, root):
     data = root / "plazo sugerido"
+    args = ("-data-dir", data)
+    command(candidate, *args, "-retention-settings", status=1)
+    command(candidate, *args, "-set-retention-days", "180", status=1)
+    require(not data.exists(), "Cambiar el plazo en una ruta ausente creó un historial.")
     with web_session(candidate, data) as request:
+        database = data / "historial.db"
+        before = sha256(database)
+        settings = {"schema_version": 1, "suggested_days": 90, "minimum_days": 1, "maximum_days": 36500}
+        require(json.loads(command(candidate, *args, "-retention-settings")) == settings and sha256(database) == before,
+                "La consulta perdió el plazo inicial, los límites o cambió el historial.")
+        for value in ("", "0", "-1", "36501", "20.5"):
+            command(candidate, *args, "-set-retention-days=" + value, status=1)
+        command(candidate, *args, "-set-retention-days", "30", "-retention-settings", status=1)
+        require(sha256(database) == before, "Un plazo inválido modificó el historial.")
         page = request("/configuracion")
         form = {"csrf": read_csrf(page), "retention_days": "180"}
         request("/configuracion/caducidad", form=form)
         markup = request("/historial/copia")
         require(b'name="antiguedad" type="number" value="180"' in markup, "La vista no usa el plazo configurado.")
+        require(json.loads(command(candidate, *args, "-retention-settings")) == dict(settings, suggested_days=180),
+                "La terminal no leyó el plazo guardado en Configuración.")
+        saved = json.loads(command(candidate, "-data-dir", data.name, "-set-retention-days", "365", cwd=root))
+        require(saved == dict(settings, suggested_days=365), "Cambiar el plazo en terminal perdió la configuración guardada.")
+        markup = request("/historial/copia")
+        require(b'name="antiguedad" type="number" value="365"' in markup, "La interfaz no leyó el cambio desde terminal.")
         backup = root / "copia con plazo sugerido.zip"
         backup.write_bytes(request("/historial/copia", form={"csrf": read_csrf(markup), "formato": "zip"}))
     with web_session(candidate, data) as request:
-        require(b'name="antiguedad" type="number" value="180"' in request("/historial/copia"),
+        require(b'name="antiguedad" type="number" value="365"' in request("/historial/copia"),
                 "El plazo sugerido se perdió al reiniciar.")
-    with web_session(candidate, root / "plazo recuperado", "-restore", str(backup)) as request:
-        require(b'name="antiguedad" type="number" value="180"' in request("/historial/copia"),
+    restored = root / "plazo recuperado"
+    with web_session(candidate, restored, "-restore", str(backup)) as request:
+        require(b'name="antiguedad" type="number" value="365"' in request("/historial/copia") and
+                json.loads(command(candidate, "-data-dir", restored, "-retention-settings")) == saved,
                 "La recuperación del ZIP perdió el plazo guardado.")
 
 

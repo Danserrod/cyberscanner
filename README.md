@@ -182,6 +182,8 @@ En la revisión, **Guardar copia comprobada** verifica las huellas de las eviden
 
 **Descargar vista previa en CSV** incluye el corte UTC, los totales de cada plazo comparado, las exclusiones introducidas y los registros de todas las páginas. En terminal, añade `-retention-csv` a `-retention-days`. Usa `-retention-out RUTA` para guardar el JSON o el CSV en un archivo nuevo. La clave de la selección figura en la fila de resumen.
 
+Usa `-retention-settings` para consultar en JSON el plazo sugerido y los límites admitidos. `-set-retention-days N` guarda el plazo que aparecerá en Configuración y en la próxima vista previa. La retirada de registros conserva su revisión y confirmación web.
+
 En terminal, usa `-retention-zip RUTA.zip` para guardar un solo ZIP con los registros de la selección revisada. Indica los mismos días, el corte, las exclusiones y la clave con `-retention-key`. Si la selección cambia, vuelve a generar la vista previa antes de guardar el ZIP.
 
 Para conservar un registro en futuras revisiones de caducidad, pulsa **Guardar protección** en su fila. La protección se aplica a los registros vinculados, permanece al reiniciar y se conserva en las copias completas del historial. Se puede quitar en **Protecciones guardadas**.

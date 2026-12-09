@@ -64,6 +64,8 @@ func main() {
 	profiles.register(flag.CommandLine)
 	var retention retentionCLIOptions
 	retention.register(flag.CommandLine)
+	retentionSettings := flag.Bool("retention-settings", false, "consultar el plazo sugerido de caducidad en JSON")
+	setRetentionDays := flag.String("set-retention-days", "", "guardar los días de caducidad sugeridos para el historial existente")
 	var evidenceOptions evidenceCLIOptions
 	flag.StringVar(&evidenceOptions.ExportID, "export-evidence", "", "identificador del informe que se exportará como ZIP")
 	flag.StringVar(&evidenceOptions.RunID, "export-run-evidence", "", "identificador de la ejecución guardada que se exportará como ZIP")
@@ -104,10 +106,13 @@ func main() {
 	importJSON := flag.Bool("import-json", false, "mostrar los informes guardados por -import-xml como JSON")
 	showVersion := flag.Bool("version", false, "mostrar la versión y salir")
 	flag.Parse()
-	backupLimitProvided := false
+	backupLimitProvided, retentionSettingProvided := false, false
 	flag.Visit(func(option *flag.Flag) {
-		if option.Name == "backup-limit" {
+		switch option.Name {
+		case "backup-limit":
 			backupLimitProvided = true
+		case "set-retention-days":
+			retentionSettingProvided = true
 		}
 	})
 	if flag.NArg() != 0 {
@@ -189,6 +194,7 @@ func main() {
 		*auditHistory, *backupDir != "", *backupZip != "", *saveLocalBackup, *verifyBackup != "", *restore != "",
 		*listRecoveries, *verifyRecovery != "", *exportRecovery != "", *listRetentionHolds,
 		*historyStorage, *compact, *saveRecovery != "", *auditHostIndex, *rebuildIndex || *rebuildIndexFromXML,
+		*retentionSettings, retentionSettingProvided,
 	} {
 		if requested {
 			operations++
@@ -200,7 +206,7 @@ func main() {
 	needsDataDir := hostHistoryRequested || profilesRequested || retentionRequested || runsRequested || evidenceOptions.exports() ||
 		queriesRequested || len(imports) != 0 || *auditHistory || *backupDir != "" || *backupZip != "" || *saveLocalBackup ||
 		*listRecoveries || *verifyRecovery != "" || *exportRecovery != "" || *listRetentionHolds || *historyStorage ||
-		*saveRecovery != "" || *compact || *auditHostIndex || *rebuildIndex || *rebuildIndexFromXML
+		*saveRecovery != "" || *compact || *auditHostIndex || *rebuildIndex || *rebuildIndexFromXML || *retentionSettings || retentionSettingProvided
 	if needsDataDir && *dataDir == "" {
 		*dataDir, err = defaultDataDir()
 		if err != nil {
@@ -209,6 +215,21 @@ func main() {
 	}
 	if hostHistoryRequested {
 		if err := hostHistory.write(ctx, os.Stdout, *dataDir); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	if *retentionSettings || retentionSettingProvided {
+		var settings retentionSettingsDocument
+		if retentionSettingProvided {
+			settings, err = updateRetentionSettings(ctx, *dataDir, *setRetentionDays)
+		} else {
+			settings, err = readRetentionSettings(ctx, *dataDir)
+		}
+		if err != nil {
+			log.Fatal(err)
+		}
+		if err := json.NewEncoder(os.Stdout).Encode(settings); err != nil {
 			log.Fatal(err)
 		}
 		return

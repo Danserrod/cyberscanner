@@ -114,6 +114,28 @@ func historyMaintenanceDSN(file string) string {
 	return historyDSN(file, "mode=rw&_pragma=busy_timeout%285000%29&_pragma=foreign_keys%281%29&_pragma=trusted_schema%280%29&_txlock=immediate")
 }
 
+func openHistoryForMaintenance(ctx context.Context, directory string) (*historyStore, error) {
+	path, err := filepath.Abs(filepath.Join(directory, historyFilename))
+	if err != nil {
+		return nil, err
+	}
+	db, err := sql.Open("sqlite", historyMaintenanceDSN(path))
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	var schema int
+	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&schema); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("abrir el historial para mantenimiento: %w", err)
+	}
+	if schema != historySchemaVersion {
+		db.Close()
+		return nil, errors.New("Abre el historial con esta versión de CyberScanner para actualizarlo antes de realizar el mantenimiento.")
+	}
+	return &historyStore{db: db, path: path}, nil
+}
+
 func historyDSN(path, query string) string {
 	dbPath := filepath.ToSlash(path)
 	if !strings.HasPrefix(dbPath, "/") {
