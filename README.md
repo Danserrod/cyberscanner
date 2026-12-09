@@ -136,6 +136,8 @@ Con `-backup-receipt ACTA.json` puedes guardar la fecha UTC, el resultado y la h
 
 Añade `-backup-check-index` a `-verify-backup` o `-verify-recovery` para cotejar el índice de equipos de la copia con los metadatos que contiene. El acta distingue las diferencias del índice de las huellas de evidencias. En `-restore` y `-save-recovery`, la opción detiene la recuperación si hay diferencias. Se aplica a las copias con esquema 18 o posterior. Las copias anteriores reconstruyen el índice al abrirse por primera vez.
 
+Usa `-backup-check-index-from-xml` con cualquiera de esas operaciones para cotejar el índice y los metadatos con los XML verificados. Los XML que no se pueden usar como referencia quedan identificados en el acta y bloquean la recuperación cuando eliges esta comprobación. En copias anteriores al índice, el acta indica `index_unavailable`.
+
 En la interfaz, marca **Comprobar el índice de equipos** antes de verificar o recuperar el archivo. La misma opción está disponible junto a cada copia guardada y se aplica a **Verificar** y **Descargar acta JSON**.
 
 Con `-backup-limit N` puedes fijar cuántas discrepancias detalla cada comprobación al usar `-verify-backup` o `-verify-recovery`. Se conservan todos los totales. Usa `-backup-limit 0` para incluir el detalle completo. De forma predeterminada, `-verify-recovery` incluye las primeras 100 discrepancias.

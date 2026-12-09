@@ -360,7 +360,7 @@ func (a *app) verifyBackupInBrowser(w http.ResponseWriter, r *http.Request) {
 		details, err = verifyHistoryBackupFromReader(r.Context(), upload.data, backupVerificationOptions{
 			expectedHash:  upload.options.expectedHash,
 			checkEvidence: upload.options.checkEvidence || r.URL.Query().Get("evidencias") == "1",
-			checkIndex:    upload.options.checkIndex,
+			indexMode:     upload.options.indexMode,
 			issueLimit:    webEvidenceIssueLimit,
 		})
 	}
@@ -464,7 +464,7 @@ func backupFilePart(parts *multipart.Reader) (*multipart.Part, restoreOptions, e
 		if err := readBackupCheckbox(part, errInvalidIndexOption); err != nil {
 			return nil, options, err
 		}
-		options.checkIndex = true
+		options.indexMode = backupIndexMetadata
 		part, err = parts.NextPart()
 	}
 	return part, options, err
@@ -531,7 +531,11 @@ func (a *app) verifyRecoveredHistory(w http.ResponseWriter, r *http.Request) {
 	}
 	extendBackupTransfer(w, false)
 	id := r.PostForm.Get("copia")
-	verified, err := a.recovery.verify(r.Context(), id, backupVerificationOptions{checkIndex: len(index) != 0, issueLimit: webEvidenceIssueLimit})
+	mode := backupIndexNone
+	if len(index) != 0 {
+		mode = backupIndexMetadata
+	}
+	verified, err := a.recovery.verify(r.Context(), id, backupVerificationOptions{indexMode: mode, issueLimit: webEvidenceIssueLimit})
 	if err != nil {
 		a.snapshotRecoveryError(w, r, err)
 		return

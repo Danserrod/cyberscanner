@@ -55,6 +55,7 @@ func main() {
 	verifyTempDir := flag.String("verify-temp-dir", "", "carpeta temporal para leer el ZIP con -verify-backup")
 	backupEvidence := flag.Bool("backup-evidence", false, "comprobar las huellas de las evidencias al verificar o recuperar una copia")
 	backupCheckIndex := flag.Bool("backup-check-index", false, "comprobar también el índice de equipos al verificar o recuperar una copia")
+	backupCheckIndexXML := flag.Bool("backup-check-index-from-xml", false, "cotejar también el índice y los metadatos de una copia con sus XML originales verificados")
 	backupLimit := flag.Int("backup-limit", 0, "máximo de discrepancias por comprobación de una copia; 0 muestra todas")
 	backupJSON := flag.Bool("backup-json", false, "mostrar el resultado de -verify-backup como JSON")
 	backupReceipt := flag.String("backup-receipt", "", "guardar el acta JSON de -verify-backup en un archivo nuevo")
@@ -137,8 +138,17 @@ func main() {
 	if *backupJSON && *verifyBackup == "" {
 		log.Fatal("Usa -backup-json junto con -verify-backup.")
 	}
-	if *backupCheckIndex && *verifyBackup == "" && *verifyRecovery == "" && *restore == "" && *saveRecovery == "" {
-		log.Fatal("Usa -backup-check-index junto con -verify-backup, -verify-recovery, -restore o -save-recovery.")
+	if *backupCheckIndex && *backupCheckIndexXML {
+		log.Fatal("Elige -backup-check-index o -backup-check-index-from-xml.")
+	}
+	indexMode := backupIndexNone
+	if *backupCheckIndex {
+		indexMode = backupIndexMetadata
+	} else if *backupCheckIndexXML {
+		indexMode = backupIndexFromXML
+	}
+	if indexMode != backupIndexNone && *verifyBackup == "" && *verifyRecovery == "" && *restore == "" && *saveRecovery == "" {
+		log.Fatal("Usa la comprobación del índice junto con -verify-backup, -verify-recovery, -restore o -save-recovery.")
 	}
 	if *backupLimit < 0 || (backupLimitProvided && *verifyBackup == "" && *verifyRecovery == "") {
 		log.Fatal("Usa un límite no negativo con -verify-backup o -verify-recovery.")
@@ -297,7 +307,7 @@ func main() {
 		if backupLimitProvided {
 			limit = *backupLimit
 		}
-		details, err := recovery.verify(ctx, *verifyRecovery, backupVerificationOptions{checkIndex: *backupCheckIndex, issueLimit: limit})
+		details, err := recovery.verify(ctx, *verifyRecovery, backupVerificationOptions{indexMode: indexMode, issueLimit: limit})
 		if err != nil {
 			if errors.Is(err, context.Canceled) {
 				log.Fatal("Verificación cancelada.")
@@ -475,7 +485,7 @@ func main() {
 	}
 	if *saveRecovery != "" {
 		entry, err := saveRecoveryFromBackup(ctx, *dataDir, *saveRecovery, restoreOptions{
-			expectedHash: expectedHash, checkEvidence: *backupEvidence, checkIndex: *backupCheckIndex,
+			expectedHash: expectedHash, checkEvidence: *backupEvidence, indexMode: indexMode,
 		})
 		if err != nil {
 			if errors.Is(err, context.Canceled) {
@@ -510,7 +520,7 @@ func main() {
 	if *verifyBackup != "" {
 		details, err := verifyHistoryBackupWithOptions(ctx, *verifyBackup, backupVerificationOptions{
 			expectedHash: expectedHash, checkEvidence: *backupEvidence, temporaryDir: *verifyTempDir,
-			checkIndex: *backupCheckIndex, issueLimit: *backupLimit,
+			indexMode: indexMode, issueLimit: *backupLimit,
 		})
 		if err != nil {
 			if errors.Is(err, context.Canceled) {
@@ -544,7 +554,11 @@ func main() {
 			if check := details.HostIndex; check != nil {
 				fmt.Printf("Índice de equipos · %d informes comprobados · %d con diferencias · %d términos ausentes · %d adicionales\n",
 					check.ReportsChecked, check.ReportsWithIssues, check.MissingTerms, check.ExtraTerms)
-			} else if *backupCheckIndex {
+				if proof := check.XML; proof != nil {
+					fmt.Printf("XML de referencia · %d verificados · %d sin huella · %d ausentes · %d modificados · %d ilegibles · %d por encima del límite · %d metadatos distintos\n",
+						proof.Verified, proof.Unrecorded, proof.Missing, proof.Changed, proof.Invalid, proof.OverLimit, proof.MetadataChanged)
+				}
+			} else if details.IndexUnavailable {
 				fmt.Println("El esquema de la copia es anterior al índice de equipos.")
 			}
 		}
@@ -554,7 +568,7 @@ func main() {
 		return
 	}
 	if *restore != "" {
-		options := restoreOptions{expectedHash: expectedHash, checkEvidence: *backupEvidence, checkIndex: *backupCheckIndex}
+		options := restoreOptions{expectedHash: expectedHash, checkEvidence: *backupEvidence, indexMode: indexMode}
 		if err := restoreHistory(ctx, *restore, *dataDir, options); err != nil {
 			if errors.Is(err, context.Canceled) {
 				log.Fatal("Recuperación cancelada.")

@@ -32,7 +32,7 @@ type backupVerification struct {
 	SHA256           string               `json:"sha256"`
 	Evidence         *backupEvidenceCheck `json:"evidence,omitempty"`
 	HostIndex        *hostIndexAudit      `json:"host_index,omitempty"`
-	IndexUnavailable bool                 `json:"-"`
+	IndexUnavailable bool                 `json:"index_unavailable,omitempty"`
 }
 
 func (result backupVerification) Size() string { return formatByteSize(result.Bytes) }
@@ -62,11 +62,20 @@ func checkBackupHash(digest, expected string) error {
 	return nil
 }
 
+type backupIndexMode uint8
+
+const (
+	backupIndexNone backupIndexMode = iota
+	backupIndexMetadata
+	backupIndexFromXML
+)
+
 type restoreOptions struct {
-	expectedHash              string
-	checkEvidence, checkIndex bool
-	issueLimit                int
-	originName                string
+	expectedHash  string
+	checkEvidence bool
+	indexMode     backupIndexMode
+	issueLimit    int
+	originName    string
 }
 
 type restoreVerificationError struct {
@@ -76,6 +85,9 @@ type restoreVerificationError struct {
 func (err *restoreVerificationError) Error() string {
 	if err.verification.HostIndex == nil || !err.verification.HostIndex.HasIssues() {
 		return "La recuperación se detuvo al detectar evidencias ausentes o modificadas."
+	}
+	if err.verification.HostIndex.XML != nil {
+		return "La recuperación se detuvo por discrepancias al cotejar el índice de equipos con los XML originales."
 	}
 	if err.verification.Evidence.HasIssues() {
 		return "La recuperación se detuvo al detectar diferencias en el índice de equipos y evidencias ausentes o modificadas."
@@ -185,9 +197,9 @@ func stageHistoryRestore(ctx context.Context, dir string, options restoreOptions
 	if err := checkBackupHash(digest, options.expectedHash); err != nil {
 		return "", err
 	}
-	if options.checkEvidence || options.checkIndex {
+	if options.checkEvidence || options.indexMode != backupIndexNone {
 		verification, err := verifyPreparedHistory(ctx, pending, digest, backupVerificationOptions{
-			checkEvidence: options.checkEvidence, checkIndex: options.checkIndex, issueLimit: options.issueLimit,
+			checkEvidence: options.checkEvidence, indexMode: options.indexMode, issueLimit: options.issueLimit,
 		})
 		if err != nil {
 			return "", err
@@ -224,7 +236,8 @@ func stageHistoryRestore(ctx context.Context, dir string, options restoreOptions
 
 type backupVerificationOptions struct {
 	expectedHash, temporaryDir string
-	checkEvidence, checkIndex  bool
+	checkEvidence              bool
+	indexMode                  backupIndexMode
 	issueLimit                 int
 }
 
@@ -324,17 +337,15 @@ func inspectBackupContents(ctx context.Context, file string, details *backupVeri
 		}
 		details.Evidence = audit
 	}
-	if options.checkIndex && details.HistorySchema < 18 {
-		details.IndexUnavailable = true
-	}
-	if options.checkIndex && !details.IndexUnavailable {
+	details.IndexUnavailable = options.indexMode != backupIndexNone && details.HistorySchema < 18
+	if options.indexMode != backupIndexNone && !details.IndexUnavailable {
 		db, err := sql.Open("sqlite", historyBackupDSN(file))
 		if err != nil {
 			return err
 		}
 		defer db.Close()
 		store := historyStore{db: db}
-		index, err := store.auditHostIndex(ctx, options.issueLimit, false)
+		index, err := store.auditHostIndex(ctx, options.issueLimit, options.indexMode == backupIndexFromXML)
 		if err != nil {
 			return fmt.Errorf("comprobar el índice de equipos de la copia: %w", err)
 		}

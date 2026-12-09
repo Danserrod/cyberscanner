@@ -1019,6 +1019,62 @@ def exercise_backup_host_index(candidate, root):
             "El acta perdió la diferencia del índice o cambió la copia.")
 
 
+def exercise_backup_host_xml(candidate, root):
+    data = root / "historial para el índice de una copia desde XML"
+    args = ("-data-dir", data)
+    sample = candidate.parent / EXAMPLES[0]
+    batch = ("-import-xml", sample) * 2
+    rows = json.loads(command(candidate, *args, *batch, "-import-json"))["reports"]
+    matched, damaged = (row["id"] for row in rows)
+    database = data / "historial.db"
+    legacy = root / "copia anterior al índice.db"
+    legacy.write_bytes(database.read_bytes())
+    with closing(sqlite3.connect(legacy)) as conn, conn:
+        conn.executescript("DROP TABLE report_host_terms; ALTER TABLE retention_holds DROP COLUMN reason; PRAGMA user_version=17;")
+    deep = ("-backup-check-index-from-xml",)
+    old = json.loads(command(candidate, "-verify-backup", legacy, "-backup-json", *deep))
+    require(old["history_schema_version"] == 17 and old["index_unavailable"] and "host_index" not in old,
+            "El acta no indicó que la copia antigua carece de índice.")
+    good = root / "copia con XML e índice íntegros.zip"
+    command(candidate, *args, "-backup-zip", good)
+    receipt = json.loads(command(candidate, "-verify-backup", good, "-backup-json", *deep, "-backup-evidence"))
+    expected = json.loads(command(candidate, *args, "-audit-host-index-from-xml"))
+    require(receipt["host_index"] == expected and receipt["evidence"]["verified"] == 4,
+            "Cotejar el índice de la copia no reprodujo la auditoría del historial.")
+    good_restore = root / "copia recuperada con XML verificados"
+    command(candidate, "-restore", good, "-restore-only", "-data-dir", good_restore, *deep)
+
+    with closing(sqlite3.connect(database)) as conn, conn:
+        known = "dato-guardado-ficticio.example.test"
+        conn.execute("UPDATE imports SET host_search = ? WHERE id = ?", ("\n" + known + "\n", matched))
+        conn.execute("DELETE FROM report_host_terms WHERE report_id = ?", (matched,))
+        conn.execute("INSERT INTO report_host_terms(term, report_id) VALUES (?, ?)", (known, matched))
+        conn.execute("UPDATE imports SET original_xml = ? WHERE id = ?", (b"XML ficticio cambiado", damaged))
+    intact = sha256(database)
+    altered = root / "copia con índice y XML alterados.zip"
+    command(candidate, *args, "-backup-zip", altered)
+    sha = sha256(altered)
+    verify = ("-verify-backup", altered)
+    shallow = json.loads(command(candidate, *verify, "-backup-check-index", "-backup-json"))
+    require(shallow["host_index"]["reports_with_issues"] == 0, "El índice y los metadatos de prueba deben coincidir entre sí.")
+    file = root / "acta de copia cotejada con XML.json"
+    audited = json.loads(command(candidate, *verify, *deep, "-backup-json", "-backup-receipt", file, status=1))
+    expected = json.loads(command(candidate, *args, "-audit-host-index-from-xml", status=1))
+    require(audited["host_index"] == expected and expected["xml_evidence"]["changed"] == 1 and
+            expected["xml_evidence"]["metadata_changed"] == 1 and json.loads(file.read_bytes())["result"] == "discrepancies",
+            "La copia cotejada desde XML no detectó las dos clases de discrepancias.")
+    command(candidate, *verify, *deep, "-backup-check-index", status=1)
+    rejected = root / "copia rechazada por el cotejo XML"
+    command(candidate, "-restore", altered, "-restore-only", "-data-dir", rejected, *deep, status=1)
+    command(candidate, *args, "-save-recovery", altered, *deep, status=1)
+    copies = data / "recuperaciones"
+    require(not rejected.exists() and not list(copies.iterdir()), "Una discrepancia de los XML dejó una recuperación parcial.")
+    saved = json.loads(command(candidate, *args, "-save-recovery", altered, "-backup-check-index"))
+    checked = json.loads(command(candidate, *args, "-verify-recovery", saved["id"], *deep, status=1))
+    require(checked["verification"]["host_index"] == expected and checked["result"] == "discrepancies" and
+            sha256(altered) == sha and sha256(database) == intact, "El acta perdió la comparación o cambió una base de origen.")
+
+
 def exercise_recovery_host_index(candidate, root):
     data = root / "historial para comprobar recuperaciones"
     args = ("-data-dir", data)
@@ -2681,6 +2737,7 @@ def main():
         "host-index-rebuild-from-xml": "restaurar también los metadatos del seguimiento desde los XML verificados",
         "host-index-web": "comprobar la auditoría web del índice y cotejar su descarga JSON",
         "backup-host-index": "verificar también la coherencia del índice de equipos en una copia externa",
+        "backup-host-xml": "cotejar una copia y su índice con los XML originales antes de recuperar",
         "recovery-host-index": "comprobar el índice de equipos al recuperar o verificar una copia guardada",
         "recovery-host-index-web": "cotejar la comprobación opcional del índice en la interfaz y la terminal",
         "backup-issue-limit": "cotejar los totales y el límite de actas de copias con más de cien discrepancias",
@@ -2768,6 +2825,8 @@ def main():
                 exercise_host_index_xml_audit(candidate, root, check_web=args.host_index_xml_web)
             if args.backup_host_index:
                 exercise_backup_host_index(candidate, root)
+            if args.backup_host_xml:
+                exercise_backup_host_xml(candidate, root)
             if args.recovery_host_index:
                 exercise_recovery_host_index(candidate, root)
             if args.recovery_host_index_web:
@@ -2859,6 +2918,7 @@ def main():
                       "auditoria_web_del_indice_desde_xml": args.host_index_xml_web,
                       "auditoria_web_del_indice_de_equipos": args.host_index_web,
                       "auditoria_del_indice_de_una_copia": args.backup_host_index,
+                      "auditoria_del_indice_de_copias_desde_xml": args.backup_host_xml,
                       "auditoria_del_indice_al_recuperar": args.recovery_host_index,
                       "auditoria_del_indice_de_copias_en_la_interfaz": args.recovery_host_index_web,
                       "limite_de_detalles_de_copias_conserva_totales": args.backup_issue_limit,
