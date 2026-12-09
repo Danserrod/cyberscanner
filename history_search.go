@@ -17,10 +17,18 @@ const createReportHostTermsSQL = `CREATE TABLE report_host_terms (
 
 var reportHostTermsByReport = historyIndex{"report_host_terms_by_report", "report_host_terms(report_id)"}
 
+const insertReportHostTermsSQL = `INSERT OR IGNORE INTO report_host_terms (term, report_id)
+	SELECT value, ? FROM json_each(?)`
+
 func migrateReportHostTerms(ctx context.Context, tx *sql.Tx) error {
 	if _, err := tx.ExecContext(ctx, createReportHostTermsSQL); err != nil {
 		return err
 	}
+	insert, err := tx.PrepareContext(ctx, insertReportHostTermsSQL)
+	if err != nil {
+		return err
+	}
+	defer insert.Close()
 	rows, err := tx.QueryContext(ctx, "SELECT id, host_search FROM imports WHERE host_search != ''")
 	if err != nil {
 		return err
@@ -31,7 +39,7 @@ func migrateReportHostTerms(ctx context.Context, tx *sql.Tx) error {
 		if err := rows.Scan(&id, &search); err != nil {
 			return err
 		}
-		if err := saveReportHostTerms(ctx, tx, id, search); err != nil {
+		if err := insertReportHostTerms(ctx, insert.ExecContext, id, search); err != nil {
 			return err
 		}
 	}
@@ -43,6 +51,12 @@ func migrateReportHostTerms(ctx context.Context, tx *sql.Tx) error {
 }
 
 func saveReportHostTerms(ctx context.Context, tx *sql.Tx, id, search string) error {
+	return insertReportHostTerms(ctx, func(ctx context.Context, args ...any) (sql.Result, error) {
+		return tx.ExecContext(ctx, insertReportHostTermsSQL, args...)
+	}, id, search)
+}
+
+func insertReportHostTerms(ctx context.Context, exec func(context.Context, ...any) (sql.Result, error), id, search string) error {
 	terms := reportHostSearchTerms(search)
 	if len(terms) == 0 {
 		return nil
@@ -51,8 +65,7 @@ func saveReportHostTerms(ctx context.Context, tx *sql.Tx, id, search string) err
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `INSERT OR IGNORE INTO report_host_terms (term, report_id)
-		SELECT value, ? FROM json_each(?)`, id, string(encoded))
+	_, err = exec(ctx, id, string(encoded))
 	return err
 }
 

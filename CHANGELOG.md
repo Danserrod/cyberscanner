@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.150 · 2026-12-09
+
+- La migración y la reconstrucción del índice de equipos reutilizan la sentencia SQLite de inserción durante la operación.
+
 ## v0.1.0-rc.149 · 2026-12-09
 
 - Las copias ZIP completas y selectivas admiten destinos relativos. `-verify-temp-dir` también admite carpetas relativas para comprobar un ZIP.

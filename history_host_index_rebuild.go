@@ -46,10 +46,15 @@ func rebuildHostIndex(ctx context.Context, directory string, fromEvidence bool) 
 	if _, err := tx.ExecContext(ctx, "DELETE FROM report_host_terms"); err != nil {
 		return result, err
 	}
+	insert, err := tx.PrepareContext(ctx, insertReportHostTermsSQL)
+	if err != nil {
+		return result, err
+	}
+	defer insert.Close()
 	if fromEvidence {
-		result.ReportsIndexed, result.RefreshedMetadata, err = rebuildHostTermsFromEvidence(ctx, tx)
+		result.ReportsIndexed, result.RefreshedMetadata, err = rebuildHostTermsFromEvidence(ctx, tx, insert)
 	} else {
-		result.ReportsIndexed, err = rebuildCachedHostTerms(ctx, tx)
+		result.ReportsIndexed, err = rebuildCachedHostTerms(ctx, tx, insert)
 	}
 	if err != nil {
 		return result, err
@@ -60,7 +65,7 @@ func rebuildHostIndex(ctx context.Context, directory string, fromEvidence bool) 
 	return result, tx.Commit()
 }
 
-func rebuildCachedHostTerms(ctx context.Context, tx *sql.Tx) (int, error) {
+func rebuildCachedHostTerms(ctx context.Context, tx *sql.Tx, insert *sql.Stmt) (int, error) {
 	rows, err := tx.QueryContext(ctx, "SELECT id, host_search FROM imports ORDER BY id")
 	if err != nil {
 		return 0, err
@@ -75,7 +80,7 @@ func rebuildCachedHostTerms(ctx context.Context, tx *sql.Tx) (int, error) {
 		if !utf8.ValidString(search) {
 			return 0, fmt.Errorf("Los términos guardados del informe %s contienen texto ilegible.", id)
 		}
-		if err := saveReportHostTerms(ctx, tx, id, search); err != nil {
+		if err := insertReportHostTerms(ctx, insert.ExecContext, id, search); err != nil {
 			return 0, err
 		}
 		count++
@@ -83,7 +88,7 @@ func rebuildCachedHostTerms(ctx context.Context, tx *sql.Tx) (int, error) {
 	return count, rows.Err()
 }
 
-func rebuildHostTermsFromEvidence(ctx context.Context, tx *sql.Tx) (count, refreshed int, err error) {
+func rebuildHostTermsFromEvidence(ctx context.Context, tx *sql.Tx, insert *sql.Stmt) (count, refreshed int, err error) {
 	read, err := tx.PrepareContext(ctx, `SELECT id, host_search, xml_sha256,
 		CASE WHEN octet_length(original_xml) <= ?2 THEN original_xml END
 		FROM imports WHERE id > ?1 ORDER BY id LIMIT 1`)
@@ -114,7 +119,7 @@ func rebuildHostTermsFromEvidence(ctx context.Context, tx *sql.Tx) (count, refre
 			}
 			refreshed++
 		}
-		if err := saveReportHostTerms(ctx, tx, id, calculated); err != nil {
+		if err := insertReportHostTerms(ctx, insert.ExecContext, id, calculated); err != nil {
 			return 0, 0, err
 		}
 		count++
