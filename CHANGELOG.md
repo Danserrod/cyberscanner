@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.124 · 2026-12-09
+
+- Los detalles de un informe o ejecución muestran el motivo de su protección y enlazan con las protecciones que se aplican por registros vinculados.
+
 ## v0.1.0-rc.123 · 2026-12-09
 
 - Seguimiento de equipos puede descargar en un solo CSV todas las observaciones de una IP dentro del intervalo elegido. Conserva los vínculos históricos y el recuento de informes que no se pudieron verificar.

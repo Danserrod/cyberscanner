@@ -1276,7 +1276,7 @@ def exercise_save_retention_in_history_volume(candidate, root):
             "Guardar la copia perdió una evidencia o modificó el historial de origen.")
 
 
-def exercise_retention_holds(candidate, root, details_view=False, export=False, reasons=False, search=False):
+def exercise_retention_holds(candidate, root, details_view=False, export=False, reasons=False, search=False, detail_reasons=False):
     root.mkdir()
     data = root / "historial para protección guardada"
     report, other = (candidate.parent / name for name in EXAMPLES)
@@ -1350,6 +1350,14 @@ def exercise_retention_holds(candidate, root, details_view=False, export=False, 
             evidence = request(evidence_route)
             require(inherited in evidence and inherited in request(f"/escaneos/{runs[1]}") and
                     direct in request(f"/escaneos/{runs[0]}"), "El detalle no distingue las protecciones propias y vinculadas.")
+            if detail_reasons:
+                marker = b"&lt;Diciembre&gt; &amp;"
+                link = (holds + "?" + urlencode({"q": runs[0]})).encode()
+                require(marker in evidence and link in evidence and note.encode() not in evidence,
+                        "Evidencias no muestra el motivo vinculado y su protección de origen.")
+                tied = request(f"/escaneos/{runs[1]}")
+                require(marker in tied and link in tied and marker in request(f"/escaneos/{runs[0]}"),
+                        "El detalle de ejecución perdió el motivo vinculado o el propio.")
             action = {"csrf": read_csrf(evidence), "id": held, "tipo": "informe", "accion": "guardar", "volver": "detalle"}
             require(direct in request(holds, form=action), "No se pudo proteger el informe desde sus evidencias.")
             require(inherited in request(holds, form=dict(action, accion="quitar")),
@@ -1567,6 +1575,7 @@ def main():
         "retention-hold-export": "cotejar la lista JSON de protecciones entre navegador y terminal",
         "retention-hold-reason": "editar motivos y comprobar su conservación al recuperar una copia",
         "retention-hold-search": "cotejar las búsquedas de protecciones entre navegador y terminal",
+        "retention-hold-detail-reason": "ver los motivos propios y vinculados desde el detalle correspondiente",
         "retention-suggestion": "verificar el plazo sugerido al reiniciar y recuperar una copia",
         "inventory-csv": "cotejar inventario CSV entre navegador, terminal y archivo",
         "comparison-csv": "cotejar comparación CSV completa y limitada a IPv6",
@@ -1657,11 +1666,12 @@ def main():
                 exercise_retention_suggestion(candidate, root)
             if args.retention_save_local:
                 exercise_save_retention_in_history_volume(candidate, root / "copia de caducidad local")
-            has_hold_reasons = args.retention_hold_reason or args.retention_hold_search
-            if args.retention_holds or args.retention_hold_details or args.retention_hold_export or has_hold_reasons:
+            has_hold_reasons = args.retention_hold_reason or args.retention_hold_search or args.retention_hold_detail_reason
+            has_hold_details = args.retention_hold_details or args.retention_hold_detail_reason
+            if args.retention_holds or has_hold_details or args.retention_hold_export or has_hold_reasons:
                 exercise_retention_holds(candidate, root / "protecciones de caducidad",
-                                         args.retention_hold_details, args.retention_hold_export or has_hold_reasons,
-                                         has_hold_reasons, args.retention_hold_search)
+                                         has_hold_details, args.retention_hold_export or has_hold_reasons,
+                                         has_hold_reasons, args.retention_hold_search, args.retention_hold_detail_reason)
             if args.previous:
                 previous = check_and_extract(args.previous, args.previous_version, platform, root / "anterior")
                 require(command(previous, "-version").decode().strip() == f"CyberScanner {args.previous_version}",
@@ -1693,10 +1703,11 @@ def main():
                       "retirada_rechaza_huella_cambiada": args.retention_revisions,
                       "retirada_copia_comprobada": args.retention_saved_copy,
                       "retirada_copia_en_volumen_local": args.retention_save_local,
-                      "protecciones_guardadas_y_recuperadas": args.retention_holds or args.retention_hold_details or args.retention_hold_export or has_hold_reasons,
-                      "protecciones_en_detalle": args.retention_hold_details,
+                      "protecciones_guardadas_y_recuperadas": args.retention_holds or has_hold_details or args.retention_hold_export or has_hold_reasons,
+                      "protecciones_en_detalle": has_hold_details,
                       "protecciones_json_coinciden": args.retention_hold_export or has_hold_reasons,
                       "motivos_de_proteccion_conservados": has_hold_reasons,
+                      "motivos_propios_y_vinculados_en_detalle": args.retention_hold_detail_reason,
                       "busqueda_de_protecciones_coincide": args.retention_hold_search,
                       "plazo_sugerido_persistente": args.retention_suggestion,
                       "proteccion_desde_tabla": args.retention_protection, "archivos_cotejados_con_fuente": args.source is not None,

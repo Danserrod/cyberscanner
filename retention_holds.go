@@ -58,30 +58,67 @@ type retentionHoldsPage struct {
 }
 
 type retentionHoldControl struct {
-	ID, Kind, CSRF               string
+	ID, Kind, CSRF, Reason       string
 	Available, Direct, Inherited bool
+	Linked                       []retentionHoldSource
+	MoreLinked                   bool
+}
+
+type retentionHoldSource struct {
+	ID, Kind, Reason string
+}
+
+func (source retentionHoldSource) ManagementURL() string {
+	return retentionHoldsURL(retentionHoldsPath, source.ID, 0)
 }
 
 func (a *app) retentionHoldControl(ctx context.Context, id, kind string) (retentionHoldControl, error) {
 	view := retentionHoldControl{ID: id, Kind: kind, CSRF: a.csrfKey}
-	if !retentionIDPattern.MatchString(id) {
+	column, table := retentionHoldReference(kind)
+	if !retentionIDPattern.MatchString(id) || column == "" {
 		return view, nil
 	}
-	const linkedHold = `EXISTS(SELECT 1 FROM scan_runs AS associated
-		JOIN retention_holds AS holds ON holds.run_id = associated.id WHERE associated.report_id = `
-	query := `SELECT EXISTS(SELECT 1 FROM retention_holds WHERE report_id = entry.id), ` + linkedHold +
-		`entry.id) FROM imports AS entry WHERE entry.id = ?`
+	direct := "holds." + column + " = entry.id"
+	group := "entry.id"
+	relatedReport := ""
 	if kind == "ejecucion" {
-		query = `SELECT EXISTS(SELECT 1 FROM retention_holds WHERE run_id = entry.id),
-			EXISTS(SELECT 1 FROM retention_holds WHERE report_id = entry.report_id) OR ` + linkedHold +
-			`entry.report_id AND associated.id <> entry.id) FROM scan_runs AS entry WHERE entry.id = ?`
+		group = "entry.report_id"
+		relatedReport = " OR holds.report_id = " + group
 	}
-	err := a.history.db.QueryRowContext(ctx, query, id).Scan(&view.Direct, &view.Inherited)
-	if errors.Is(err, sql.ErrNoRows) {
-		return view, nil
+	const visible = 3
+	query := `SELECT coalesce(holds.report_id, holds.run_id, '') AS source_id,
+		CASE WHEN holds.report_id IS NULL THEN 'ejecucion' ELSE 'informe' END,
+		coalesce(holds.reason, ''), coalesce(` + direct + `, 0) AS direct
+		FROM ` + table + ` AS entry LEFT JOIN retention_holds AS holds ON ` + direct + relatedReport +
+		` OR holds.run_id IN (SELECT id FROM scan_runs WHERE report_id = ` + group + `)
+		WHERE entry.id = ? ORDER BY direct DESC, holds.protected_at DESC, source_id LIMIT ?`
+	rows, err := a.history.db.QueryContext(ctx, query, id, visible+2)
+	if err != nil {
+		return view, err
 	}
-	view.Available = err == nil
-	return view, err
+	defer rows.Close()
+	for rows.Next() {
+		var source retentionHoldSource
+		var own bool
+		if err := rows.Scan(&source.ID, &source.Kind, &source.Reason, &own); err != nil {
+			return view, err
+		}
+		view.Available = true
+		if source.ID == "" {
+			continue
+		}
+		if own {
+			view.Direct, view.Reason = true, source.Reason
+		} else {
+			view.Inherited = true
+			if len(view.Linked) < visible {
+				view.Linked = append(view.Linked, source)
+			} else {
+				view.MoreLinked = true
+			}
+		}
+	}
+	return view, rows.Err()
 }
 
 func retentionHoldReference(kind string) (column, table string) {

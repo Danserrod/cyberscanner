@@ -4,6 +4,13 @@
   <h2 id="hold-title">Protección de caducidad</h2>
   {{if .Direct}}<p>Protección guardada para este registro.</p>
   {{else if .Inherited}}<p>Protección aplicada por un registro vinculado.</p>{{end}}
+  {{if .Reason}}<p><strong>Motivo guardado</strong> · {{.Reason}}</p>{{end}}
+  {{if .Linked}}
+  <ul>
+    {{range .Linked}}<li><a href="{{.ManagementURL}}">{{if eq .Kind "informe"}}Informe{{else}}Ejecución{{end}} {{.ID}}</a>{{if .Reason}} · {{.Reason}}{{end}}</li>{{end}}
+  </ul>
+  {{if .MoreLinked}}<p class="hint">Hay otras protecciones vinculadas en la lista.</p>{{end}}
+  {{end}}
   <form class="actions" action="/historial/copia/protecciones" method="post">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <input type="hidden" name="id" value="{{.ID}}">

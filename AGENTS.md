@@ -19,6 +19,11 @@ Actualizado el 9 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.124
+
+- El detalle de un informe o ejecución muestra el motivo de su propia protección y hasta tres protecciones vinculadas con acceso al registro completo.
+- Pasaron seis tandas en Windows y Kali, con 110 y 109 pruebas por tanda. Se comprobaron motivos directos y heredados, enlaces y compatibilidad con una copia anterior. Los ZIP y el manifiesto se reprodujeron con caché vacía.
+
 ### Candidato local rc.123
 
 - El CSV completo reúne todas las observaciones verificables de una IP y conserva fechas, recuentos, referencias y avisos. La opción de terminal es `-host-history DIRECCIÓN -host-csv -host-all`.

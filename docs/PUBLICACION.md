@@ -8,7 +8,7 @@ Desde la carpeta del proyecto, con PowerShell 7 y Go instalados, ejecuta:
 go mod verify
 go test ./...
 go vet ./...
-$version = 'v0.1.0-rc.123'
+$version = 'v0.1.0-rc.124'
 pwsh -File ./scripts/package.ps1 -Version $version -OutputDirectory "./dist/paquetes/$version"
 ```
 
@@ -42,7 +42,7 @@ Si el binario viene de una carpeta compartida con VirtualBox, ejecuta las tandas
 Con Python 3.11 o posterior, pasa al verificador la carpeta que contiene ambos ZIP y su manifiesto. Ejecuta el recorrido en cada plataforma de la matriz.
 
 ```sh
-python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.123 --version v0.1.0-rc.123 --previous dist/paquetes/v0.1.0-rc.122 --previous-version v0.1.0-rc.122 --full --source .
+python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.124 --version v0.1.0-rc.124 --previous dist/paquetes/v0.1.0-rc.123 --previous-version v0.1.0-rc.123 --full --source .
 ```
 
 Coteja el candidato con la batería completa mediante `--full`. Las opciones individuales de esta sección permiten repetir una comprobación concreta junto con el recorrido básico. `--source` y la comparación con el paquete anterior necesitan las rutas correspondientes.
@@ -72,6 +72,8 @@ Con `--retention-removal`, verifica la retirada manual en un historial ficticio.
 `--retention-hold-reason` verifica la edición y recuperación del motivo. Comprueba que se pueda quitar el texto conservando la protección y que un formulario anterior preserve el valor guardado.
 
 `--retention-hold-search` coteja filtros por identificador, nombre y motivo, además de consultas sin coincidencias.
+
+`--retention-hold-detail-reason` comprueba los motivos y los enlaces a las protecciones de origen desde un informe y las ejecuciones asociadas.
 
 `--inventory-csv` coteja los puertos del CSV con el inventario verificado y los bytes entre descarga, terminal y archivo guardado.
 
