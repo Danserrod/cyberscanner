@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"path/filepath"
@@ -26,6 +27,33 @@ func createHistoryBackup(ctx context.Context, sourceDir, destination string) (ba
 			return fmt.Errorf("crear una instantánea del historial: %w", err)
 		}
 		return nil
+	})
+}
+
+func createHistoryBackupZip(ctx context.Context, sourceDir, destination string) error {
+	if !isHistoryBackupZipName(destination) {
+		return errors.New("Indica un archivo nuevo con la extensión .zip para guardar la copia.")
+	}
+	return writeNewExportFile(ctx, destination, func(output io.Writer) error {
+		source, err := openHistoryBackupSource(sourceDir)
+		if err != nil {
+			return err
+		}
+		defer source.db.Close()
+		path, cleanup, err := historySnapshotIn(ctx, source.db, filepath.Dir(destination))
+		if err != nil {
+			return fmt.Errorf("crear una instantánea del historial: %w", err)
+		}
+		defer cleanup()
+		if err := checkHistoryBackup(ctx, path, nil); err != nil {
+			return err
+		}
+		backup, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		defer backup.Close()
+		return writeHistoryBackupZip(ctx, output, backup)
 	})
 }
 

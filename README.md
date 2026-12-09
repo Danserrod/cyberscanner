@@ -144,6 +144,8 @@ Usa **Poner nombre** en una copia recuperada para identificarla en la lista y en
 
 **Descargar lista JSON** y **Descargar lista CSV** guardan el identificador, la fecha UTC, el tamaño, el nombre asignado y los datos de origen disponibles de cada copia que coincida con la búsqueda. Incluyen todas las páginas del resultado. En la terminal, usa `-list-recoveries`, añade `-recovery-list-csv` para el CSV y usa `-recovery-query "nombre o huella"` para filtrar. Puedes indicar el historial con `-data-dir`.
 
+Usa `-backup-zip RUTA.zip` para guardar desde terminal una copia completa del historial activo con su manifiesto SHA-256. Durante el guardado se necesitan espacio para la instantánea SQLite y para el ZIP en el volumen de destino. El archivo queda disponible al terminar y puedes verificarlo con `-verify-backup`.
+
 Usa `-verify-recovery ID` para comprobar una copia guardada desde terminal mediante su identificador de `-list-recoveries`. El comando emite el acta JSON y devuelve un código de error si hay discrepancias. Añade `-recovery-out RUTA` para guardar el acta en un archivo nuevo, incluso si hay discrepancias. La instantánea incluye los cambios de SQLite ya confirmados.
 
 `-export-recovery ID -recovery-out RUTA` guarda esa instantánea como ZIP con su manifiesto SHA-256 en un archivo nuevo.

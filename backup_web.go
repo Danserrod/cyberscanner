@@ -57,10 +57,14 @@ func (a *app) downloadHistoryBackup(w http.ResponseWriter, r *http.Request) {
 }
 
 func temporaryHistorySnapshot(ctx context.Context, db *sql.DB) (string, func(), error) {
+	return historySnapshotIn(ctx, db, "")
+}
+
+func historySnapshotIn(ctx context.Context, db *sql.DB, directory string) (string, func(), error) {
 	if err := ctx.Err(); err != nil {
 		return "", nil, err
 	}
-	temp, err := os.CreateTemp("", "cyberscanner-historial-*.db")
+	temp, err := os.CreateTemp(directory, "cyberscanner-historial-*.db")
 	if err != nil {
 		return "", nil, err
 	}

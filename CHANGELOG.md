@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.132 · 2026-12-09
+
+- `-backup-zip` guarda una copia completa del historial en un ZIP nuevo con un manifiesto SHA-256. La instantánea incluye las escrituras de SQLite ya confirmadas y se prepara en el volumen del destino.
+
 ## v0.1.0-rc.131 · 2026-12-09
 
 - El CSV incremental de informes agrupa escrituras en bloques de hasta 64 KiB antes de confirmar el archivo.

@@ -452,6 +452,48 @@ def exercise_saved_validation_receipts(candidate, root):
     require(not list(root.glob("cyberscanner-export-*.pendiente")), "Se dejaron actas pendientes.")
 
 
+def exercise_cli_backup_zip(candidate, root):
+    data = root / "historial para copia ZIP"
+    args = ("-data-dir", data)
+    base = "/historial/copia"
+    missing = root / "copia rechazada.zip"
+    path = root / "historial completo ñ.ZIP"
+    command(candidate, "-data-dir", root / "historial ausente", "-backup-zip", missing, status=1)
+    command(candidate, *args, "-backup-dir", root / "carpeta rechazada", "-backup-zip", missing, status=1)
+    require(not missing.exists() and not (root / "carpeta rechazada").exists(), "Un respaldo rechazado dejó un destino.")
+
+    with web_session(candidate, data) as request:
+        request("/importar-ejemplo", form={"csrf": read_csrf(request("/"))})
+        database = data / "historial.db"
+        with closing(sqlite3.connect(database)) as conn:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA wal_autocheckpoint=0")
+            conn.execute("UPDATE imports SET source = 'Informe ficticio desde WAL'")
+            conn.commit()
+            wal = database.with_name("historial.db-wal")
+            before = (sha256(database), sha256(wal))
+            temp = str(root / "carpeta temporal ausente")
+            env = dict(os.environ, TMPDIR=temp, TEMP=temp, TMP=temp)
+            saved = subprocess.run([candidate, *args, "-backup-zip", path], env=env, capture_output=True, timeout=30)
+            require(saved.returncode == 0, "Crear el ZIP junto al destino falló: " + saved.stderr.decode("utf-8", "replace"))
+            web_zip = request(base, form={"csrf": read_csrf(request(base)), "formato": "zip"})
+            require(path.read_bytes() == web_zip, "El ZIP de terminal difiere de la copia web de los mismos datos.")
+            command(candidate, *args, "-backup-zip", path, status=1)
+            invalid = root / "copia sin extensión ZIP.db"
+            command(candidate, *args, "-backup-zip", invalid, status=1)
+            require(not invalid.exists() and path.read_bytes() == web_zip, "Un destino inválido modificó la copia.")
+            require((sha256(database), sha256(wal)) == before, "La exportación cambió la base de origen o su WAL.")
+
+    verified = json.loads(command(candidate, "-verify-backup", path, "-backup-json", "-backup-evidence"))
+    require(verified["reports"] == 1 and verified["evidence"]["verified"] == 2, "El ZIP perdió informes o huellas.")
+    restored = root / "copia ZIP restaurada"
+    command(candidate, "-restore", path, "-data-dir", restored, "-restore-only", "-backup-evidence")
+    report, = json.loads(command(candidate, "-data-dir", restored, "-list-reports"))["reports"]
+    require(report["source"] == "Informe ficticio desde WAL", "El ZIP perdió una escritura confirmada en SQLite.")
+    require(not list(root.glob("cyberscanner-historial-*.db")) and not list(root.glob("cyberscanner-export-*.pendiente")),
+            "La copia ZIP dejó archivos pendientes.")
+
+
 def exercise_candidate(candidate, root, backup_zip=None, check_inventory_csv=False, check_comparison_csv=False,
                        check_host_csv=False, check_report_list_csv=False, check_audit_csv=False):
     data = root / "historial de prueba"
@@ -1713,6 +1755,7 @@ def main():
         "audit-csv": "cotejar el CSV de auditoría y sus recuentos con y sin discrepancias",
         "atomic-exports": "comprobar dos exportaciones que compiten por el mismo destino",
         "validation-receipt-files": "guardar auditorías y actas de recuperación con y sin discrepancias",
+        "backup-zip-cli": "guardar una copia ZIP del historial desde terminal y comprobar los cambios confirmados en WAL",
         "report-host-terms": "comprobar la búsqueda indexada y su conservación en copias selectivas",
         "report-list-csv": "cotejar el CSV de informes filtrados entre navegador, terminal y archivo",
         "run-list-csv": "cotejar el CSV de ejecuciones filtradas entre navegador y terminal",
@@ -1771,6 +1814,8 @@ def main():
                 exercise_competing_exports(candidate, root)
             if args.validation_receipt_files:
                 exercise_saved_validation_receipts(candidate, root)
+            if args.backup_zip_cli:
+                exercise_cli_backup_zip(candidate, root)
             exercise_candidate(candidate, root, backup_zip, args.inventory_csv, args.comparison_csv, args.host_csv,
                                args.report_list_csv, args.audit_csv)
             if backup_zip in ("direct", "browser"):
@@ -1839,6 +1884,7 @@ def main():
                       "auditoria_csv_coincide": args.audit_csv,
                       "exportaciones_atomicas": args.atomic_exports,
                       "actas_guardadas_con_resultado_de_verificacion": args.validation_receipt_files,
+                      "copia_zip_completa_desde_terminal": args.backup_zip_cli,
                       "perfil_web_y_terminal_coinciden": True, "lista_y_zip_de_ejecuciones_coinciden": True,
                       "retirada_manual": args.retention_removal or args.retention_protection or args.retention_revisions or args.retention_saved_copy,
                       "retirada_rechaza_huella_cambiada": args.retention_revisions,

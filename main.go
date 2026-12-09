@@ -31,6 +31,7 @@ func main() {
 	auditOut := flag.String("audit-out", "", "archivo nuevo JSON o CSV para -audit-history")
 	auditLimit := flag.Int("audit-limit", 0, "máximo de discrepancias detalladas con -audit-history; 0 muestra todas")
 	backupDir := flag.String("backup-dir", "", "crear una copia SQLite y su SHA-256 en una carpeta nueva")
+	backupZip := flag.String("backup-zip", "", "guardar una copia completa del historial en un archivo ZIP nuevo")
 	saveLocalBackup := flag.Bool("save-local-backup", false, "guardar y verificar una copia completa en Copias recuperadas")
 	restore := flag.String("restore", "", "recuperar una copia SQLite, una carpeta de respaldo o un ZIP en un destino nuevo con -data-dir")
 	restoreOnly := flag.Bool("restore-only", false, "guardar y validar la copia con -restore sin abrir una sesión")
@@ -155,7 +156,7 @@ func main() {
 	operations := 0
 	for _, requested := range []bool{
 		hostHistoryRequested, profilesRequested, retentionRequested, runsRequested, evidenceRequested, queriesRequested, len(imports) != 0,
-		*auditHistory, *backupDir != "", *saveLocalBackup, *verifyBackup != "", *restore != "",
+		*auditHistory, *backupDir != "", *backupZip != "", *saveLocalBackup, *verifyBackup != "", *restore != "",
 		*listRecoveries, *verifyRecovery != "", *exportRecovery != "", *listRetentionHolds,
 	} {
 		if requested {
@@ -166,7 +167,7 @@ func main() {
 		log.Fatal("Usa las operaciones de terminal en comandos separados. Consulta -help.")
 	}
 	needsDataDir := hostHistoryRequested || profilesRequested || retentionRequested || runsRequested || evidenceOptions.exports() ||
-		queriesRequested || len(imports) != 0 || *auditHistory || *backupDir != "" || *saveLocalBackup ||
+		queriesRequested || len(imports) != 0 || *auditHistory || *backupDir != "" || *backupZip != "" || *saveLocalBackup ||
 		*listRecoveries || *verifyRecovery != "" || *exportRecovery != "" || *listRetentionHolds
 	if needsDataDir && *dataDir == "" {
 		*dataDir, err = defaultDataDir()
@@ -331,6 +332,19 @@ func main() {
 			log.Fatal(err)
 		}
 		fmt.Printf("Copia guardada en %s.\nSHA-256 %s\n", *backupDir, details.SHA256)
+		return
+	}
+	if *backupZip != "" {
+		if err := createHistoryBackupZip(ctx, *dataDir, *backupZip); err != nil {
+			if errors.Is(err, context.Canceled) {
+				log.Fatal("Copia cancelada.")
+			}
+			if historyStorageFull(err) {
+				log.Fatal("No hay espacio suficiente en el destino para preparar y guardar la copia ZIP.")
+			}
+			log.Fatal(err)
+		}
+		fmt.Printf("Copia guardada en %s.\n", *backupZip)
 		return
 	}
 	if *saveLocalBackup {
