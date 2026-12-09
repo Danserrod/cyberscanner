@@ -770,7 +770,7 @@ def exercise_report_list_file(candidate, root):
             "Una fecha no legible dejó un listado a medio escribir.")
 
 
-def exercise_host_index_audit(candidate, root, check_rebuild=False, check_from_xml=False):
+def exercise_host_index_audit(candidate, root, check_rebuild=False, check_from_xml=False, check_web=False):
     data = root / "historial para auditar el índice"
     args = ("-data-dir", data)
     inputs = tuple(value for name in EXAMPLES for value in ("-import-xml", candidate.parent / name))
@@ -780,6 +780,14 @@ def exercise_host_index_audit(candidate, root, check_rebuild=False, check_from_x
     pristine = json.loads(command(candidate, *flags))
     require(pristine["reports_checked"] == 2 and pristine["reports_with_issues"] == 0 and not pristine["issues"],
             "El índice de los informes importados presenta diferencias.")
+    route = "/historial/copia/revisar-indice"
+    if check_web:
+        with web_session(candidate, data) as request:
+            page = request("/historial/copia")
+            require(f'formaction="{route}"'.encode() in page, "La sección de almacenamiento no enlaza la auditoría del índice.")
+            request(route, form={"csrf": "incorrecto"}, status=403)
+            valid = request(route, form={"csrf": read_csrf(page)})
+            require(b"Los t\xc3\xa9rminos del \xc3\xadndice coinciden" in valid, "La auditoría web no confirmó un índice coherente.")
     database = data / "historial.db"
     evidence_before = command(candidate, *args, "-audit-history")
     with closing(sqlite3.connect(database)) as conn, conn:
@@ -795,6 +803,15 @@ def exercise_host_index_audit(candidate, root, check_rebuild=False, check_from_x
             complete["issues"] == [{"report_id": missing, "missing_terms": 1, "extra_terms": 0},
                                    {"report_id": extra, "missing_terms": 0, "extra_terms": 1}],
             "La auditoría cambió la clasificación de las diferencias.")
+    if check_web:
+        with web_session(candidate, data) as request:
+            form = {"csrf": read_csrf(request("/historial/copia"))}
+            page = request(route, form=form, status=422)
+            require(all(f'/informes/{id}/evidencias'.encode() in page for id in (missing, extra)),
+                    "La auditoría web no enlaza a los informes con diferencias.")
+            require(b"T\xc3\xa9rminos sin informe</dt><dd>1</dd>" in page and
+                    request(route + "?formato=json", form=form) == command(candidate, *flags, "-audit-limit", "100", status=1),
+                    "El acta web perdió los términos sin informe o difiere de terminal.")
     flags = (*flags, "-audit-limit", "1")
     limited = command(candidate, *flags, status=1)
     require(json.loads(limited) == dict(complete, issues=complete["issues"][:1], omitted_issues=1),
@@ -2151,6 +2168,7 @@ def main():
         "host-index-audit": "contar los términos de seguimiento ausentes, adicionales y sin informe",
         "host-index-rebuild": "reconstruir el índice completo y comprobar una reversión de la transacción",
         "host-index-rebuild-from-xml": "restaurar también los metadatos del seguimiento desde los XML verificados",
+        "host-index-web": "comprobar la auditoría web del índice y cotejar su descarga JSON",
         "report-host-terms": "comprobar la búsqueda indexada y su conservación en copias selectivas",
         "report-list-csv": "cotejar el CSV de informes filtrados entre navegador, terminal y archivo",
         "run-list-csv": "cotejar el CSV de ejecuciones filtradas entre navegador y terminal",
@@ -2224,9 +2242,9 @@ def main():
                 exercise_report_file_exports(candidate, root)
             if args.report_list_json_file:
                 exercise_report_list_file(candidate, root)
-            if args.host_index_audit or args.host_index_rebuild or args.host_index_rebuild_from_xml:
+            if args.host_index_audit or args.host_index_rebuild or args.host_index_rebuild_from_xml or args.host_index_web:
                 exercise_host_index_audit(candidate, root, args.host_index_rebuild or args.host_index_rebuild_from_xml,
-                                          args.host_index_rebuild_from_xml)
+                                          args.host_index_rebuild_from_xml, args.host_index_web)
             exercise_candidate(candidate, root, backup_zip, args.inventory_csv, args.comparison_csv, args.host_csv,
                                args.report_list_csv, args.audit_csv, args.retention_zip_cli)
             if backup_zip in ("direct", "browser"):
@@ -2303,7 +2321,8 @@ def main():
                       "registro_de_copias_externas_desde_terminal": args.save_recovery_cli,
                       "archivos_originales_y_comparacion_guardados": args.report_original_files,
                       "lista_json_de_informes_guardada": args.report_list_json_file,
-                      "auditoria_de_terminos_de_equipos": args.host_index_audit or args.host_index_rebuild or args.host_index_rebuild_from_xml,
+                      "auditoria_de_terminos_de_equipos": args.host_index_audit or args.host_index_rebuild or args.host_index_rebuild_from_xml or args.host_index_web,
+                      "auditoria_web_del_indice_de_equipos": args.host_index_web,
                       "reconstruccion_transaccional_de_terminos": args.host_index_rebuild or args.host_index_rebuild_from_xml,
                       "reconstruccion_desde_xml_verificado": args.host_index_rebuild_from_xml,
                       "perfil_web_y_terminal_coinciden": True, "lista_y_zip_de_ejecuciones_coinciden": True,

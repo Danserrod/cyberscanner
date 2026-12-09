@@ -23,8 +23,17 @@ type hostIndexAudit struct {
 	Issues            []hostIndexIssue `json:"issues"`
 }
 
-func (audit hostIndexAudit) hasIssues() bool {
+func (audit hostIndexAudit) HasIssues() bool {
 	return audit.ReportsWithIssues != 0 || audit.OrphanTerms != 0
+}
+
+func auditHistoryHostIndex(ctx context.Context, directory string, limit int) (hostIndexAudit, error) {
+	store, err := openHistoryReadOnly(ctx, directory)
+	if err != nil {
+		return hostIndexAudit{}, err
+	}
+	defer store.db.Close()
+	return store.auditHostIndex(ctx, limit)
 }
 
 func (store *historyStore) auditHostIndex(ctx context.Context, limit int) (hostIndexAudit, error) {

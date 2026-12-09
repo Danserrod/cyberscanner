@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.145 · 2026-12-09
+
+- Copia del historial ofrece una auditoría del índice de equipos con los totales y enlaces a los informes afectados. El resultado se puede descargar en JSON.
+
 ## v0.1.0-rc.144 · 2026-12-09
 
 - `-rebuild-host-index-from-xml` recupera los metadatos de seguimiento con los XML originales cuyas huellas coinciden. El índice y los metadatos se guardan en la misma transacción.

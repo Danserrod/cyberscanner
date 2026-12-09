@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Auditoría del seguimiento · CyberScanner</title>
+  <link rel="stylesheet" href="/estilos.css">
+</head>
+<body>
+  <header class="bar"><div class="wrap brand"><a href="/">CyberScanner</a></div></header>
+  <main class="wrap content">
+    <div class="page-heading">
+      <h1>Auditoría del seguimiento de equipos</h1>
+      <a href="/historial/copia#storage-title">Volver al uso del historial</a>
+    </div>
+    <section class="panel scan-panel" aria-labelledby="host-index-audit-title">
+      <h2 id="host-index-audit-title">Términos del índice</h2>
+      <dl class="metadata">
+        <div><dt>Informes comprobados</dt><dd>{{.ReportsChecked}}</dd></div>
+        <div><dt>Informes con diferencias</dt><dd>{{.ReportsWithIssues}}</dd></div>
+        <div><dt>Términos ausentes</dt><dd>{{.MissingTerms}}</dd></div>
+        <div><dt>Términos adicionales</dt><dd>{{.ExtraTerms}}</dd></div>
+        <div><dt>Términos sin informe</dt><dd>{{.OrphanTerms}}</dd></div>
+      </dl>
+      {{if .HasIssues}}
+      {{if .Issues}}
+      <ul class="address-list">
+        {{range .Issues}}
+        <li><a href="{{.ReportURL}}"><code>{{.ReportID}}</code></a> · {{.MissingTerms}} ausentes · {{.ExtraTerms}} adicionales</li>
+        {{end}}
+      </ul>
+      {{end}}
+      {{if .OmittedIssues}}<p class="hint">Se omiten {{.OmittedIssues}} informes del listado. Usa <code>-audit-host-index</code> para consultar todos.</p>{{end}}
+      {{else if .ReportsChecked}}
+      <p>Los términos del índice coinciden con los metadatos de los informes.</p>
+      {{else}}
+      <p>El historial no contiene informes para comprobar.</p>
+      {{end}}
+      <form class="actions" action="/historial/copia/revisar-indice?formato=json" method="post">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <button class="secondary" type="submit">Descargar auditoría en JSON</button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

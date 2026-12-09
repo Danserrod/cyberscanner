@@ -204,6 +204,8 @@ Un puerto que no aparece individualmente puede estar agrupado por Nmap o fuera d
 
 `-audit-host-index` comprueba en modo de lectura que los términos del seguimiento de equipos coincidan con los metadatos de los informes. Informa en JSON de términos ausentes, adicionales y asociados a informes que faltan. Devuelve un estado de error si encuentra diferencias y admite `-audit-limit` y `-audit-out`.
 
+En **Copia del historial → Uso del historial actual → Comprobar el índice de equipos**, puedes consultar los mismos totales y abrir los informes con diferencias. La descarga web incluye el detalle de los primeros 100 informes afectados. Los totales cubren todo el historial.
+
 `-rebuild-host-index` reconstruye los términos a partir de los metadatos guardados en el historial abierto. La operación usa una sola transacción SQLite y conserva los informes y sus evidencias. La terminal indica cuántos informes y términos se reconstruyeron.
 
 `-rebuild-host-index-from-xml` vuelve a calcular también los metadatos con el XML original de cada informe. La reconstrucción aplica todos los cambios al terminar la verificación de huellas. Si una evidencia falta o difiere de su huella, la operación se revierte.

@@ -353,19 +353,14 @@ func main() {
 		return
 	}
 	if *auditHostIndex {
-		store, err := openHistoryReadOnly(ctx, *dataDir)
-		if err != nil {
-			log.Fatal(err)
-		}
-		defer store.db.Close()
-		report, err := store.auditHostIndex(ctx, *auditLimit)
+		report, err := auditHistoryHostIndex(ctx, *dataDir, *auditLimit)
 		if err != nil {
 			log.Fatal(err)
 		}
 		if err := writeCLIJSON(ctx, os.Stdout, *auditOut, report); err != nil {
 			log.Fatal(err)
 		}
-		if report.hasIssues() {
+		if report.HasIssues() {
 			os.Exit(1)
 		}
 		return
