@@ -911,6 +911,63 @@ def exercise_host_index_audit(candidate, root, check_rebuild=False, check_from_x
         require(sha256(database) == blocked, "Una huella distinta dejó cambios parciales en el índice o en sus metadatos.")
 
 
+def exercise_host_index_xml_audit(candidate, root):
+    data = root / "historial para cotejar el índice con XML"
+    args = ("-data-dir", data)
+    sample = candidate.parent / EXAMPLES[0]
+    records = json.loads(command(candidate, *args, *(("-import-xml", sample) * 8), "-import-json"))["reports"]
+    coupled, cached, changed, unrecorded, missing, invalid, over_limit, intact = (entry["id"] for entry in records)
+    database = data / "historial.db"
+    forged = "equipo-ficticio.example.test"
+    malformed = b"<inventario-ficticio>"
+    with closing(sqlite3.connect(database)) as conn, conn:
+        terms, = conn.execute("SELECT count(*) FROM report_host_terms WHERE report_id = ?", (intact,)).fetchone()
+        require(terms > 1, "Faltan términos originales en la prueba de auditoría.")
+        conn.executemany("UPDATE imports SET host_search = ? WHERE id = ?", [("\n" + forged + "\n", key) for key in (coupled, cached)])
+        conn.execute("DELETE FROM report_host_terms WHERE report_id = ?", (coupled,))
+        conn.execute("INSERT INTO report_host_terms(term, report_id) VALUES (?, ?)", (forged, coupled))
+        conn.execute("UPDATE imports SET original_xml = ? WHERE id = ?", (b"otro XML ficticio", changed))
+        conn.execute("UPDATE imports SET xml_sha256 = '' WHERE id = ?", (unrecorded,))
+        conn.execute("UPDATE imports SET original_xml = X'' WHERE id = ?", (missing,))
+        conn.execute("UPDATE imports SET original_xml = ?, xml_sha256 = ? WHERE id = ?",
+                     (malformed, hashlib.sha256(malformed).hexdigest(), invalid))
+        conn.execute("UPDATE imports SET original_xml = zeroblob(?) WHERE id = ?", (4 * 1024 * 1024 + 1, over_limit))
+    original = sha256(database)
+    shallow = json.loads(command(candidate, *args, "-audit-host-index", status=1))
+    require([row["report_id"] for row in shallow["issues"]] == [cached] and "xml_evidence" not in shallow,
+            "La auditoría habitual cambió su alcance o detectó el caso acoplado incorrectamente.")
+    flags = (*args, "-audit-host-index-from-xml")
+    full = command(candidate, *flags, status=1)
+    audit = json.loads(full)
+    expected = {"verified": 3, "metadata_changed": 2, "missing": 1, "unrecorded": 1, "changed": 1, "invalid": 1, "over_limit": 1}
+    require(audit["xml_evidence"] == expected and audit["reports_checked"] == 8 and audit["reports_with_issues"] == 7 and
+            audit["missing_terms"] == terms and audit["extra_terms"] == 1, "La auditoría XML confundió evidencias, metadatos o términos.")
+    details = {row["report_id"]: row for row in audit["issues"]}
+    require(details[coupled] == {"report_id": coupled, "missing_terms": terms, "extra_terms": 1, "metadata_changed": True} and
+            details[cached] == {"report_id": cached, "missing_terms": 0, "extra_terms": 0, "metadata_changed": True},
+            "La auditoría no distinguió metadatos cambiados de un índice incompleto.")
+    for identifier, problem in ((changed, "changed"), (unrecorded, "unrecorded"), (missing, "missing"),
+                                (invalid, "invalid"), (over_limit, "over_limit")):
+        require(details[identifier] == {"report_id": identifier, "missing_terms": 0, "extra_terms": 0, "xml_problem": problem},
+                "Un XML sin verificar se usó para dar diferencias del índice.")
+    path = root / "acta de auditoría de XML.json"
+    command(candidate, *flags, "-audit-out", path, status=1)
+    require(path.read_bytes() == full, "El acta guardada perdió los resultados de la auditoría XML.")
+    limited = json.loads(command(candidate, *flags, "-audit-limit", "2", status=1))
+    require(limited == dict(audit, issues=audit["issues"][:2], omitted_issues=5) and sha256(database) == original,
+            "El límite cambió los totales o la auditoría modificó el historial.")
+    command(candidate, *flags, "-audit-host-index", status=1)
+
+    clean = sample.read_bytes()
+    with closing(sqlite3.connect(database)) as conn, conn:
+        conn.execute("UPDATE imports SET original_xml = ?, xml_sha256 = ?", (clean, hashlib.sha256(clean).hexdigest()))
+    revised = json.loads(command(candidate, *args, "-rebuild-host-index-from-xml"))
+    require(revised["reports_indexed"] == 8 and revised["refreshed_metadata"] == 2, "La reconstrucción no reparó los metadatos detectados.")
+    final = json.loads(command(candidate, *flags))
+    require(final["xml_evidence"] == dict.fromkeys(expected, 0) | {"verified": 8} and final["reports_with_issues"] == 0,
+            "El cotejo desde XML no quedó limpio tras reconstruir el índice.")
+
+
 def exercise_backup_host_index(candidate, root):
     data = root / "historial para verificar el índice de una copia"
     args = ("-data-dir", data)
@@ -2601,6 +2658,7 @@ def main():
         "report-original-files": "cotejar el XML, el HTML y la comparación JSON guardados desde terminal",
         "report-list-json-file": "cotejar la lista JSON completa, paginada o filtrada guardada en disco",
         "host-index-audit": "contar los términos de seguimiento ausentes, adicionales y sin informe",
+        "host-index-xml-audit": "cotejar el índice y los metadatos con el XML original verificado",
         "host-index-rebuild": "reconstruir el índice completo y comprobar una reversión de la transacción",
         "host-index-rebuild-from-xml": "restaurar también los metadatos del seguimiento desde los XML verificados",
         "host-index-web": "comprobar la auditoría web del índice y cotejar su descarga JSON",
@@ -2688,6 +2746,8 @@ def main():
             if args.host_index_audit or args.host_index_rebuild or args.host_index_rebuild_from_xml or args.host_index_web:
                 exercise_host_index_audit(candidate, root, args.host_index_rebuild or args.host_index_rebuild_from_xml,
                                           args.host_index_rebuild_from_xml, args.host_index_web)
+            if args.host_index_xml_audit:
+                exercise_host_index_xml_audit(candidate, root)
             if args.backup_host_index:
                 exercise_backup_host_index(candidate, root)
             if args.recovery_host_index:
@@ -2777,6 +2837,7 @@ def main():
                       "archivos_originales_y_comparacion_guardados": args.report_original_files,
                       "lista_json_de_informes_guardada": args.report_list_json_file,
                       "auditoria_de_terminos_de_equipos": args.host_index_audit or args.host_index_rebuild or args.host_index_rebuild_from_xml or args.host_index_web,
+                      "auditoria_del_indice_desde_xml_verificado": args.host_index_xml_audit,
                       "auditoria_web_del_indice_de_equipos": args.host_index_web,
                       "auditoria_del_indice_de_una_copia": args.backup_host_index,
                       "auditoria_del_indice_al_recuperar": args.recovery_host_index,

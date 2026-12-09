@@ -334,7 +334,7 @@ func inspectBackupContents(ctx context.Context, file string, details *backupVeri
 		}
 		defer db.Close()
 		store := historyStore{db: db}
-		index, err := store.auditHostIndex(ctx, options.issueLimit)
+		index, err := store.auditHostIndex(ctx, options.issueLimit, false)
 		if err != nil {
 			return fmt.Errorf("comprobar el índice de equipos de la copia: %w", err)
 		}

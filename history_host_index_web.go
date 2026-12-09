@@ -18,7 +18,7 @@ func (a *app) auditHostHistoryIndex(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	extendBackupTransfer(w, false)
-	audit, err := auditHistoryHostIndex(r.Context(), filepath.Dir(a.history.path), webHostIndexIssueLimit)
+	audit, err := auditHistoryHostIndex(r.Context(), filepath.Dir(a.history.path), webHostIndexIssueLimit, false)
 	if err != nil {
 		serverError(w, err)
 		return

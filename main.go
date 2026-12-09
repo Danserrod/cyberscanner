@@ -28,12 +28,13 @@ func main() {
 	dataDir := flag.String("data-dir", "", "carpeta del historial (por defecto, datos locales del usuario)")
 	auditHistory := flag.Bool("audit-history", false, "verificar las huellas de las evidencias del historial en JSON")
 	auditHostIndex := flag.Bool("audit-host-index", false, "comprobar la coherencia de los términos del seguimiento de equipos")
+	auditHostIndexXML := flag.Bool("audit-host-index-from-xml", false, "cotejar los metadatos y el índice de equipos con los XML verificados")
 	rebuildIndex := flag.Bool("rebuild-host-index", false, "reconstruir el índice del seguimiento a partir de los metadatos guardados")
 	rebuildIndexFromXML := flag.Bool("rebuild-host-index-from-xml", false, "reconstruir también los metadatos del seguimiento a partir de los XML verificados")
 	historyStorage := flag.Bool("history-storage", false, "consultar el tamaño de los archivos SQLite y las evidencias guardadas en JSON")
 	compact := flag.Bool("compact-history", false, "compactar el historial existente y mostrar el tamaño antes y después en JSON")
 	auditCSV := flag.Bool("audit-csv", false, "exportar el resultado de -audit-history en CSV")
-	auditOut := flag.String("audit-out", "", "archivo nuevo para -audit-history o -audit-host-index")
+	auditOut := flag.String("audit-out", "", "archivo nuevo para guardar el resultado de una auditoría del historial")
 	auditLimit := flag.Int("audit-limit", 0, "máximo de discrepancias detalladas en la auditoría; 0 muestra todas")
 	backupDir := flag.String("backup-dir", "", "crear una copia SQLite y su SHA-256 en una carpeta nueva")
 	backupZip := flag.String("backup-zip", "", "guardar una copia completa del historial en un archivo ZIP nuevo")
@@ -172,14 +173,15 @@ func main() {
 	if *recoveryOut != "" && *exportRecovery == "" && *verifyRecovery == "" {
 		log.Fatal("Usa -recovery-out junto con -export-recovery o -verify-recovery.")
 	}
-	if *auditLimit < 0 || (*auditLimit > 0 && !*auditHistory && !*auditHostIndex) {
-		log.Fatal("Usa un límite no negativo con -audit-history o -audit-host-index.")
+	auditRequested := *auditHistory || *auditHostIndex || *auditHostIndexXML
+	if *auditLimit < 0 || (*auditLimit > 0 && !auditRequested) {
+		log.Fatal("Usa un límite no negativo con una auditoría del historial.")
 	}
 	if *auditCSV && !*auditHistory {
 		log.Fatal("Usa -audit-csv junto con -audit-history.")
 	}
-	if *auditOut != "" && !*auditHistory && !*auditHostIndex {
-		log.Fatal("Usa -audit-out junto con -audit-history o -audit-host-index.")
+	if *auditOut != "" && !auditRequested {
+		log.Fatal("Usa -audit-out junto con una auditoría del historial.")
 	}
 	if *importJSON && len(imports) == 0 {
 		log.Fatal("Usa -import-json junto con -import-xml.")
@@ -196,7 +198,7 @@ func main() {
 		hostHistoryRequested, profilesRequested, retentionRequested, runsRequested, evidenceRequested, queriesRequested, len(imports) != 0,
 		*auditHistory, *backupDir != "", *backupZip != "", *saveLocalBackup, *verifyBackup != "", *restore != "",
 		*listRecoveries, *verifyRecovery != "", *exportRecovery != "", *listRetentionHolds,
-		*historyStorage, *compact, *saveRecovery != "", *auditHostIndex, *rebuildIndex || *rebuildIndexFromXML,
+		*historyStorage, *compact, *saveRecovery != "", *auditHostIndex, *auditHostIndexXML, *rebuildIndex || *rebuildIndexFromXML,
 		*retentionSettings, retentionSettingProvided, protectRequested,
 	} {
 		if requested {
@@ -209,7 +211,7 @@ func main() {
 	needsDataDir := hostHistoryRequested || profilesRequested || retentionRequested || runsRequested || evidenceOptions.exports() ||
 		queriesRequested || len(imports) != 0 || *auditHistory || *backupDir != "" || *backupZip != "" || *saveLocalBackup ||
 		*listRecoveries || *verifyRecovery != "" || *exportRecovery != "" || *listRetentionHolds || *historyStorage ||
-		*saveRecovery != "" || *compact || *auditHostIndex || *rebuildIndex || *rebuildIndexFromXML || *retentionSettings || retentionSettingProvided ||
+		*saveRecovery != "" || *compact || *auditHostIndex || *auditHostIndexXML || *rebuildIndex || *rebuildIndexFromXML || *retentionSettings || retentionSettingProvided ||
 		protectRequested
 	if needsDataDir && *dataDir == "" {
 		*dataDir, err = defaultDataDir()
@@ -421,8 +423,8 @@ func main() {
 		}
 		return
 	}
-	if *auditHostIndex {
-		report, err := auditHistoryHostIndex(ctx, *dataDir, *auditLimit)
+	if *auditHostIndex || *auditHostIndexXML {
+		report, err := auditHistoryHostIndex(ctx, *dataDir, *auditLimit, *auditHostIndexXML)
 		if err != nil {
 			log.Fatal(err)
 		}

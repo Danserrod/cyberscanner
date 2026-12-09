@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.160 · 2026-12-09
+
+- `-audit-host-index-from-xml` coteja el índice y los metadatos de seguimiento con los XML originales tras verificar sus huellas. El acta distingue las diferencias del índice de las evidencias que no se pudieron comprobar.
+
 ## v0.1.0-rc.159 · 2026-12-09
 
 - `-protect-report` y `-protect-run` guardan una protección de caducidad desde terminal. `-retention-reason` añade o actualiza su motivo y se conserva la fecha original si la protección ya existía.

@@ -19,6 +19,10 @@ Actualizado el 9 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.160
+
+- `-audit-host-index-from-xml` coteja el índice y los metadatos de seguimiento con cada XML verificado. El acta explica los XML que faltan, carecen de huella, cambiaron, son ilegibles o superan el límite. Las pruebas detectan un índice y unos metadatos que coinciden entre sí con datos distintos del XML y comprueban su reparación posterior.
+
 ### Candidato local rc.159
 
 - `-protect-report` y `-protect-run` guardan una protección desde terminal y devuelven su fecha UTC. El motivo se guarda en la misma operación si se indica. Se comprueba que al repetir se conserve la fecha, que la protección de una ejecución se aplique a su informe y que el ZIP restaurado mantenga ambas protecciones.
