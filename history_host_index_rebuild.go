@@ -16,6 +16,17 @@ type hostIndexRebuild struct {
 	RefreshedMetadata int `json:"refreshed_metadata,omitempty"`
 }
 
+type hostIndexRebuildEvidenceError struct {
+	id    string
+	cause error
+}
+
+func (err *hostIndexRebuildEvidenceError) Error() string {
+	return fmt.Sprintf("comprobar el XML del informe %s: %v", err.id, err.cause)
+}
+
+func (err *hostIndexRebuildEvidenceError) Unwrap() error { return err.cause }
+
 func rebuildHostIndex(ctx context.Context, directory string, fromEvidence bool) (hostIndexRebuild, error) {
 	result := hostIndexRebuild{SchemaVersion: 1}
 	path, err := filepath.Abs(filepath.Join(directory, historyFilename))
@@ -110,7 +121,7 @@ func rebuildHostTermsFromEvidence(ctx context.Context, tx *sql.Tx, insert *sql.S
 		after = id
 		inventory, err := verifiedReportInventory(original, nil, digest)
 		if err != nil {
-			return 0, 0, fmt.Errorf("comprobar el XML del informe %s: %w", id, err)
+			return 0, 0, &hostIndexRebuildEvidenceError{id: id, cause: err}
 		}
 		calculated := inventoryHostSearch(inventory)
 		if calculated != search {

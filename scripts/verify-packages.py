@@ -911,7 +911,7 @@ def exercise_host_index_audit(candidate, root, check_rebuild=False, check_from_x
         require(sha256(database) == blocked, "Una huella distinta dejó cambios parciales en el índice o en sus metadatos.")
 
 
-def exercise_host_index_xml_audit(candidate, root, check_web=False):
+def exercise_host_index_xml_audit(candidate, root, check_web=False, check_rebuild_web=False):
     data = root / "historial para cotejar el índice con XML"
     args = ("-data-dir", data)
     sample = candidate.parent / EXAMPLES[0]
@@ -957,29 +957,47 @@ def exercise_host_index_xml_audit(candidate, root, check_web=False):
     require(limited == dict(audit, issues=audit["issues"][:2], omitted_issues=5) and sha256(database) == original,
             "El límite cambió los totales o la auditoría modificó el historial.")
     command(candidate, *flags, "-audit-host-index", status=1)
-    if check_web:
-        route = "/historial/copia/revisar-indice"
+    audit_route = "/historial/copia/revisar-indice"
+    rebuild_route = "/historial/copia/reconstruir-indice"
+    if check_web or check_rebuild_web:
         with web_session(candidate, data) as request:
             form = {"csrf": read_csrf(request("/historial/copia"))}
-            view = request(route, form=form, status=422)
+            view = request(audit_route, form=form, status=422)
             require(b'name="referencia" value="xml"' in view and b"XML originales</h3>" not in view,
                     "La auditoría inicial no permite cambiar de referencia.")
             proof = dict(form, referencia="xml")
-            request(route, form=dict(proof, csrf="incorrecto"), status=403)
-            request(route, form=dict(proof, referencia="otra"), status=400)
-            deep = request(route, form=proof, status=422)
+            request(audit_route, form=dict(proof, csrf="incorrecto"), status=403)
+            request(audit_route, form=dict(proof, referencia="otra"), status=400)
+            deep = request(audit_route, form=proof, status=422)
             require(b"XML verificados y le" in deep and b"Informes con metadatos distintos</dt><dd>2</dd>" in deep and
                     b"XML con huella distinta" in deep and f'href="/informes/{coupled}/evidencias"'.encode() in deep and
                     b'type="hidden" name="referencia" value="xml"' in deep,
                     "El resultado web perdió el estado de los XML, los enlaces o la referencia del acta.")
-            require(request(route + "?formato=json", form=proof) == full, "El acta de cotejo web difiere de terminal.")
+            require(request(audit_route + "?formato=json", form=proof) == full, "El acta de cotejo web difiere de terminal.")
+            if check_rebuild_web:
+                require(rebuild_route.encode() not in deep, "Se ofreció reconstruir sin XML verificados.")
+                denied = request(rebuild_route, form=form, status=422)
+                require("La reconstrucción se detuvo".encode() in denied and sha256(database) == original,
+                        "La reconstrucción web rechazada cambió el historial o no explicó la causa.")
         require(sha256(database) == original, "La auditoría web cambió el historial.")
 
     clean = sample.read_bytes()
     with closing(sqlite3.connect(database)) as conn, conn:
         conn.execute("UPDATE imports SET original_xml = ?, xml_sha256 = ?", (clean, hashlib.sha256(clean).hexdigest()))
-    revised = json.loads(command(candidate, *args, "-rebuild-host-index-from-xml"))
-    require(revised["reports_indexed"] == 8 and revised["refreshed_metadata"] == 2, "La reconstrucción no reparó los metadatos detectados.")
+    if check_rebuild_web:
+        with web_session(candidate, data) as request:
+            form = {"csrf": read_csrf(request("/historial/copia"))}
+            view = request(audit_route, form=dict(form, referencia="xml"), status=422)
+            require(rebuild_route.encode() in view, "Falta la reconstrucción para el índice con discrepancias y XML verificables.")
+            before = sha256(database)
+            request(rebuild_route, form=dict(form, csrf="incorrecto"), status=403)
+            require(sha256(database) == before, "Una reconstrucción sin el formulario válido cambió el historial.")
+            revised = request(rebuild_route, form=form)
+            require(b"Informes indexados</dt><dd>8</dd>" in revised and b"Informes con metadatos corregidos</dt><dd>2</dd>" in revised,
+                    "La reconstrucción web perdió los informes reparados.")
+    else:
+        revised = json.loads(command(candidate, *args, "-rebuild-host-index-from-xml"))
+        require(revised["reports_indexed"] == 8 and revised["refreshed_metadata"] == 2, "La reconstrucción no reparó los metadatos detectados.")
     final = json.loads(command(candidate, *flags))
     require(final["xml_evidence"] == dict.fromkeys(expected, 0) | {"verified": 8} and final["reports_with_issues"] == 0,
             "El cotejo desde XML no quedó limpio tras reconstruir el índice.")
@@ -2765,6 +2783,7 @@ def main():
         "host-index-audit": "contar los términos de seguimiento ausentes, adicionales y sin informe",
         "host-index-xml-audit": "cotejar el índice y los metadatos con el XML original verificado",
         "host-index-xml-web": "cotejar la auditoría desde XML entre la interfaz y la terminal",
+        "host-index-rebuild-web": "reconstruir el índice desde la auditoría web y comprobar la reversión si cambia un XML",
         "host-index-rebuild": "reconstruir el índice completo y comprobar una reversión de la transacción",
         "host-index-rebuild-from-xml": "restaurar también los metadatos del seguimiento desde los XML verificados",
         "host-index-web": "comprobar la auditoría web del índice y cotejar su descarga JSON",
@@ -2854,8 +2873,8 @@ def main():
             if args.host_index_audit or args.host_index_rebuild or args.host_index_rebuild_from_xml or args.host_index_web:
                 exercise_host_index_audit(candidate, root, args.host_index_rebuild or args.host_index_rebuild_from_xml,
                                           args.host_index_rebuild_from_xml, args.host_index_web)
-            if args.host_index_xml_audit or args.host_index_xml_web:
-                exercise_host_index_xml_audit(candidate, root, check_web=args.host_index_xml_web)
+            if args.host_index_xml_audit or args.host_index_xml_web or args.host_index_rebuild_web:
+                exercise_host_index_xml_audit(candidate, root, check_web=args.host_index_xml_web, check_rebuild_web=args.host_index_rebuild_web)
             if args.backup_host_index:
                 exercise_backup_host_index(candidate, root)
             if args.backup_host_xml or args.backup_host_xml_web:
@@ -2947,8 +2966,9 @@ def main():
                       "archivos_originales_y_comparacion_guardados": args.report_original_files,
                       "lista_json_de_informes_guardada": args.report_list_json_file,
                       "auditoria_de_terminos_de_equipos": args.host_index_audit or args.host_index_rebuild or args.host_index_rebuild_from_xml or args.host_index_web,
-                      "auditoria_del_indice_desde_xml_verificado": args.host_index_xml_audit or args.host_index_xml_web,
-                      "auditoria_web_del_indice_desde_xml": args.host_index_xml_web,
+                      "auditoria_del_indice_desde_xml_verificado": args.host_index_xml_audit or args.host_index_xml_web or args.host_index_rebuild_web,
+                      "auditoria_web_del_indice_desde_xml": args.host_index_xml_web or args.host_index_rebuild_web,
+                      "reconstruccion_web_del_indice_desde_xml": args.host_index_rebuild_web,
                       "auditoria_web_del_indice_de_equipos": args.host_index_web,
                       "auditoria_del_indice_de_una_copia": args.backup_host_index,
                       "auditoria_del_indice_de_copias_desde_xml": args.backup_host_xml or args.backup_host_xml_web,

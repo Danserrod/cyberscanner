@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -11,6 +13,37 @@ const webHostIndexIssueLimit = 100
 
 func (issue hostIndexIssue) ReportURL() string {
 	return "/informes/" + url.PathEscape(issue.ReportID) + "/evidencias"
+}
+
+type hostIndexRebuildPage struct {
+	CSRF, Error string
+	Result      *hostIndexRebuild
+}
+
+func (a *app) rebuildHostIndexInBrowser(w http.ResponseWriter, r *http.Request) {
+	if !a.checkForm(w, r) {
+		return
+	}
+	extendBackupTransfer(w, false)
+	result, err := rebuildHostIndex(r.Context(), filepath.Dir(a.history.path), true)
+	page := hostIndexRebuildPage{CSRF: a.csrfKey}
+	var evidence *hostIndexRebuildEvidenceError
+	switch {
+	case err == nil:
+		page.Result = &result
+		renderPage(w, http.StatusOK, "host-index-rebuild.html", page)
+	case errors.As(err, &evidence):
+		page.Error = fmt.Sprintf("La reconstrucción se detuvo al comprobar el XML del informe %s. %v", evidence.id, evidence.cause)
+		renderPage(w, http.StatusUnprocessableEntity, "host-index-rebuild.html", page)
+	case historyBusy(err):
+		page.Error = "El historial está ocupado. Cierra las otras operaciones y vuelve a reconstruir el índice."
+		renderPage(w, http.StatusConflict, "host-index-rebuild.html", page)
+	case historyStorageFull(err):
+		page.Error = historyWriteSpaceMessage
+		renderPage(w, http.StatusInsufficientStorage, "host-index-rebuild.html", page)
+	case r.Context().Err() == nil:
+		serverError(w, err)
+	}
 }
 
 func (issue hostIndexIssue) XMLProblemLabel() string {

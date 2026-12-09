@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reconstrucción del seguimiento · CyberScanner</title>
+  <link rel="stylesheet" href="/estilos.css">
+</head>
+<body>
+  <header class="bar"><div class="wrap brand"><a href="/">CyberScanner</a></div></header>
+  <main class="wrap content">
+    <div class="page-heading">
+      <h1>Reconstrucción del índice de equipos</h1>
+      <a href="/historial/copia#storage-title">Volver al uso del historial</a>
+    </div>
+    <section class="panel scan-panel" aria-labelledby="host-index-rebuild-title">
+      <h2 id="host-index-rebuild-title">Resultado de la reconstrucción</h2>
+      {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+      {{with .Result}}
+      <p class="notice-ok" role="status">Índice reconstruido.</p>
+      <dl class="metadata">
+        <div><dt>Informes indexados</dt><dd>{{.ReportsIndexed}}</dd></div>
+        <div><dt>Términos reconstruidos</dt><dd>{{.TermsIndexed}}</dd></div>
+        <div><dt>Informes con metadatos corregidos</dt><dd>{{.RefreshedMetadata}}</dd></div>
+      </dl>
+      {{end}}
+      <form class="actions" action="/historial/copia/revisar-indice" method="post">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <button class="secondary" type="submit" name="referencia" value="xml">Cotejar con los XML originales</button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

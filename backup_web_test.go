@@ -662,7 +662,7 @@ func (writer extendedBackupWriter) SetWriteDeadline(deadline time.Time) error {
 
 func TestHistoryBackupAllowsLongerPreparationThanPageDeadline(t *testing.T) {
 	t.Parallel()
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 	history, err := openHistory(ctx, t.TempDir())
 	if err != nil {

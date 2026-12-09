@@ -18,6 +18,15 @@ func historyStorageFull(err error) bool {
 	return volumeFull(err) || (errors.As(err, &sqliteError) && sqliteError.Code() == sqlite3.SQLITE_FULL)
 }
 
+func historyBusy(err error) bool {
+	var sqliteError *sqlite.Error
+	if !errors.As(err, &sqliteError) {
+		return false
+	}
+	code := sqliteError.Code() & 0xff
+	return code == sqlite3.SQLITE_BUSY || code == sqlite3.SQLITE_LOCKED
+}
+
 type historyStorage struct {
 	SchemaVersion     int     `json:"schema_version"`
 	Path              string  `json:"path"`

@@ -43,6 +43,16 @@
         <button class="secondary" type="submit">Descargar auditoría en JSON</button>
         {{if not .XML}}<button class="secondary" type="submit" formaction="/historial/copia/revisar-indice" name="referencia" value="xml">Cotejar con los XML originales</button>{{end}}
       </form>
+      {{if and .XML .HasIssues}}
+        {{if eq .XML.Verified .ReportsChecked}}
+          <form class="actions history" action="/historial/copia/reconstruir-indice" method="post">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <button type="submit">Reconstruir el índice desde los XML verificados</button>
+          </form>
+        {{else}}
+          <p class="hint">Para reconstruir el índice, todos los XML deben poder verificarse y leerse.</p>
+        {{end}}
+      {{end}}
     </section>
   </main>
 </body>

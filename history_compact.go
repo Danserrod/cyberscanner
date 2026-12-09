@@ -5,9 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"time"
-
-	"modernc.org/sqlite"
-	sqlite3 "modernc.org/sqlite/lib"
 )
 
 var errHistoryCompactionBusy = errors.New("El historial está ocupado. Cierra las otras operaciones y vuelve a compactarlo.")
@@ -38,8 +35,7 @@ func compactHistory(ctx context.Context, directory string) (historyCompaction, e
 	if result.Before.ReusableBytes > 0 {
 		// SQLite reconstruye y confirma la base sin sustituir el archivo manualmente.
 		if _, err := store.db.ExecContext(ctx, "VACUUM"); err != nil {
-			var sqliteError *sqlite.Error
-			if errors.As(err, &sqliteError) && (sqliteError.Code()&0xff == sqlite3.SQLITE_BUSY || sqliteError.Code()&0xff == sqlite3.SQLITE_LOCKED) {
+			if historyBusy(err) {
 				return result, errHistoryCompactionBusy
 			}
 			return result, fmt.Errorf("compactar el historial: %w", err)

@@ -222,6 +222,8 @@ Un puerto que no aparece individualmente puede estar agrupado por Nmap o fuera d
 
 En la interfaz, abre **Comprobar el índice de equipos** desde Uso del historial y elige **Cotejar con los XML originales**. Puedes descargar el acta JSON de esa comprobación desde el resultado.
 
+Si el cotejo encuentra diferencias y todos los XML se verificaron, elige **Reconstruir el índice desde los XML verificados**. CyberScanner comprueba de nuevo las huellas y aplica los cambios del índice y los metadatos en una sola transacción.
+
 En **Copia del historial → Uso del historial actual → Comprobar el índice de equipos**, puedes consultar los mismos totales y abrir los informes con diferencias. La descarga web incluye el detalle de los primeros 100 informes afectados. Los totales cubren todo el historial.
 
 `-rebuild-host-index` reconstruye los términos a partir de los metadatos guardados en el historial abierto. La operación usa una sola transacción SQLite y conserva los informes y sus evidencias. La terminal indica cuántos informes y términos se reconstruyeron.
