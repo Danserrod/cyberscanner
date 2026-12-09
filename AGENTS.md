@@ -19,6 +19,11 @@ Actualizado el 9 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.134
+
+- La vista previa de caducidad descarga en CSV todos los registros del corte. Conserva los totales, el plazo comparado, la clave de la selección y las exclusiones introducidas.
+- Pasaron seis tandas en Windows y Kali, con 112 y 111 pruebas por tanda. Se cotejaron 32 registros de prueba con el JSON y la salida de terminal. Ambos ZIP y su manifiesto se reprodujeron con caché vacía.
+
 ### Candidato local rc.133
 
 - El uso del historial incluye el tamaño de los archivos auxiliares de SQLite. `-history-storage` ofrece en JSON el archivo principal, WAL, memoria compartida, diario de reversión y espacio disponible en el volumen.

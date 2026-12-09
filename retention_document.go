@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -24,7 +25,7 @@ type retentionDocumentSummary struct {
 	Comparison *retentionComparison `json:"comparison,omitempty"`
 }
 
-func (store *historyStore) writeRetentionDocument(ctx context.Context, destination io.Writer, selection retentionSelection) error {
+func (store *historyStore) writeRetentionDocument(ctx context.Context, destination io.Writer, selection retentionSelection, csv bool) error {
 	tx, err := store.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return err
@@ -49,19 +50,31 @@ func (store *historyStore) writeRetentionDocument(ctx context.Context, destinati
 	}
 	defer rows.Close()
 
+	order := "date"
+	if selection.BySize {
+		order = "size"
+	}
+	summary := retentionDocumentSummary{
+		AgeDays: selection.Days, Cutoff: selection.Cutoff, Order: order, ArchiveKey: archiveKey,
+		Totals: totals, Comparison: comparison, Excluded: selection.Excluded,
+	}
+	write := writeRetentionJSON
+	if csv {
+		write = writeRetentionCSV
+	}
+	if err := write(destination, summary, rows); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func writeRetentionJSON(destination io.Writer, summary retentionDocumentSummary, rows *sql.Rows) error {
 	buffer := bufio.NewWriter(destination)
 	encoder := json.NewEncoder(buffer)
 	if _, err := buffer.WriteString(`{"schema_version":1,"preview":`); err != nil {
 		return err
 	}
-	order := "date"
-	if selection.BySize {
-		order = "size"
-	}
-	if err := encoder.Encode(retentionDocumentSummary{
-		AgeDays: selection.Days, Cutoff: selection.Cutoff, Order: order, ArchiveKey: archiveKey,
-		Totals: totals, Comparison: comparison, Excluded: selection.Excluded,
-	}); err != nil {
+	if err := encoder.Encode(summary); err != nil {
 		return err
 	}
 	if _, err := buffer.WriteString(`,"entries":[`); err != nil {
@@ -87,10 +100,7 @@ func (store *historyStore) writeRetentionDocument(ctx context.Context, destinati
 	if _, err := buffer.WriteString("]}\n"); err != nil {
 		return err
 	}
-	if err := buffer.Flush(); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return buffer.Flush()
 }
 
 func (a *app) downloadRetentionPreview(w http.ResponseWriter, r *http.Request) {
@@ -101,7 +111,12 @@ func (a *app) downloadRetentionPreview(w http.ResponseWriter, r *http.Request) {
 	}
 
 	extendBackupTransfer(w, false)
-	file, err := os.CreateTemp("", "cyberscanner-caducidad-*.json")
+	csv := strings.HasSuffix(r.URL.Path, ".csv")
+	extension, contentType := ".json", "application/json; charset=utf-8"
+	if csv {
+		extension, contentType = ".csv", "text/csv; charset=utf-8"
+	}
+	file, err := os.CreateTemp("", "cyberscanner-caducidad-*"+extension)
 	if err != nil {
 		retentionDownloadError(w, err)
 		return
@@ -109,10 +124,10 @@ func (a *app) downloadRetentionPreview(w http.ResponseWriter, r *http.Request) {
 	defer func() {
 		file.Close()
 		if err := removeBackupFile(file.Name()); err != nil && !errors.Is(err, os.ErrNotExist) {
-			log.Printf("CyberScanner: retirar el JSON temporal de caducidad: %v", err)
+			log.Printf("CyberScanner: retirar la exportación temporal de caducidad: %v", err)
 		}
 	}()
-	if err := a.history.writeRetentionDocument(r.Context(), file, selection); err != nil {
+	if err := a.history.writeRetentionDocument(r.Context(), file, selection, csv); err != nil {
 		retentionDownloadError(w, err)
 		return
 	}
@@ -126,11 +141,11 @@ func (a *app) downloadRetentionPreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Content-Disposition", `attachment; filename="CyberScanner-caducidad-`+selection.Cutoff.Format(time.DateOnly)+`.json"`)
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Content-Disposition", `attachment; filename="CyberScanner-caducidad-`+selection.Cutoff.Format(time.DateOnly)+extension+`"`)
 	w.Header().Set("Content-Length", strconv.FormatInt(length, 10))
 	if _, err := io.Copy(w, file); err != nil && r.Context().Err() == nil {
-		log.Printf("CyberScanner: enviar el JSON de caducidad: %v", err)
+		log.Printf("CyberScanner: enviar la exportación de caducidad: %v", err)
 	}
 }
 
@@ -143,6 +158,6 @@ func retentionDownloadError(w http.ResponseWriter, err error) {
 		serverError(w, err)
 		return
 	}
-	log.Printf("CyberScanner: guardar el JSON temporal de caducidad: %v", err)
-	http.Error(w, "No hay espacio suficiente en el volumen de la carpeta temporal para preparar el JSON.", http.StatusInsufficientStorage)
+	log.Printf("CyberScanner: guardar la exportación temporal de caducidad: %v", err)
+	http.Error(w, "No hay espacio suficiente en el volumen de la carpeta temporal para preparar la exportación.", http.StatusInsufficientStorage)
 }

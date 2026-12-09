@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.134 · 2026-12-09
+
+- La vista previa de caducidad exporta todas sus páginas en CSV. Conserva el orden, la clave de selección, los totales y el plazo comparado cuando se indica.
+
 ## v0.1.0-rc.133 · 2026-12-09
 
 - Uso del historial muestra el tamaño del WAL y otros archivos auxiliares de SQLite. `-history-storage` ofrece en JSON el desglose en bytes, el espacio reutilizable y el espacio disponible en el volumen.

@@ -168,6 +168,8 @@ Para proteger evidencias de un incidente, usa **Conservar** junto al informe o l
 
 En la revisión, **Guardar copia comprobada** verifica las huellas de las evidencias disponibles y guarda la selección en **Copias recuperadas**. Puedes abrirla más tarde. La retirada se confirma por separado en la revisión.
 
+**Descargar vista previa en CSV** incluye el corte UTC, los totales de cada plazo comparado, las exclusiones introducidas y los registros de todas las páginas. En terminal, añade `-retention-csv` a `-retention-days`. La clave de la selección figura en la fila de resumen.
+
 Para conservar un registro en futuras revisiones de caducidad, pulsa **Guardar protección** en su fila. La protección se aplica a los registros vinculados, permanece al reiniciar y se conserva en las copias completas del historial. Se puede quitar en **Protecciones guardadas**.
 
 También puedes guardar la protección desde **Evidencias** o el detalle de una ejecución aunque el registro sea reciente. Si ya está protegido por otro registro, la pantalla muestra el vínculo.

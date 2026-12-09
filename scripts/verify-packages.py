@@ -531,6 +531,60 @@ def exercise_history_storage(candidate, root):
             require((sha256(database), sha256(wal)) == before, "Consultar el almacenamiento cambió los datos del historial.")
 
 
+def exercise_retention_preview_csv(candidate, root):
+    data = root / "historial para CSV de caducidad"
+    args = ("-data-dir", data)
+    ids = []
+    items = tuple(arg for name in EXAMPLES for arg in ("-import-xml", candidate.parent / name))
+    for _ in range(4):
+        imported = json.loads(command(candidate, *args, *(items * 4), "-import-json"))["reports"]
+        ids.extend(entry["id"] for entry in imported)
+    cutoff = datetime.datetime.now(datetime.timezone.utc).date() - datetime.timedelta(days=30)
+    before = datetime.datetime.combine(cutoff - datetime.timedelta(days=2), datetime.time(), datetime.timezone.utc)
+    old_ms = int(before.timestamp() * 1000)
+    database = data / "historial.db"
+    with closing(sqlite3.connect(database)) as conn, conn:
+        conn.execute("UPDATE imports SET imported_at = ?", (old_ms,))
+        conn.execute("UPDATE imports SET source = ? WHERE id = ?", ("=Sala ficticia", ids[0]))
+        conn.execute("""INSERT INTO scan_runs(id, target, ports, profile_name, state, started_at, finished_at)
+                        VALUES ('ejecucion-ficticia', '192.0.2.21', '80', '', 'cancelado', ?, ?)""", (old_ms, old_ms + 1))
+    pristine = sha256(database)
+    selected = ("-retention-days", "30", "-retention-cutoff", cutoff.isoformat(), "-retention-compare", "40",
+                "-retention-exclude", ids[1], "-retention-sort-size")
+    document = json.loads(command(candidate, *args, *selected))
+    preview, entries = document["preview"], document["entries"]
+    require(len(entries) == 32 and preview["totals"]["scan_runs"] == 1, "La prueba no contiene dos páginas y una ejecución.")
+    route = "/historial/copia/caducidad.csv"
+    query = urlencode(sorted({"antiguedad": "30", "corte": cutoff.isoformat(), "comparar": "40", "conservar": ids[1], "orden": "tamano"}.items()))
+    with web_session(candidate, data) as request:
+        page = request("/historial/copia?" + query)
+        require((route + "?" + query).replace("&", "&amp;").encode() in page, "El enlace CSV perdió las opciones elegidas.")
+        raw = request(route + "?" + query)
+        require(raw == command(candidate, *args, *selected, "-retention-csv"), "El CSV web difiere de terminal.")
+        request(route + "?antiguedad=30&conservar=no-figura", status=422)
+    rows = list(csv.DictReader(io.StringIO(raw.decode("utf-8-sig"))))
+    main, comparison, excluded, *records = rows
+    require(main["tipo_fila"] == "resumen" and main["plazo_dias"] == "30" and main["orden"] == "size" and
+            main["clave_seleccion"] == preview["archive_key"] and main["corte_utc"] == preview["cutoff_utc"],
+            "El CSV perdió el corte o la clave de la selección.")
+    require(comparison["tipo_fila"] == "comparacion" and comparison["plazo_dias"] == "40" and
+            comparison["corte_utc"] == preview["comparison"]["cutoff_utc"] and
+            excluded["tipo_fila"] == "exclusion" and excluded["registro_id"] == ids[1],
+            "El CSV perdió los datos del segundo plazo o la protección temporal.")
+    for csv_row, summary in ((main, preview), (comparison, preview["comparison"])):
+        totals = summary["totals"]
+        for column, key in (("informes", "reports"), ("ejecuciones", "scan_runs"), ("bytes_informes", "report_bytes"),
+                            ("bytes_xml_parcial", "partial_xml_bytes"), ("bytes_diagnosticos", "diagnostic_bytes")):
+            require(int(csv_row[column]) == totals[key], "El CSV difiere de los totales JSON.")
+    require(len(entries) == len(records), "El CSV omitió una página.")
+    for row, entry in zip(records, entries, strict=True):
+        name = "'=Sala ficticia" if entry["id"] == ids[0] else entry["name"]
+        require(row["tipo_fila"] == "registro" and row["tipo_registro"] == ("informe" if entry["is_report"] else "ejecucion") and
+                row["registro_id"] == entry["id"] and row["nombre"] == name and row["fecha_referencia_utc"] == entry["reference_at"] and
+                int(row["bytes_evidencias"]) == entry["evidence_bytes"], "El CSV perdió una fila u ordenó distinto del JSON.")
+    require(sha256(database) == pristine, "Exportar la selección cambió el historial.")
+
+
 def exercise_candidate(candidate, root, backup_zip=None, check_inventory_csv=False, check_comparison_csv=False,
                        check_host_csv=False, check_report_list_csv=False, check_audit_csv=False):
     data = root / "historial de prueba"
@@ -1794,6 +1848,7 @@ def main():
         "validation-receipt-files": "guardar auditorías y actas de recuperación con y sin discrepancias",
         "backup-zip-cli": "guardar una copia ZIP del historial desde terminal y comprobar los cambios confirmados en WAL",
         "history-storage": "cotejar el tamaño del SQLite y los archivos WAL con el volumen y la vista de almacenamiento",
+        "retention-preview-csv": "cotejar el CSV de caducidad con JSON y la selección de varias páginas",
         "report-host-terms": "comprobar la búsqueda indexada y su conservación en copias selectivas",
         "report-list-csv": "cotejar el CSV de informes filtrados entre navegador, terminal y archivo",
         "run-list-csv": "cotejar el CSV de ejecuciones filtradas entre navegador y terminal",
@@ -1856,6 +1911,8 @@ def main():
                 exercise_cli_backup_zip(candidate, root)
             if args.history_storage:
                 exercise_history_storage(candidate, root)
+            if args.retention_preview_csv:
+                exercise_retention_preview_csv(candidate, root)
             exercise_candidate(candidate, root, backup_zip, args.inventory_csv, args.comparison_csv, args.host_csv,
                                args.report_list_csv, args.audit_csv)
             if backup_zip in ("direct", "browser"):
@@ -1926,6 +1983,7 @@ def main():
                       "actas_guardadas_con_resultado_de_verificacion": args.validation_receipt_files,
                       "copia_zip_completa_desde_terminal": args.backup_zip_cli,
                       "uso_de_sqlite_con_wal": args.history_storage,
+                      "vista_previa_csv_de_caducidad": args.retention_preview_csv,
                       "perfil_web_y_terminal_coinciden": True, "lista_y_zip_de_ejecuciones_coinciden": True,
                       "retirada_manual": args.retention_removal or args.retention_protection or args.retention_revisions or args.retention_saved_copy,
                       "retirada_rechaza_huella_cambiada": args.retention_revisions,

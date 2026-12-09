@@ -43,16 +43,16 @@ type retentionPage struct {
 
 type retentionPreview struct {
 	retentionTotals
-	Cutoff                    string
-	Page, Pages               int
-	Entries                   []retentionEntry
-	Protected                 []retentionProtection
-	Previous, Next, Download  string
-	SortLink, Archive, Review string
-	HoldAction                string
-	ArchiveKey                string
-	BySize                    bool
-	Comparison                *retentionComparison
+	Cutoff                                string
+	Page, Pages                           int
+	Entries                               []retentionEntry
+	Protected                             []retentionProtection
+	Previous, Next, Download, DownloadCSV string
+	SortLink, Archive, Review             string
+	HoldAction                            string
+	ArchiveKey                            string
+	BySize                                bool
+	Comparison                            *retentionComparison
 }
 
 type retentionProtection struct {
@@ -252,6 +252,7 @@ func (a *app) viewRetention(r *http.Request, view *retentionPage) int {
 		preview.Next = selection.pageLink(preview.Page + 1)
 	}
 	preview.Download = "/historial/copia/caducidad.json?" + selection.query().Encode()
+	preview.DownloadCSV = "/historial/copia/caducidad.csv?" + selection.query().Encode()
 	archiveQuery := selection.query()
 	archiveQuery.Set("seleccion", preview.ArchiveKey)
 	preview.Archive = "/historial/copia/caducidad.db?" + archiveQuery.Encode()

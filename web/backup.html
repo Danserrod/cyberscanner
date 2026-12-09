@@ -274,6 +274,7 @@
         {{end}}
         <div class="actions hint">
           <a href="{{.Download}}">Descargar vista previa en JSON</a>
+          <a href="{{.DownloadCSV}}">Descargar vista previa en CSV</a>
           {{if .Entries}}
           <a href="{{.SortLink}}">{{if .BySize}}Ordenar por antigüedad{{else}}Ordenar por tamaño{{end}}</a>
           <form class="actions" action="{{.Archive}}" method="post">
