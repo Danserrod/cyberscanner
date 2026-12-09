@@ -62,15 +62,16 @@
         <div><dt>Términos adicionales</dt><dd>{{.ExtraTerms}}</dd></div>
         <div><dt>Términos sin informe</dt><dd>{{.OrphanTerms}}</dd></div>
       </dl>
+      {{with .XML}}{{template "host-index-xml-summary" .}}{{end}}
       {{if .Issues}}
       <details class="scan-parameters">
         <summary>Ver informes con diferencias en el índice</summary>
         <ul class="address-list">
-          {{range .Issues}}<li><code>{{.ReportID}}</code> · {{.MissingTerms}} ausentes · {{.ExtraTerms}} adicionales</li>{{end}}
+          {{range .Issues}}<li><code>{{.ReportID}}</code>{{if .MetadataChanged}} · Metadatos distintos{{end}}{{if .XMLProblem}} · {{.XMLProblemLabel}}{{else}} · {{.MissingTerms}} ausentes · {{.ExtraTerms}} adicionales{{end}}</li>{{end}}
         </ul>
       </details>
       {{end}}
-      {{if .OmittedIssues}}<p class="hint">El detalle omite {{.OmittedIssues}} informes. Usa <code>-backup-check-index -backup-limit 0</code> al verificar desde terminal para consultar el detalle completo.</p>{{end}}
+      {{if .OmittedIssues}}<p class="hint">El detalle omite {{.OmittedIssues}} informes. Usa <code>{{if .XML}}-backup-check-index-from-xml{{else}}-backup-check-index{{end}} -backup-limit 0</code> al verificar desde terminal para consultar el detalle completo.</p>{{end}}
       {{end}}
     </section>
     {{else if .IndexUnavailable}}
@@ -150,10 +151,12 @@
             <input id="comprobar-evidencias" name="comprobar_evidencias" type="checkbox" value="1">
             Comprobar las huellas de las evidencias antes de recuperar
           </label>
-          <label class="check" for="comprobar-indice">
-            <input id="comprobar-indice" name="comprobar_indice" type="checkbox" value="1">
-            Comprobar el índice de equipos
-          </label>
+          <div class="field">
+            <label for="comprobar-indice">Comprobación del índice de equipos</label>
+            <select id="comprobar-indice" name="comprobar_indice">
+              {{template "backup-index-options"}}
+            </select>
+          </div>
           <label for="copia">Archivo de copia del historial</label>
           <input id="copia" name="copia" type="file" accept=".db,.zip,application/vnd.sqlite3,application/zip" aria-describedby="restore-hint" required>
           <p class="hint" id="restore-hint">Selecciona una copia SQLite o un ZIP de CyberScanner de hasta 256 MiB. {{if .Active}}Puedes verificarla o guardarla para más tarde. Cierra la sesión recuperada cuando quieras abrir otra copia.{{else}}Recuperar copia crea una sesión en una carpeta nueva. Recuperar sin abrir guarda la copia para revisarla más tarde. Ninguna opción reemplaza el historial actual.{{end}}</p>
@@ -204,10 +207,12 @@
                   <button class="secondary" type="submit" aria-label="Abrir copia del {{.Date}}">Abrir</button>
                 {{end}}
                 <button class="secondary" type="submit" formaction="/historial/copia/descargar-recuperacion" aria-label="Descargar ZIP de la copia del {{.Date}}">Descargar ZIP</button>
-                <label class="check" for="indice-{{.ID}}">
-                  <input id="indice-{{.ID}}" name="comprobar_indice" type="checkbox" value="1">
-                  Comprobar el índice de equipos
-                </label>
+                <div class="field">
+                  <label for="indice-{{.ID}}">Comprobación del índice</label>
+                  <select id="indice-{{.ID}}" name="comprobar_indice">
+                    {{template "backup-index-options"}}
+                  </select>
+                </div>
                 <button class="secondary" type="submit" formaction="/historial/copia/verificar-recuperacion" aria-label="Verificar las evidencias de la copia del {{.Date}}">Verificar</button>
                 <button class="secondary" type="submit" formaction="/historial/copia/verificar-recuperacion?formato=json" aria-label="Descargar el acta de la copia del {{.Date}}">Descargar acta JSON</button>
               </form>
@@ -364,3 +369,8 @@
   </main>
 </body>
 </html>
+{{define "backup-index-options"}}
+  <option value="">Sin comprobar</option>
+  <option value="1">Cotejar con los metadatos</option>
+  <option value="xml">Cotejar con los XML originales</option>
+{{end}}

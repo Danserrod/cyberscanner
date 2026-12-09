@@ -1019,7 +1019,7 @@ def exercise_backup_host_index(candidate, root):
             "El acta perdió la diferencia del índice o cambió la copia.")
 
 
-def exercise_backup_host_xml(candidate, root):
+def exercise_backup_host_xml(candidate, root, check_web=False):
     data = root / "historial para el índice de una copia desde XML"
     args = ("-data-dir", data)
     sample = candidate.parent / EXAMPLES[0]
@@ -1073,6 +1073,38 @@ def exercise_backup_host_xml(candidate, root):
     checked = json.loads(command(candidate, *args, "-verify-recovery", saved["id"], *deep, status=1))
     require(checked["verification"]["host_index"] == expected and checked["result"] == "discrepancies" and
             sha256(altered) == sha and sha256(database) == intact, "El acta perdió la comparación o cambió una base de origen.")
+    if check_web:
+        base = "/historial/copia"
+        recovery = copies / saved["id"]
+        payload = altered.read_bytes()
+        with web_session(candidate, data) as request:
+            markup = request(base)
+            require(markup.count(b'<option value="xml">Cotejar con los XML originales</option>') == 2,
+                    "Falta la opción de cotejo en el archivo o la copia guardada.")
+            form = {"csrf": read_csrf(markup), "comprobar_indice": "xml"}
+            plain = json.loads(request(base + "/verificar?formato=json", form=dict(form, comprobar_indice=""), backup_zip=payload))
+            require(plain["result"] == "structural_only" and "host_index" not in plain["verification"],
+                    "La selección vacía comprobó el índice.")
+            report = request(base + "/verificar", form=form, backup_zip=payload, status=422)
+            require(b"Informes con metadatos distintos</dt><dd>1</dd>" in report and
+                    b"XML con huella distinta</dt><dd>1</dd>" in report and damaged.encode() in report,
+                    "El resultado web no distinguió los metadatos y los XML.")
+            downloaded = json.loads(request(base + "/verificar?formato=json", form=form, backup_zip=payload))
+            require(downloaded["result"] == "discrepancies" and audited.pop("schema_version") == 1 and
+                    downloaded["verification"] == audited, "El acta de cotejo de una copia difiere de terminal.")
+            for action in ("/recuperar", "/guardar-recuperacion"):
+                request(base + action, form=form, backup_zip=payload, status=422)
+                require(list(copies.iterdir()) == [recovery], "El cotejo web rechazado dejó una copia guardada.")
+            listing = base + "/verificar-recuperacion"
+            saved_form = dict(form, copia=saved["id"])
+            request(listing, form=saved_form, status=422)
+            browser = json.loads(request(listing + "?formato=json", form=saved_form))
+            require(compare_recovery_receipts(browser, checked), "El cotejo de la copia guardada difiere de terminal.")
+            prior = request(base + "/verificar", form=form, backup_zip=legacy.read_bytes())
+            require(b"El esquema de la copia es anterior al" in prior, "La interfaz ocultó la ausencia del índice antiguo.")
+            request(base + "/guardar-recuperacion", form=form, backup_zip=good.read_bytes())
+            require(len(list(copies.iterdir())) == 2, "El cotejo web rechazó la copia íntegra.")
+        require(sha256(database) == intact and sha256(altered) == sha, "El cotejo web modificó un historial de origen.")
 
 
 def exercise_recovery_host_index(candidate, root):
@@ -2738,6 +2770,7 @@ def main():
         "host-index-web": "comprobar la auditoría web del índice y cotejar su descarga JSON",
         "backup-host-index": "verificar también la coherencia del índice de equipos en una copia externa",
         "backup-host-xml": "cotejar una copia y su índice con los XML originales antes de recuperar",
+        "backup-host-xml-web": "cotejar las copias con XML desde la interfaz y comparar sus actas con la terminal",
         "recovery-host-index": "comprobar el índice de equipos al recuperar o verificar una copia guardada",
         "recovery-host-index-web": "cotejar la comprobación opcional del índice en la interfaz y la terminal",
         "backup-issue-limit": "cotejar los totales y el límite de actas de copias con más de cien discrepancias",
@@ -2825,8 +2858,8 @@ def main():
                 exercise_host_index_xml_audit(candidate, root, check_web=args.host_index_xml_web)
             if args.backup_host_index:
                 exercise_backup_host_index(candidate, root)
-            if args.backup_host_xml:
-                exercise_backup_host_xml(candidate, root)
+            if args.backup_host_xml or args.backup_host_xml_web:
+                exercise_backup_host_xml(candidate, root, check_web=args.backup_host_xml_web)
             if args.recovery_host_index:
                 exercise_recovery_host_index(candidate, root)
             if args.recovery_host_index_web:
@@ -2918,7 +2951,8 @@ def main():
                       "auditoria_web_del_indice_desde_xml": args.host_index_xml_web,
                       "auditoria_web_del_indice_de_equipos": args.host_index_web,
                       "auditoria_del_indice_de_una_copia": args.backup_host_index,
-                      "auditoria_del_indice_de_copias_desde_xml": args.backup_host_xml,
+                      "auditoria_del_indice_de_copias_desde_xml": args.backup_host_xml or args.backup_host_xml_web,
+                      "auditoria_web_del_indice_de_copias_desde_xml": args.backup_host_xml_web,
                       "auditoria_del_indice_al_recuperar": args.recovery_host_index,
                       "auditoria_del_indice_de_copias_en_la_interfaz": args.recovery_host_index_web,
                       "limite_de_detalles_de_copias_conserva_totales": args.backup_issue_limit,

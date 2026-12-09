@@ -19,6 +19,10 @@ Actualizado el 9 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.163
+
+- Al verificar o recuperar una copia, la interfaz permite elegir la referencia del índice entre los metadatos guardados y los XML originales. El verificador coteja las actas web y de terminal, el rechazo antes de guardar y el aviso en copias anteriores al índice.
+
 ### Candidato local rc.162
 
 - `-backup-check-index-from-xml` aplica el cotejo desde XML al verificar, guardar o recuperar una copia. El recorrido comprueba el rechazo antes de instalar, el acta de una copia ya guardada y la indicación de esquema anterior al índice.

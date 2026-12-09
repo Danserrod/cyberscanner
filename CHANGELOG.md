@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.163 · 2026-12-09
+
+- Al verificar o recuperar una copia en la interfaz puedes elegir el cotejo del índice con los XML originales. La vista y el acta muestran por separado las discrepancias del índice, los metadatos y los XML.
+
 ## v0.1.0-rc.162 · 2026-12-09
 
 - `-backup-check-index-from-xml` permite cotejar los metadatos y el índice de una copia con sus XML verificados antes de guardarla o recuperarla. El acta indica cuando el esquema es anterior al índice.

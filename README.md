@@ -138,7 +138,7 @@ Añade `-backup-check-index` a `-verify-backup` o `-verify-recovery` para coteja
 
 Usa `-backup-check-index-from-xml` con cualquiera de esas operaciones para cotejar el índice y los metadatos con los XML verificados. Los XML que no se pueden usar como referencia quedan identificados en el acta y bloquean la recuperación cuando eliges esta comprobación. En copias anteriores al índice, el acta indica `index_unavailable`.
 
-En la interfaz, marca **Comprobar el índice de equipos** antes de verificar o recuperar el archivo. La misma opción está disponible junto a cada copia guardada y se aplica a **Verificar** y **Descargar acta JSON**.
+En la interfaz, selecciona **Cotejar con los metadatos** o **Cotejar con los XML originales** en **Comprobación del índice de equipos** antes de verificar o recuperar el archivo. La misma opción está disponible junto a cada copia guardada y se aplica a **Verificar** y **Descargar acta JSON**.
 
 Con `-backup-limit N` puedes fijar cuántas discrepancias detalla cada comprobación al usar `-verify-backup` o `-verify-recovery`. Se conservan todos los totales. Usa `-backup-limit 0` para incluir el detalle completo. De forma predeterminada, `-verify-recovery` incluye las primeras 100 discrepancias.
 

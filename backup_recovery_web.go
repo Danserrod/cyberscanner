@@ -461,13 +461,33 @@ func backupFilePart(parts *multipart.Reader) (*multipart.Part, restoreOptions, e
 		}
 	}
 	if part.FormName() == "comprobar_indice" {
-		if err := readBackupCheckbox(part, errInvalidIndexOption); err != nil {
+		value, err := io.ReadAll(io.LimitReader(part, 4))
+		if err != nil {
 			return nil, options, err
 		}
-		options.indexMode = backupIndexMetadata
+		if part.FileName() != "" {
+			return nil, options, errInvalidIndexOption
+		}
+		options.indexMode, err = parseBackupIndexMode(string(value))
+		if err != nil {
+			return nil, options, err
+		}
 		part, err = parts.NextPart()
 	}
 	return part, options, err
+}
+
+func parseBackupIndexMode(value string) (backupIndexMode, error) {
+	switch value {
+	case "":
+		return backupIndexNone, nil
+	case "1":
+		return backupIndexMetadata, nil
+	case "xml":
+		return backupIndexFromXML, nil
+	default:
+		return backupIndexNone, errInvalidIndexOption
+	}
 }
 
 func readBackupCheckbox(part *multipart.Part, invalid error) error {
@@ -524,17 +544,13 @@ func (a *app) verifyRecoveredHistory(w http.ResponseWriter, r *http.Request) {
 	if !a.checkForm(w, r) {
 		return
 	}
-	index := r.PostForm["comprobar_indice"]
-	if len(index) > 0 && (len(index) != 1 || index[0] != "1") {
+	mode, err := parseBackupIndexMode(r.PostForm.Get("comprobar_indice"))
+	if err != nil || len(r.PostForm["comprobar_indice"]) > 1 {
 		a.recoveryResult(w, r, errInvalidIndexOption)
 		return
 	}
 	extendBackupTransfer(w, false)
 	id := r.PostForm.Get("copia")
-	mode := backupIndexNone
-	if len(index) != 0 {
-		mode = backupIndexMetadata
-	}
 	verified, err := a.recovery.verify(r.Context(), id, backupVerificationOptions{indexMode: mode, issueLimit: webEvidenceIssueLimit})
 	if err != nil {
 		a.snapshotRecoveryError(w, r, err)

@@ -22,18 +22,7 @@
         <div><dt>Términos adicionales</dt><dd>{{.ExtraTerms}}</dd></div>
         <div><dt>Términos sin informe</dt><dd>{{.OrphanTerms}}</dd></div>
       </dl>
-      {{with .XML}}
-      <h3>XML originales</h3>
-      <dl class="metadata">
-        <div><dt>XML verificados y leídos</dt><dd>{{.Verified}}</dd></div>
-        <div><dt>Informes con metadatos distintos</dt><dd>{{.MetadataChanged}}</dd></div>
-        <div><dt>XML ausentes</dt><dd>{{.Missing}}</dd></div>
-        <div><dt>XML sin huella registrada</dt><dd>{{.Unrecorded}}</dd></div>
-        <div><dt>XML con huella distinta</dt><dd>{{.Changed}}</dd></div>
-        <div><dt>XML ilegibles</dt><dd>{{.Invalid}}</dd></div>
-        <div><dt>XML por encima del límite</dt><dd>{{.OverLimit}}</dd></div>
-      </dl>
-      {{end}}
+      {{with .XML}}{{template "host-index-xml-summary" .}}{{end}}
       {{if .HasIssues}}
       {{if .Issues}}
       <ul class="address-list">
@@ -58,3 +47,15 @@
   </main>
 </body>
 </html>
+{{define "host-index-xml-summary"}}
+  <h3>XML originales</h3>
+  <dl class="metadata">
+    <div><dt>XML verificados y leídos</dt><dd>{{.Verified}}</dd></div>
+    <div><dt>Informes con metadatos distintos</dt><dd>{{.MetadataChanged}}</dd></div>
+    <div><dt>XML ausentes</dt><dd>{{.Missing}}</dd></div>
+    <div><dt>XML sin huella registrada</dt><dd>{{.Unrecorded}}</dd></div>
+    <div><dt>XML con huella distinta</dt><dd>{{.Changed}}</dd></div>
+    <div><dt>XML ilegibles</dt><dd>{{.Invalid}}</dd></div>
+    <div><dt>XML por encima del límite</dt><dd>{{.OverLimit}}</dd></div>
+  </dl>
+{{end}}
