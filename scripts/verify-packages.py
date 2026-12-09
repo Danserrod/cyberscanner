@@ -586,7 +586,7 @@ def exercise_retention_preview_csv(candidate, root):
 
 
 def exercise_candidate(candidate, root, backup_zip=None, check_inventory_csv=False, check_comparison_csv=False,
-                       check_host_csv=False, check_report_list_csv=False, check_audit_csv=False):
+                       check_host_csv=False, check_report_list_csv=False, check_audit_csv=False, check_retention_zip=False):
     data = root / "historial de prueba"
     args = ("-data-dir", str(data))
     report_xml, comparison_xml = [candidate.parent / name for name in EXAMPLES]
@@ -729,7 +729,7 @@ def exercise_candidate(candidate, root, backup_zip=None, check_inventory_csv=Fal
     preserve = json.loads(command(candidate, "-verify-backup", saved, "-backup-json", "-backup-evidence", "-backup-sha256", checksum))
     require(preserve["reports"] == 2 and preserve["evidence"]["verified"] == 4, "La copia no conserva las cuatro evidencias.")
 
-    exercise_selection(candidate, saved, original, root, backup_zip)
+    exercise_selection(candidate, saved, original, root, backup_zip, check_retention_zip)
 
     with closing(sqlite3.connect(backup)) as db, db:
         db.execute("UPDATE imports SET original_xml = ? WHERE id = ?", (b"XML ficticio modificado", original))
@@ -1312,7 +1312,7 @@ def exercise_retention_suggestion(candidate, root):
                 "La recuperación del ZIP perdió el plazo guardado.")
 
 
-def exercise_selection(candidate, data, report_id, root, backup_zip):
+def exercise_selection(candidate, data, report_id, root, backup_zip, check_retention_zip=False):
     cutoff = datetime.datetime.now(datetime.timezone.utc).date() - datetime.timedelta(days=30)
     cutoff_ms = int(datetime.datetime.combine(cutoff, datetime.time(), datetime.timezone.utc).timestamp() * 1000)
     database = data / "historial.db"
@@ -1322,19 +1322,48 @@ def exercise_selection(candidate, data, report_id, root, backup_zip):
     options = ("-data-dir", data, "-retention-days", "30", "-retention-cutoff", cutoff.isoformat())
     selection = json.loads(command(candidate, *options))
     require([row["id"] for row in selection["entries"]] == [report_id], "La vista previa seleccionó registros incorrectos.")
+    key = selection["preview"]["archive_key"]
     if backup_zip:
         with web_session(candidate, data) as request:
-            query = urlencode({"antiguedad": "30", "corte": cutoff.isoformat(), "seleccion": selection["preview"]["archive_key"]})
+            query = urlencode({"antiguedad": "30", "corte": cutoff.isoformat(), "seleccion": key})
             page = request("/historial/copia?" + query)
             content = request("/historial/copia/caducidad.db?" + query, form={"csrf": read_csrf(page), "formato": "zip"})
             verify_backup_zip(candidate, content, root / "copia selectiva ZIP", 1, backup_zip)
     destination = root / "copia selectiva"
-    command(candidate, *options, "-retention-key", selection["preview"]["archive_key"], "-retention-archive", destination)
+    command(candidate, *options, "-retention-key", key, "-retention-archive", destination)
     history = destination / "historial.db"
     audit = json.loads(command(candidate, "-verify-backup", destination, "-backup-evidence", "-backup-json"))
     require(audit["reports"] == 1 and audit["evidence"]["verified"] == 2, "La copia selectiva no conserva el informe completo.")
     require((destination/"SHA256SUMS").read_text(encoding="utf-8").strip() == sha256(history) + "  historial.db",
             "El manifiesto de la copia selectiva no coincide.")
+    if check_retention_zip:
+        path = root / "selección de terminal.zip"
+        command(candidate, *options, "-retention-zip", path, status=1)
+        command(candidate, *options, "-retention-key", key, "-retention-zip", path, "-retention-archive", destination, status=1)
+        require(not path.exists(), "Archivar con opciones incompletas dejó un ZIP.")
+        command(candidate, *options, "-retention-key", key, "-retention-zip", path)
+        raw = path.read_bytes()
+        with zipfile.ZipFile(path) as archive:
+            require(archive.read("historial.db") == history.read_bytes(), "La base del ZIP difiere de la copia de carpeta.")
+        if backup_zip:
+            require(raw == content, "El ZIP de la terminal difiere del ZIP descargado.")
+        verify_backup_zip(candidate, raw, root / "restauración ZIP desde terminal", 1, "direct")
+        command(candidate, *options, "-retention-key", key, "-retention-zip", path, status=1)
+        require(path.read_bytes() == raw, "Un segundo guardado reemplazó el ZIP existente.")
+        alternative = root / "selección rechazada.zip"
+        stale = root / "historial para revisión anterior"
+        stale.mkdir()
+        changed_db = stale / "historial.db"
+        changed_db.write_bytes(database.read_bytes())
+        with closing(sqlite3.connect(changed_db)) as conn, conn:
+            conn.execute("UPDATE imports SET imported_at = ? WHERE id = ?", (cutoff_ms - 2, report_id))
+        changed = sha256(changed_db)
+        out = subprocess.run([candidate, "-data-dir", stale, *options[2:], "-retention-key", key, "-retention-zip", alternative],
+                             capture_output=True, timeout=20)
+        require(out.returncode == 1 and "La selección cambió".encode() in out.stderr and not alternative.exists(),
+                "El ZIP aceptó la clave de una revisión anterior.")
+        require(sha256(changed_db) == changed and not list(root.glob("seleccion-*")) and
+                not list(root.glob("cyberscanner-export-*.pendiente")), "Una selección rechazada dejó archivos o cambios.")
     require(sha256(database) == before, "La copia selectiva cambió su historial de origen.")
 
 
@@ -1849,6 +1878,7 @@ def main():
         "backup-zip-cli": "guardar una copia ZIP del historial desde terminal y comprobar los cambios confirmados en WAL",
         "history-storage": "cotejar el tamaño del SQLite y los archivos WAL con el volumen y la vista de almacenamiento",
         "retention-preview-csv": "cotejar el CSV de caducidad con JSON y la selección de varias páginas",
+        "retention-zip-cli": "guardar el ZIP de la selección revisada y comprobar el rechazo de claves anteriores",
         "report-host-terms": "comprobar la búsqueda indexada y su conservación en copias selectivas",
         "report-list-csv": "cotejar el CSV de informes filtrados entre navegador, terminal y archivo",
         "run-list-csv": "cotejar el CSV de ejecuciones filtradas entre navegador y terminal",
@@ -1914,7 +1944,7 @@ def main():
             if args.retention_preview_csv:
                 exercise_retention_preview_csv(candidate, root)
             exercise_candidate(candidate, root, backup_zip, args.inventory_csv, args.comparison_csv, args.host_csv,
-                               args.report_list_csv, args.audit_csv)
+                               args.report_list_csv, args.audit_csv, args.retention_zip_cli)
             if backup_zip in ("direct", "browser"):
                 exercise_backup_rejection(candidate, root / "rechazo seguro de copias", backup_zip == "browser")
             if args.backup_receipt:
@@ -1984,6 +2014,7 @@ def main():
                       "copia_zip_completa_desde_terminal": args.backup_zip_cli,
                       "uso_de_sqlite_con_wal": args.history_storage,
                       "vista_previa_csv_de_caducidad": args.retention_preview_csv,
+                      "copia_zip_selectiva_desde_terminal": args.retention_zip_cli,
                       "perfil_web_y_terminal_coinciden": True, "lista_y_zip_de_ejecuciones_coinciden": True,
                       "retirada_manual": args.retention_removal or args.retention_protection or args.retention_revisions or args.retention_saved_copy,
                       "retirada_rechaza_huella_cambiada": args.retention_revisions,

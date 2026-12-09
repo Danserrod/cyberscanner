@@ -31,18 +31,28 @@ func createHistoryBackup(ctx context.Context, sourceDir, destination string) (ba
 }
 
 func createHistoryBackupZip(ctx context.Context, sourceDir, destination string) error {
+	return writeHistoryBackupZipFile(ctx, destination, func(directory string) (string, func(), error) {
+		source, err := openHistoryBackupSource(sourceDir)
+		if err != nil {
+			return "", nil, err
+		}
+		defer source.db.Close()
+		path, cleanup, err := historySnapshotIn(ctx, source.db, directory)
+		if err != nil {
+			return "", nil, fmt.Errorf("crear una instantánea del historial: %w", err)
+		}
+		return path, cleanup, nil
+	})
+}
+
+func writeHistoryBackupZipFile(ctx context.Context, destination string, snapshot func(string) (string, func(), error)) error {
 	if !isHistoryBackupZipName(destination) {
 		return errors.New("Indica un archivo nuevo con la extensión .zip para guardar la copia.")
 	}
 	return writeNewExportFile(ctx, destination, func(output io.Writer) error {
-		source, err := openHistoryBackupSource(sourceDir)
+		path, cleanup, err := snapshot(filepath.Dir(destination))
 		if err != nil {
 			return err
-		}
-		defer source.db.Close()
-		path, cleanup, err := historySnapshotIn(ctx, source.db, filepath.Dir(destination))
-		if err != nil {
-			return fmt.Errorf("crear una instantánea del historial: %w", err)
 		}
 		defer cleanup()
 		if err := checkHistoryBackup(ctx, path, nil); err != nil {

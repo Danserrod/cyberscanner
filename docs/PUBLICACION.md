@@ -8,7 +8,7 @@ Desde la carpeta del proyecto, con PowerShell 7 y Go instalados, ejecuta:
 go mod verify
 go test ./...
 go vet ./...
-$version = 'v0.1.0-rc.134'
+$version = 'v0.1.0-rc.135'
 pwsh -File ./scripts/package.ps1 -Version $version -OutputDirectory "./dist/paquetes/$version"
 ```
 
@@ -42,7 +42,7 @@ Si el binario viene de una carpeta compartida con VirtualBox, ejecuta las tandas
 Con Python 3.11 o posterior, pasa al verificador la carpeta que contiene ambos ZIP y su manifiesto. Ejecuta el recorrido en cada plataforma de la matriz.
 
 ```sh
-python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.134 --version v0.1.0-rc.134 --previous dist/paquetes/v0.1.0-rc.133 --previous-version v0.1.0-rc.133 --full --source .
+python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.135 --version v0.1.0-rc.135 --previous dist/paquetes/v0.1.0-rc.134 --previous-version v0.1.0-rc.134 --full --source .
 ```
 
 Coteja el candidato con la batería completa mediante `--full`. Las opciones individuales de esta sección permiten repetir una comprobación concreta junto con el recorrido básico. `--source` y la comparación con el paquete anterior necesitan las rutas correspondientes.
@@ -86,6 +86,8 @@ Con `--retention-removal`, verifica la retirada manual en un historial ficticio.
 `--history-storage` comprueba el resumen de almacenamiento con un WAL activo y coteja los tamaños con los archivos del historial de prueba.
 
 `--retention-preview-csv` comprueba las filas completas de una selección de varias páginas, incluidos el segundo plazo, la clave y una exclusión.
+
+`--retention-zip-cli` coteja el ZIP de la selección con la copia descargada, lo restaura y verifica que el comando rechace una clave anterior.
 
 `--retention-hold-detail-reason` comprueba los motivos y los enlaces a las protecciones de origen desde un informe y las ejecuciones asociadas.
 

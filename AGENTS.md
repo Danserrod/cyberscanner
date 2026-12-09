@@ -19,6 +19,11 @@ Actualizado el 9 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.135
+
+- `-retention-zip` guarda los registros de una selección de caducidad en un ZIP nuevo. Comprueba en la misma lectura la clave de la revisión y los datos incluidos.
+- Pasaron seis tandas en Windows y Kali, con 112 y 111 pruebas por tanda. El ZIP coincidió con la descarga web, se restauró y conservó el destino existente. Una clave anterior se rechazó sin dejar un ZIP ni archivos de preparación. Ambos paquetes se reprodujeron con caché vacía.
+
 ### Candidato local rc.134
 
 - La vista previa de caducidad descarga en CSV todos los registros del corte. Conserva los totales, el plazo comparado, la clave de la selección y las exclusiones introducidas.

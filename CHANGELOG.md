@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.135 · 2026-12-09
+
+- `-retention-zip` guarda el respaldo de una selección de caducidad revisada en un ZIP nuevo. Comprueba la clave antes de preparar la copia y conserva el historial de origen.
+
 ## v0.1.0-rc.134 · 2026-12-09
 
 - La vista previa de caducidad exporta todas sus páginas en CSV. Conserva el orden, la clave de selección, los totales y el plazo comparado cuando se indica.
