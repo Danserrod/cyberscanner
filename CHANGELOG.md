@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.128 · 2026-12-09
+
+- El CSV de la lista de informes se escribe fila a fila cuando se guarda con `-report-out`. El archivo completo se instala al terminar y conserva los mismos filtros y formato.
+
 ## v0.1.0-rc.127 · 2026-12-09
 
 - Los archivos de exportación de terminal aparecen en su destino una vez completos. Si la escritura se interrumpe o dos exportaciones compiten por la misma ruta, CyberScanner conserva el archivo existente.

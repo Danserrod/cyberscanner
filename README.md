@@ -210,7 +210,7 @@ En una comparación completa, CyberScanner usa la dirección IPv4 de menor valor
 
 Desde terminal, `-list-reports` lista los identificadores y nombres en JSON. Añade `-report-query` para buscar con los mismos términos del historial. Combina `-report-from` y `-report-to` con fechas de registro UTC en formato `AAAA-MM-DD`, `-report-ports abiertos` o `-report-ports sin-abiertos` para filtrar por puertos y `-report-sort-size` para ordenar por tamaño. Cada fila incluye `evidence_bytes` con la suma del XML y el HTML guardados. Añade `-report-page N` para obtener la página del historial y los recuentos del filtro en `pagination`. `-compare-base ID -compare-with ID` genera la comparación JSON y `-compare-ip DIRECCIÓN` acota su alcance. Las consultas leen el historial indicado en `-data-dir` o el historial local por defecto.
 
-**Descargar lista de informes en CSV** aplica los filtros y el orden del historial a todas las páginas. En terminal, añade `-report-list-csv` a `-list-reports` y usa `-report-page N` si necesitas una página concreta. Puedes guardar el CSV mediante `-report-out RUTA`.
+**Descargar lista de informes en CSV** aplica los filtros y el orden del historial a todas las páginas. En terminal, añade `-report-list-csv` a `-list-reports` y usa `-report-page N` si necesitas una página concreta. Con `-report-out RUTA`, la terminal escribe las filas de forma incremental y confirma el archivo al terminar.
 
 ## Compartir informes en PDF
 

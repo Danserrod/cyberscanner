@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/csv"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -57,17 +58,21 @@ func csvTLSFingerprint(port portObservation) string {
 
 func newSpreadsheetCSV(output *bytes.Buffer, header []string) *csv.Writer {
 	output.WriteString("\ufeff")
+	return newSpreadsheetRecordWriter(output, header)
+}
+
+func newSpreadsheetRecordWriter(output io.Writer, header []string) *csv.Writer {
 	writer := csv.NewWriter(output)
 	writer.UseCRLF = true
 	_ = writer.Write(header)
 	return writer
 }
 
-func writeSpreadsheetRecord(writer *csv.Writer, fields []string) {
+func writeSpreadsheetRecord(writer *csv.Writer, fields []string) error {
 	for index, value := range fields {
 		fields[index] = spreadsheetCell(value)
 	}
-	_ = writer.Write(fields)
+	return writer.Write(fields)
 }
 
 func spreadsheetCell(value string) string {

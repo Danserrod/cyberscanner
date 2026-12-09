@@ -167,11 +167,16 @@ func (options historyCLIOptions) writeReportList(ctx context.Context, output io.
 		}
 	}
 	if options.ListCSV {
+		if options.OutputPath != "" {
+			return writeNewExportFile(ctx, options.OutputPath, func(destination io.Writer) error {
+				return store.writeReportListCSV(ctx, destination, filter, page)
+			})
+		}
 		data, err := store.reportListCSV(ctx, filter, page)
 		if err != nil {
 			return err
 		}
-		return writeCLIExport(ctx, output, options.OutputPath, data)
+		return writeCLIExport(ctx, output, "", data)
 	}
 	document, err := store.reportListDocument(ctx, filter, page)
 	if err != nil {
@@ -182,24 +187,27 @@ func (options historyCLIOptions) writeReportList(ctx context.Context, output io.
 
 func (store *historyStore) reportListDocument(ctx context.Context, filter historyFilter, page int) (historyReportListDocument, error) {
 	document := historyReportListDocument{SchemaVersion: 1, Reports: []historyReportListItem{}}
-	pagination, err := store.visitReportList(ctx, filter, page, func(item historyReportListItem) {
+	pagination, err := store.visitReportList(ctx, filter, page, func(item historyReportListItem) error {
 		document.Reports = append(document.Reports, item)
+		return nil
 	})
 	document.Pagination = pagination
 	return document, err
 }
 
-func (store *historyStore) visitReportList(ctx context.Context, filter historyFilter, page int, visit func(historyReportListItem)) (*reportListPagination, error) {
+func (store *historyStore) visitReportList(ctx context.Context, filter historyFilter, page int, visit func(historyReportListItem) error) (*reportListPagination, error) {
 	if page > 0 {
 		results, err := store.reportPage(ctx, filter, page)
 		if err != nil {
 			return nil, err
 		}
 		for _, entry := range results.Entries {
-			visit(historyReportListItem{
+			if err := visit(historyReportListItem{
 				ID: entry.ID, Source: entry.Source, RecordedAt: entry.ImportedAt.UTC(),
 				Hosts: entry.Hosts, OpenPorts: entry.OpenPorts, EvidenceBytes: entry.EvidenceBytes,
-			})
+			}); err != nil {
+				return nil, err
+			}
 		}
 		return &reportListPagination{
 			Total: results.Total, Matched: results.Matched, Page: results.Page, Pages: results.Pages,
@@ -220,7 +228,9 @@ func (store *historyStore) visitReportList(ctx context.Context, filter historyFi
 			return nil, err
 		}
 		item.RecordedAt = time.UnixMilli(recordedAt).UTC()
-		visit(item)
+		if err := visit(item); err != nil {
+			return nil, err
+		}
 	}
 	return nil, rows.Err()
 }

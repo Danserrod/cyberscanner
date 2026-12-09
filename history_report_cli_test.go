@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -141,4 +142,39 @@ func TestHistoryReportCLIUsesWebPaginationAndKeepsFullList(t *testing.T) {
 			t.Fatalf("la fila %d difiere del listado web o completo: %+v", i, item)
 		}
 	}
+}
+
+func TestReportListCSVPropagatesWriteErrors(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, err := openHistory(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+
+	failure := errors.New("fallo ficticio del destino CSV")
+	destination := &reportListCSVErrorWriter{err: failure}
+	if err := store.writeReportListCSV(ctx, destination, historyFilter{}, 0); !errors.Is(err, failure) {
+		t.Fatalf("no se propagó el fallo al vaciar el CSV: %v", err)
+	}
+	if destination.prefix.String() != "\ufeff" {
+		t.Fatalf("prefijo CSV inesperado: %q", destination.prefix.String())
+	}
+	destination.err = io.ErrClosedPipe
+	if err := store.writeReportListCSV(ctx, destination, historyFilter{}, 0); !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatalf("no se propagó el fallo al escribir el prefijo: %v", err)
+	}
+}
+
+type reportListCSVErrorWriter struct {
+	prefix bytes.Buffer
+	err    error
+}
+
+func (destination *reportListCSVErrorWriter) Write(data []byte) (int, error) {
+	if destination.prefix.Len() != 0 {
+		return 0, destination.err
+	}
+	return destination.prefix.Write(data)
 }

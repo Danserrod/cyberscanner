@@ -19,6 +19,12 @@ Actualizado el 9 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.128
+
+- `-report-out` escribe el CSV de informes de forma incremental y confirma el archivo completo al terminar. Las otras salidas conservan su comportamiento.
+- En 480.000 informes ficticios, el CSV guardado conservó la misma huella. La mediana del mayor heap observado pasó de 86 a 3 MiB en Windows y de 86 a 4 MiB en Kali. La exportación tardó de 861 a 911 ms en Windows y de 2,84 a 3,55 s en Kali.
+- Pasaron seis tandas en Windows y Kali, con 112 y 111 pruebas por tanda. Se comprobó el fallo de escritura y se reprodujeron ambos ZIP y el manifiesto con caché vacía.
+
 ### Candidato local rc.127
 
 - Los archivos exportados desde terminal se instalan de forma atómica si el destino sigue libre. Las cancelaciones y los fallos de escritura retiran el archivo temporal. Se conserva cualquier archivo creado por otra exportación.
