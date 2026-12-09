@@ -52,7 +52,7 @@ func main() {
 	verifyBackup := flag.String("verify-backup", "", "verificar una copia SQLite, una carpeta de respaldo o un ZIP de CyberScanner y mostrar el SHA-256 de la base")
 	verifyTempDir := flag.String("verify-temp-dir", "", "carpeta temporal para leer el ZIP con -verify-backup")
 	backupEvidence := flag.Bool("backup-evidence", false, "comprobar las huellas de las evidencias al verificar o recuperar una copia")
-	backupCheckIndex := flag.Bool("backup-check-index", false, "comprobar también el índice de equipos con -verify-backup")
+	backupCheckIndex := flag.Bool("backup-check-index", false, "comprobar también el índice de equipos al verificar o recuperar una copia")
 	backupLimit := flag.Int("backup-limit", 0, "máximo de discrepancias por comprobación de una copia; 0 muestra todas")
 	backupJSON := flag.Bool("backup-json", false, "mostrar el resultado de -verify-backup como JSON")
 	backupReceipt := flag.String("backup-receipt", "", "guardar el acta JSON de -verify-backup en un archivo nuevo")
@@ -128,8 +128,8 @@ func main() {
 	if *backupJSON && *verifyBackup == "" {
 		log.Fatal("Usa -backup-json junto con -verify-backup.")
 	}
-	if *backupCheckIndex && *verifyBackup == "" {
-		log.Fatal("Usa -backup-check-index junto con -verify-backup.")
+	if *backupCheckIndex && *verifyBackup == "" && *verifyRecovery == "" && *restore == "" && *saveRecovery == "" {
+		log.Fatal("Usa -backup-check-index junto con -verify-backup, -verify-recovery, -restore o -save-recovery.")
 	}
 	if *backupLimit < 0 || (backupLimitProvided && *verifyBackup == "" && *verifyRecovery == "") {
 		log.Fatal("Usa un límite no negativo con -verify-backup o -verify-recovery.")
@@ -244,7 +244,7 @@ func main() {
 		if backupLimitProvided {
 			limit = *backupLimit
 		}
-		details, err := recovery.verify(ctx, *verifyRecovery, limit)
+		details, err := recovery.verify(ctx, *verifyRecovery, backupVerificationOptions{checkIndex: *backupCheckIndex, issueLimit: limit})
 		if err != nil {
 			if errors.Is(err, context.Canceled) {
 				log.Fatal("Verificación cancelada.")
@@ -255,7 +255,7 @@ func main() {
 		if err := writeCLIJSON(ctx, os.Stdout, *recoveryOut, receipt); err != nil {
 			log.Fatal(err)
 		}
-		if details.Evidence.HasIssues() {
+		if details.HasIssues() {
 			os.Exit(1)
 		}
 		return
@@ -422,7 +422,7 @@ func main() {
 	}
 	if *saveRecovery != "" {
 		entry, err := saveRecoveryFromBackup(ctx, *dataDir, *saveRecovery, restoreOptions{
-			expectedHash: expectedHash, checkEvidence: *backupEvidence,
+			expectedHash: expectedHash, checkEvidence: *backupEvidence, checkIndex: *backupCheckIndex,
 		})
 		if err != nil {
 			if errors.Is(err, context.Canceled) {
@@ -501,7 +501,8 @@ func main() {
 		return
 	}
 	if *restore != "" {
-		if err := restoreHistory(ctx, *restore, *dataDir, restoreOptions{expectedHash: expectedHash, checkEvidence: *backupEvidence}); err != nil {
+		options := restoreOptions{expectedHash: expectedHash, checkEvidence: *backupEvidence, checkIndex: *backupCheckIndex}
+		if err := restoreHistory(ctx, *restore, *dataDir, options); err != nil {
 			if errors.Is(err, context.Canceled) {
 				log.Fatal("Recuperación cancelada.")
 			}

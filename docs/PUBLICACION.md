@@ -8,7 +8,7 @@ Desde la carpeta del proyecto, con PowerShell 7 y Go instalados, ejecuta:
 go mod verify
 go test ./...
 go vet ./...
-$version = 'v0.1.0-rc.151'
+$version = 'v0.1.0-rc.152'
 pwsh -File ./scripts/package.ps1 -Version $version -OutputDirectory "./dist/paquetes/$version"
 ```
 
@@ -42,7 +42,7 @@ Si el binario viene de una carpeta compartida con VirtualBox, ejecuta las tandas
 Con Python 3.11 o posterior, pasa al verificador la carpeta que contiene ambos ZIP y su manifiesto. Ejecuta el recorrido en cada plataforma de la matriz.
 
 ```sh
-python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.151 --version v0.1.0-rc.151 --previous dist/paquetes/v0.1.0-rc.150 --previous-version v0.1.0-rc.150 --full --source .
+python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.152 --version v0.1.0-rc.152 --previous dist/paquetes/v0.1.0-rc.151 --previous-version v0.1.0-rc.151 --full --source .
 ```
 
 Coteja el candidato con la batería completa mediante `--full`. Las opciones individuales de esta sección permiten repetir una comprobación concreta junto con el recorrido básico. `--source` y la comparación con el paquete anterior necesitan las rutas correspondientes.
@@ -118,6 +118,8 @@ Con `--retention-removal`, verifica la retirada manual en un historial ficticio.
 `--host-index-web` comprueba los resultados, los enlaces y el acta JSON de la auditoría del índice de equipos en la interfaz local.
 
 `--backup-host-index` prueba la verificación del índice de una copia con la evidencia original intacta. Coteja el resultado y el acta.
+
+`--recovery-host-index` detecta una diferencia del índice confirmada en WAL, guarda el acta y rechaza la recuperación con la comprobación activada. También valida la compatibilidad con una copia anterior al índice.
 
 `--backup-issue-limit` comprueba el acta de una copia con 112 discrepancias ficticias, con límite y con el detalle completo.
 

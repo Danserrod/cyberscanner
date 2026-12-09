@@ -913,6 +913,72 @@ def exercise_backup_host_index(candidate, root):
             "El acta perdió la diferencia del índice o cambió la copia.")
 
 
+def exercise_recovery_host_index(candidate, root):
+    data = root / "historial para comprobar recuperaciones"
+    args = ("-data-dir", data)
+    index = ("-backup-check-index",)
+    command(candidate, *args, "-import-xml", candidate.parent / EXAMPLES[0])
+    original = sha256(data / "historial.db")
+    zipped = root / "copia con índice íntegro.zip"
+    command(candidate, *args, "-backup-zip", zipped)
+    entry = json.loads(command(candidate, *args, "-save-recovery", zipped, *index, "-backup-evidence"))
+    related = data / "recuperaciones"
+    database = related / entry["id"] / "historial.db"
+    folders = list(related.iterdir())
+    verify = (*args, "-verify-recovery", entry["id"])
+    clean = json.loads(command(candidate, *verify, *index))
+    require(clean["result"] == "verified" and clean["verification"]["host_index"]["reports_checked"] == 1,
+            "Una copia coherente no registró la auditoría solicitada.")
+    with closing(sqlite3.connect(database)) as conn:
+        require(conn.execute("PRAGMA journal_mode=WAL").fetchone()[0] == "wal", "La prueba necesita un WAL activo.")
+        conn.execute("PRAGMA wal_autocheckpoint=0")
+        term, report = conn.execute("SELECT term, report_id FROM report_host_terms ORDER BY term LIMIT 1").fetchone()
+        database_hash = sha256(database)
+        conn.execute("DELETE FROM report_host_terms WHERE term = ? AND report_id = ?", (term, report))
+        conn.commit()
+        wal = database.with_name("historial.db-wal")
+        wal_hash = sha256(wal)
+        receipt_file = root / "acta de la recuperación.json"
+        command(candidate, *verify, *index, "-recovery-out", receipt_file, status=1)
+        receipt = json.loads(receipt_file.read_bytes())
+        before = json.loads(command(candidate, *verify))
+        issue = {"report_id": report, "missing_terms": 1, "extra_terms": 0}
+        require(receipt["result"] == "discrepancies" and receipt["verification"]["host_index"]["issues"] == [issue] and
+                before["result"] == "verified" and "host_index" not in before["verification"] and
+                receipt["verification"]["evidence"]["verified"] == 2,
+                "El acta no distinguió una modificación del índice confirmada en WAL.")
+        changed_zip = root / "copia con un término ausente.zip"
+        command(candidate, *args, "-export-recovery", entry["id"], "-recovery-out", changed_zip)
+        require(sha256(database) == database_hash and sha256(wal) == wal_hash, "La auditoría cambió la copia o su WAL.")
+    changed_folder = root / "copia extraída"
+    with zipfile.ZipFile(changed_zip) as archive:
+        archive.extractall(changed_folder)
+    changed_db = changed_folder / "historial.db"
+    for source in (changed_zip, changed_db, changed_folder):
+        destination = root / "destino que debe seguir libre"
+        blocked = subprocess.run([candidate, "-restore", source, "-data-dir", destination, "-restore-only",
+                                  *index, "-backup-evidence"], capture_output=True, timeout=30)
+        require(blocked.returncode == 1 and "índice de equipos" in blocked.stderr.decode("utf-8", "replace") and
+                not destination.exists(), "Se aceptó una recuperación con diferencias en el índice o quedó un destino parcial.")
+    command(candidate, *args, "-save-recovery", changed_zip, *index, status=1)
+    require(list(related.iterdir()) == folders and sha256(data / "historial.db") == original,
+            "La recuperación rechazada cambió el historial o la lista de copias.")
+
+    old = root / "copia de esquema anterior.db"
+    with zipfile.ZipFile(zipped) as archive:
+        old.write_bytes(archive.read("historial.db"))
+    with closing(sqlite3.connect(old)) as conn, conn:
+        conn.executescript("DROP TABLE report_host_terms; ALTER TABLE retention_holds DROP COLUMN reason; PRAGMA user_version=17;")
+    legacy = root / "historial anterior recuperado"
+    command(candidate, "-restore", old, "-data-dir", legacy, "-restore-only", *index, "-backup-evidence")
+    require(sha256(old) == sha256(legacy / "historial.db"), "La recuperación cambió la copia anterior antes de abrirla.")
+    with web_session(candidate, legacy) as request:
+        require(report.encode() in request("/"), "La copia anterior perdió el informe al migrar.")
+    restored = json.loads(command(candidate, "-data-dir", legacy, "-audit-host-index"))
+    require(restored["reports_checked"] == 1 and restored["reports_with_issues"] == 0,
+            "La migración de la copia anterior no reconstruyó el índice.")
+
+
 def exercise_backup_issue_limit(candidate, root):
     data = root / "historial para limitar actas"
     args = ("-data-dir", data)
@@ -2262,6 +2328,7 @@ def main():
         "host-index-rebuild-from-xml": "restaurar también los metadatos del seguimiento desde los XML verificados",
         "host-index-web": "comprobar la auditoría web del índice y cotejar su descarga JSON",
         "backup-host-index": "verificar también la coherencia del índice de equipos en una copia externa",
+        "recovery-host-index": "comprobar el índice de equipos al recuperar o verificar una copia guardada",
         "backup-issue-limit": "cotejar los totales y el límite de actas de copias con más de cien discrepancias",
         "report-host-terms": "comprobar la búsqueda indexada y su conservación en copias selectivas",
         "report-list-csv": "cotejar el CSV de informes filtrados entre navegador, terminal y archivo",
@@ -2341,6 +2408,8 @@ def main():
                                           args.host_index_rebuild_from_xml, args.host_index_web)
             if args.backup_host_index:
                 exercise_backup_host_index(candidate, root)
+            if args.recovery_host_index:
+                exercise_recovery_host_index(candidate, root)
             if args.backup_issue_limit:
                 exercise_backup_issue_limit(candidate, root)
             exercise_candidate(candidate, root, backup_zip, args.inventory_csv, args.comparison_csv, args.host_csv,
@@ -2422,6 +2491,7 @@ def main():
                       "auditoria_de_terminos_de_equipos": args.host_index_audit or args.host_index_rebuild or args.host_index_rebuild_from_xml or args.host_index_web,
                       "auditoria_web_del_indice_de_equipos": args.host_index_web,
                       "auditoria_del_indice_de_una_copia": args.backup_host_index,
+                      "auditoria_del_indice_al_recuperar": args.recovery_host_index,
                       "limite_de_detalles_de_copias_conserva_totales": args.backup_issue_limit,
                       "reconstruccion_transaccional_de_terminos": args.host_index_rebuild or args.host_index_rebuild_from_xml,
                       "reconstruccion_desde_xml_verificado": args.host_index_rebuild_from_xml,

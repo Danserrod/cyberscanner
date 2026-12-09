@@ -342,13 +342,14 @@ func (recovery *browserRecovery) snapshot(ctx context.Context, id string) (strin
 	return temporaryHistorySnapshot(ctx, history.db)
 }
 
-func (recovery *browserRecovery) verify(ctx context.Context, id string, issueLimit int) (backupVerification, error) {
+func (recovery *browserRecovery) verify(ctx context.Context, id string, options backupVerificationOptions) (backupVerification, error) {
 	path, cleanup, err := recovery.snapshot(ctx, id)
 	if err != nil {
 		return backupVerification{}, err
 	}
 	defer cleanup()
-	return verifyHistoryBackupWithOptions(ctx, path, backupVerificationOptions{checkEvidence: true, issueLimit: issueLimit})
+	options.checkEvidence = true
+	return verifyHistoryBackupWithOptions(ctx, path, options)
 }
 
 func (recovery *browserRecovery) closeSession() error {

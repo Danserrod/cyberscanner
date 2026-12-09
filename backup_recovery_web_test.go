@@ -385,8 +385,8 @@ func TestRecoveryChecksEvidenceBeforeInstallingCopy(t *testing.T) {
 	}
 	digest := sha256Hex(data)
 	rejected := filepath.Join(t.TempDir(), "copia rechazada")
-	var evidenceError *restoreEvidenceError
-	if err := restoreHistory(ctx, history.path, rejected, restoreOptions{expectedHash: digest, checkEvidence: true}); !errors.As(err, &evidenceError) || evidenceError.verification.Evidence.Changed != 1 {
+	var verificationError *restoreVerificationError
+	if err := restoreHistory(ctx, history.path, rejected, restoreOptions{expectedHash: digest, checkEvidence: true}); !errors.As(err, &verificationError) || verificationError.verification.Evidence.Changed != 1 {
 		t.Fatalf("resultado de recuperación inesperado: %v", err)
 	}
 	if _, err := os.Stat(rejected); !errors.Is(err, os.ErrNotExist) {

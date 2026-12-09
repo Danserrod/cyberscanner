@@ -132,7 +132,7 @@ Para verificar una copia desde la terminal, ejecuta CyberScanner con `-verify-ba
 
 Con `-backup-receipt ACTA.json` puedes guardar la fecha UTC, el resultado y la huella de la misma comprobación en un archivo nuevo. Si se detectan discrepancias en las evidencias, se conserva el acta y la terminal devuelve un estado de error.
 
-Añade `-backup-check-index` a `-verify-backup` para cotejar también el índice de equipos de la copia con los metadatos que contiene. El resultado distingue las diferencias del índice de las huellas de evidencias. La opción se aplica a las copias con esquema 18 o posterior.
+Añade `-backup-check-index` a `-verify-backup` o `-verify-recovery` para cotejar el índice de equipos de la copia con los metadatos que contiene. El acta distingue las diferencias del índice de las huellas de evidencias. En `-restore` y `-save-recovery`, la opción detiene la recuperación si hay diferencias. Se aplica a las copias con esquema 18 o posterior. Las copias anteriores reconstruyen el índice al abrirse por primera vez.
 
 Con `-backup-limit N` puedes fijar cuántas discrepancias detalla cada comprobación al usar `-verify-backup` o `-verify-recovery`. Se conservan todos los totales. Usa `-backup-limit 0` para incluir el detalle completo. De forma predeterminada, `-verify-recovery` incluye las primeras 100 discrepancias.
 

@@ -502,7 +502,7 @@ func (a *app) verifyRecoveredHistory(w http.ResponseWriter, r *http.Request) {
 	}
 	extendBackupTransfer(w, false)
 	id := r.PostForm.Get("copia")
-	verified, err := a.recovery.verify(r.Context(), id, webEvidenceIssueLimit)
+	verified, err := a.recovery.verify(r.Context(), id, backupVerificationOptions{issueLimit: webEvidenceIssueLimit})
 	if err != nil {
 		a.snapshotRecoveryError(w, r, err)
 		return
@@ -549,7 +549,7 @@ func (a *app) downloadRecoveryIndex(w http.ResponseWriter, r *http.Request) {
 
 func (a *app) recoveryResult(w http.ResponseWriter, r *http.Request, err error) {
 	var limit *http.MaxBytesError
-	var evidenceError *restoreEvidenceError
+	var verificationError *restoreVerificationError
 	switch {
 	case err == nil:
 		http.Redirect(w, r, "/historial/copia", http.StatusSeeOther)
@@ -559,8 +559,8 @@ func (a *app) recoveryResult(w http.ResponseWriter, r *http.Request, err error) 
 		a.renderBackup(w, r, http.StatusBadRequest, "La carga de la copia quedó incompleta. Selecciona el archivo y vuelve a intentarlo.")
 	case errors.Is(err, errInvalidEvidenceOption), errors.Is(err, errInvalidRecoveryLabel), errors.Is(err, errInvalidRecoveryQuery):
 		a.renderBackup(w, r, http.StatusBadRequest, err.Error())
-	case errors.As(err, &evidenceError):
-		a.renderBackupResult(w, r, http.StatusUnprocessableEntity, err.Error(), &evidenceError.verification, "")
+	case errors.As(err, &verificationError):
+		a.renderBackupResult(w, r, http.StatusUnprocessableEntity, err.Error(), &verificationError.verification, "")
 	case errors.Is(err, errInvalidHistoryBackup), errors.Is(err, errInvalidBackupHash), errors.Is(err, errBackupHashMismatch),
 		errors.Is(err, errInvalidBackupManifest):
 		a.renderBackup(w, r, http.StatusUnprocessableEntity, err.Error())

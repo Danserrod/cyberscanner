@@ -62,18 +62,24 @@ func checkBackupHash(digest, expected string) error {
 }
 
 type restoreOptions struct {
-	expectedHash  string
-	checkEvidence bool
-	issueLimit    int
-	originName    string
+	expectedHash              string
+	checkEvidence, checkIndex bool
+	issueLimit                int
+	originName                string
 }
 
-type restoreEvidenceError struct {
+type restoreVerificationError struct {
 	verification backupVerification
 }
 
-func (*restoreEvidenceError) Error() string {
-	return "La recuperación se detuvo al detectar evidencias ausentes o modificadas."
+func (err *restoreVerificationError) Error() string {
+	if err.verification.HostIndex == nil || !err.verification.HostIndex.HasIssues() {
+		return "La recuperación se detuvo al detectar evidencias ausentes o modificadas."
+	}
+	if err.verification.Evidence.HasIssues() {
+		return "La recuperación se detuvo al detectar diferencias en el índice de equipos y evidencias ausentes o modificadas."
+	}
+	return "La recuperación se detuvo al detectar diferencias en el índice de equipos."
 }
 
 type contextReader struct {
@@ -178,15 +184,15 @@ func stageHistoryRestore(ctx context.Context, dir string, options restoreOptions
 	if err := checkBackupHash(digest, options.expectedHash); err != nil {
 		return "", err
 	}
-	if options.checkEvidence {
+	if options.checkEvidence || options.checkIndex {
 		verification, err := verifyPreparedHistory(ctx, pending, digest, backupVerificationOptions{
-			checkEvidence: true, issueLimit: options.issueLimit,
+			checkEvidence: options.checkEvidence, checkIndex: options.checkIndex, issueLimit: options.issueLimit,
 		})
 		if err != nil {
 			return "", err
 		}
-		if verification.Evidence.HasIssues() {
-			return "", &restoreEvidenceError{verification: verification}
+		if verification.HasIssues() {
+			return "", &restoreVerificationError{verification: verification}
 		}
 	} else if err := checkHistoryBackup(ctx, pending, nil); err != nil {
 		return "", err

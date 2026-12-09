@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.152 · 2026-12-09
+
+- `-backup-check-index` comprueba también el índice de equipos con `-verify-recovery`, `-restore` y `-save-recovery`. Si hay diferencias, la recuperación se detiene antes de instalar la copia.
+
 ## v0.1.0-rc.151 · 2026-12-09
 
 - `-verify-recovery` y `-export-recovery` aceptan carpetas del historial relativas al directorio de trabajo. Las instantáneas de SQLite resuelven también las carpetas temporales relativas.
