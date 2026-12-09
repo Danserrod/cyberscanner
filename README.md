@@ -76,7 +76,7 @@ En **Ejecuciones** puedes combinar la IP o el nombre DNS exacto con el estado y 
 
 Desde terminal, `-list-runs` genera el mismo JSON con una página de hasta 25 filas. Usa `-run-page` para recorrer las páginas. Puedes combinar `-run-target`, `-run-state`, `-run-profile`, `-run-from` y `-run-to`. Las fechas son inclusivas, se refieren al inicio de la ejecución en UTC y usan el formato `AAAA-MM-DD`.
 
-**Descargar lista de ejecuciones en CSV** incluye todas las filas que coinciden con los filtros y conserva el estado, las fechas, la duración y las referencias de evidencias. La opción `-list-runs -run-list-csv` genera el mismo archivo desde terminal. Añade `-run-page N` para obtener una sola página.
+**Descargar lista de ejecuciones en CSV** incluye todas las filas que coinciden con los filtros y conserva el estado, las fechas, la duración y las referencias de evidencias. La opción `-list-runs -run-list-csv` genera el mismo archivo desde terminal. Añade `-run-page N` para obtener una sola página y `-run-out RUTA` para guardar el CSV o el JSON en un archivo nuevo.
 
 Desde **Historial → Ejecuciones** puedes volver al estado de un escaneo tras reiniciar CyberScanner. Se guardan la IP, los puertos revisados, el perfil, la fecha y el resultado. Los completados enlazan con su informe. En cancelaciones, errores y tiempos agotados puedes descargar el XML parcial si Nmap llegó a producir salida y CyberScanner pudo guardarla.
 

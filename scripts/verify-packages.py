@@ -2636,8 +2636,9 @@ def exercise_saved_runs_and_profiles(candidate, root, check_run_list_csv=False):
 
     before = sha256(database)
     with web_session(candidate, data) as request:
-        filtered = command(candidate, *args, "-list-runs", "-run-target", address, "-run-profile", profile_name,
-                           "-run-state", "cancelado", "-run-from", "2024-01-01", "-run-page", "2")
+        list_page = ("-list-runs", "-run-target", address, "-run-profile", profile_name,
+                     "-run-state", "cancelado", "-run-from", "2024-01-01", "-run-page", "2")
+        filtered = command(candidate, *args, *list_page)
         query = urlencode({"objetivo": address, "perfil": profile_name, "estado": "cancelado",
                            "desde": "2024-01-01", "pagina": "2", "formato": "json"})
         require(filtered == request("/escaneos?" + query), "El listado de ejecuciones difiere del navegador.")
@@ -2664,6 +2665,14 @@ def exercise_saved_runs_and_profiles(candidate, root, check_run_list_csv=False):
                     row["tiene_xml_parcial"] == "true" and int(row["bytes_evidencias"]) == job["evidence_bytes"],
                     "El CSV de ejecuciones perdió la duración o las evidencias.")
             command(candidate, *args, "-run-list-csv", status=1)
+            for name, output_flags, content in (("ejecuciones filtradas.json", list_page, filtered),
+                                                ("ejecuciones filtradas.csv", flags, raw),
+                                                ("página de ejecuciones.csv", (*flags, "-run-page", "2"), raw)):
+                path = root / name
+                require(command(candidate, *args, *output_flags, "-run-out", path.name, cwd=root) == b"",
+                        "Guardar las ejecuciones emitió contenido inesperado en terminal.")
+                command(candidate, *args, *output_flags, "-run-out", path, status=1)
+                require(path.read_bytes() == content, "El listado en archivo difiere de terminal o el reintento lo sustituyó.")
 
         archive = root / "evidencias de una ejecución.zip"
         command(candidate, *args, "-export-run-evidence", run_id, "-evidence-out", archive)
@@ -2677,6 +2686,15 @@ def exercise_saved_runs_and_profiles(candidate, root, check_run_list_csv=False):
                     bundle.read("nmap/diagnostico.txt") == (diagnostic + "\n").encode("utf-8"),
                     "El ZIP de ejecución perdió las evidencias disponibles.")
     require(sha256(database) == before, "Consultar las ejecuciones cambió el historial ficticio.")
+    if check_run_list_csv:
+        rejected = root / "ejecuciones que no se guardan.csv"
+        command(candidate, *args, "-run-out", rejected, status=1)
+        with closing(sqlite3.connect(database)) as conn, conn:
+            conn.execute("UPDATE scan_runs SET invocation = 'datos ficticios sin formato JSON' WHERE id = ?", (run_id,))
+        broken = sha256(database)
+        command(candidate, *args, "-list-runs", "-run-list-csv", "-run-out", rejected, status=1)
+        require(not rejected.exists() and not list(root.glob("*.pendiente")) and sha256(database) == broken,
+                "El fallo a mitad de la lectura dejó un CSV parcial o cambió el historial.")
 
 
 def exercise_report_host_terms(candidate, root):

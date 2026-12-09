@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.165 · 2026-12-09
+
+- `-run-out` guarda el listado de ejecuciones en un archivo JSON o CSV nuevo. El CSV se escribe por filas y solo queda disponible si la consulta termina correctamente.
+
 ## v0.1.0-rc.164 · 2026-12-09
 
 - La auditoría web permite reconstruir el índice y sus metadatos cuando todos los XML se pueden verificar y leer. La aplicación comprueba de nuevo las huellas al aplicar la reconstrucción.

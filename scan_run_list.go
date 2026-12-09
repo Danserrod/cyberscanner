@@ -155,8 +155,9 @@ func (filter scanRunFilter) sqlConditions() (string, []any) {
 
 func (store *historyStore) scanRuns(ctx context.Context, filter scanRunFilter, page int) (scanRunList, error) {
 	var jobs []scanJob
-	list, err := store.visitScanRuns(ctx, filter, max(1, page), func(job scanJob) {
+	list, err := store.visitScanRuns(ctx, filter, max(1, page), func(job scanJob) error {
 		jobs = append(jobs, job)
+		return nil
 	})
 	if err != nil {
 		return scanRunList{}, err
@@ -165,7 +166,7 @@ func (store *historyStore) scanRuns(ctx context.Context, filter scanRunFilter, p
 	return list, nil
 }
 
-func (store *historyStore) visitScanRuns(ctx context.Context, filter scanRunFilter, page int, visit func(scanJob)) (scanRunList, error) {
+func (store *historyStore) visitScanRuns(ctx context.Context, filter scanRunFilter, page int, visit func(scanJob) error) (scanRunList, error) {
 	tx, err := store.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return scanRunList{}, err
@@ -201,7 +202,9 @@ func (store *historyStore) visitScanRuns(ctx context.Context, filter scanRunFilt
 		if err != nil {
 			return scanRunList{}, err
 		}
-		visit(job)
+		if err := visit(job); err != nil {
+			return scanRunList{}, err
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return scanRunList{}, err

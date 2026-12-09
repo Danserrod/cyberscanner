@@ -8,7 +8,7 @@ Desde la carpeta del proyecto, con PowerShell 7 y Go instalados, ejecuta:
 go mod verify
 go test ./...
 go vet ./...
-$version = 'v0.1.0-rc.164'
+$version = 'v0.1.0-rc.165'
 pwsh -File ./scripts/package.ps1 -Version $version -OutputDirectory "./dist/paquetes/$version"
 ```
 
@@ -42,7 +42,7 @@ Si el binario viene de una carpeta compartida con VirtualBox, ejecuta las tandas
 Con Python 3.11 o posterior, pasa al verificador la carpeta que contiene ambos ZIP y su manifiesto. Ejecuta el recorrido en cada plataforma de la matriz.
 
 ```sh
-python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.164 --version v0.1.0-rc.164 --previous dist/paquetes/v0.1.0-rc.163 --previous-version v0.1.0-rc.163 --full --source .
+python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.165 --version v0.1.0-rc.165 --previous dist/paquetes/v0.1.0-rc.164 --previous-version v0.1.0-rc.164 --full --source .
 ```
 
 Coteja el candidato con la batería completa mediante `--full`. Las opciones individuales de esta sección permiten repetir una comprobación concreta junto con el recorrido básico. `--source` y la comparación con el paquete anterior necesitan las rutas correspondientes.
@@ -147,7 +147,7 @@ El recorrido de `--retention-suggestion` también coteja el plazo entre Configur
 
 `--report-list-json-file` coteja el listado JSON completo, paginado y filtrado con la salida de terminal. También comprueba la limpieza cuando la lectura de un informe falla.
 
-`--run-list-csv` coteja las ejecuciones filtradas, su duración y sus evidencias entre el CSV del navegador y el de terminal.
+`--run-list-csv` coteja las ejecuciones filtradas, su duración y sus evidencias entre el navegador, la terminal y los archivos guardados. Introduce un fallo de lectura ficticio y comprueba la retirada del archivo temporal.
 
 `--save-recovery` guarda y reabre una copia tras reiniciar. `--export-recovery` añade la descarga ZIP de esa copia, con una prueba de cambios pendientes de incorporar al archivo principal pero ya confirmados en el WAL de SQLite.
 
