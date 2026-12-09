@@ -8,7 +8,7 @@ Desde la carpeta del proyecto, con PowerShell 7 y Go instalados, ejecuta:
 go mod verify
 go test ./...
 go vet ./...
-$version = 'v0.1.0-rc.160'
+$version = 'v0.1.0-rc.161'
 pwsh -File ./scripts/package.ps1 -Version $version -OutputDirectory "./dist/paquetes/$version"
 ```
 
@@ -42,7 +42,7 @@ Si el binario viene de una carpeta compartida con VirtualBox, ejecuta las tandas
 Con Python 3.11 o posterior, pasa al verificador la carpeta que contiene ambos ZIP y su manifiesto. Ejecuta el recorrido en cada plataforma de la matriz.
 
 ```sh
-python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.160 --version v0.1.0-rc.160 --previous dist/paquetes/v0.1.0-rc.159 --previous-version v0.1.0-rc.159 --full --source .
+python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.161 --version v0.1.0-rc.161 --previous dist/paquetes/v0.1.0-rc.160 --previous-version v0.1.0-rc.160 --full --source .
 ```
 
 Coteja el candidato con la batería completa mediante `--full`. Las opciones individuales de esta sección permiten repetir una comprobación concreta junto con el recorrido básico. `--source` y la comparación con el paquete anterior necesitan las rutas correspondientes.
@@ -120,6 +120,8 @@ El recorrido de `--retention-suggestion` también coteja el plazo entre Configur
 `--host-index-audit` verifica los recuentos y el archivo JSON de la auditoría del seguimiento, con y sin diferencias en los términos de prueba.
 
 `--host-index-xml-audit` distingue cambios del índice y los metadatos de las evidencias XML que no se pueden usar como referencia. Comprueba el límite de detalle y coteja el acta después de reconstruir.
+
+`--host-index-xml-web` coteja el acta de esa auditoría con la terminal y comprueba la referencia del formulario y sus enlaces a los informes.
 
 `--host-index-rebuild` reconstruye los términos de seguimiento, repite el comando y comprueba la reversión de todos los cambios al encontrar metadatos ilegibles.
 

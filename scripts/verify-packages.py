@@ -911,7 +911,7 @@ def exercise_host_index_audit(candidate, root, check_rebuild=False, check_from_x
         require(sha256(database) == blocked, "Una huella distinta dejó cambios parciales en el índice o en sus metadatos.")
 
 
-def exercise_host_index_xml_audit(candidate, root):
+def exercise_host_index_xml_audit(candidate, root, check_web=False):
     data = root / "historial para cotejar el índice con XML"
     args = ("-data-dir", data)
     sample = candidate.parent / EXAMPLES[0]
@@ -957,6 +957,23 @@ def exercise_host_index_xml_audit(candidate, root):
     require(limited == dict(audit, issues=audit["issues"][:2], omitted_issues=5) and sha256(database) == original,
             "El límite cambió los totales o la auditoría modificó el historial.")
     command(candidate, *flags, "-audit-host-index", status=1)
+    if check_web:
+        route = "/historial/copia/revisar-indice"
+        with web_session(candidate, data) as request:
+            form = {"csrf": read_csrf(request("/historial/copia"))}
+            view = request(route, form=form, status=422)
+            require(b'name="referencia" value="xml"' in view and b"XML originales</h3>" not in view,
+                    "La auditoría inicial no permite cambiar de referencia.")
+            proof = dict(form, referencia="xml")
+            request(route, form=dict(proof, csrf="incorrecto"), status=403)
+            request(route, form=dict(proof, referencia="otra"), status=400)
+            deep = request(route, form=proof, status=422)
+            require(b"XML verificados y le" in deep and b"Informes con metadatos distintos</dt><dd>2</dd>" in deep and
+                    b"XML con huella distinta" in deep and f'href="/informes/{coupled}/evidencias"'.encode() in deep and
+                    b'type="hidden" name="referencia" value="xml"' in deep,
+                    "El resultado web perdió el estado de los XML, los enlaces o la referencia del acta.")
+            require(request(route + "?formato=json", form=proof) == full, "El acta de cotejo web difiere de terminal.")
+        require(sha256(database) == original, "La auditoría web cambió el historial.")
 
     clean = sample.read_bytes()
     with closing(sqlite3.connect(database)) as conn, conn:
@@ -2659,6 +2676,7 @@ def main():
         "report-list-json-file": "cotejar la lista JSON completa, paginada o filtrada guardada en disco",
         "host-index-audit": "contar los términos de seguimiento ausentes, adicionales y sin informe",
         "host-index-xml-audit": "cotejar el índice y los metadatos con el XML original verificado",
+        "host-index-xml-web": "cotejar la auditoría desde XML entre la interfaz y la terminal",
         "host-index-rebuild": "reconstruir el índice completo y comprobar una reversión de la transacción",
         "host-index-rebuild-from-xml": "restaurar también los metadatos del seguimiento desde los XML verificados",
         "host-index-web": "comprobar la auditoría web del índice y cotejar su descarga JSON",
@@ -2746,8 +2764,8 @@ def main():
             if args.host_index_audit or args.host_index_rebuild or args.host_index_rebuild_from_xml or args.host_index_web:
                 exercise_host_index_audit(candidate, root, args.host_index_rebuild or args.host_index_rebuild_from_xml,
                                           args.host_index_rebuild_from_xml, args.host_index_web)
-            if args.host_index_xml_audit:
-                exercise_host_index_xml_audit(candidate, root)
+            if args.host_index_xml_audit or args.host_index_xml_web:
+                exercise_host_index_xml_audit(candidate, root, check_web=args.host_index_xml_web)
             if args.backup_host_index:
                 exercise_backup_host_index(candidate, root)
             if args.recovery_host_index:
@@ -2837,7 +2855,8 @@ def main():
                       "archivos_originales_y_comparacion_guardados": args.report_original_files,
                       "lista_json_de_informes_guardada": args.report_list_json_file,
                       "auditoria_de_terminos_de_equipos": args.host_index_audit or args.host_index_rebuild or args.host_index_rebuild_from_xml or args.host_index_web,
-                      "auditoria_del_indice_desde_xml_verificado": args.host_index_xml_audit,
+                      "auditoria_del_indice_desde_xml_verificado": args.host_index_xml_audit or args.host_index_xml_web,
+                      "auditoria_web_del_indice_desde_xml": args.host_index_xml_web,
                       "auditoria_web_del_indice_de_equipos": args.host_index_web,
                       "auditoria_del_indice_de_una_copia": args.backup_host_index,
                       "auditoria_del_indice_al_recuperar": args.recovery_host_index,

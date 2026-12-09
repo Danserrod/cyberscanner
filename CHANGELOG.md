@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.161 · 2026-12-09
+
+- La auditoría del seguimiento en la interfaz compara el índice con los XML originales verificados cuando se elige esa referencia. La descarga JSON conserva los recuentos y los informes afectados.
+
 ## v0.1.0-rc.160 · 2026-12-09
 
 - `-audit-host-index-from-xml` coteja el índice y los metadatos de seguimiento con los XML originales tras verificar sus huellas. El acta distingue las diferencias del índice de las evidencias que no se pudieron comprobar.

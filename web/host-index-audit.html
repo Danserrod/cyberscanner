@@ -22,23 +22,37 @@
         <div><dt>Términos adicionales</dt><dd>{{.ExtraTerms}}</dd></div>
         <div><dt>Términos sin informe</dt><dd>{{.OrphanTerms}}</dd></div>
       </dl>
+      {{with .XML}}
+      <h3>XML originales</h3>
+      <dl class="metadata">
+        <div><dt>XML verificados y leídos</dt><dd>{{.Verified}}</dd></div>
+        <div><dt>Informes con metadatos distintos</dt><dd>{{.MetadataChanged}}</dd></div>
+        <div><dt>XML ausentes</dt><dd>{{.Missing}}</dd></div>
+        <div><dt>XML sin huella registrada</dt><dd>{{.Unrecorded}}</dd></div>
+        <div><dt>XML con huella distinta</dt><dd>{{.Changed}}</dd></div>
+        <div><dt>XML ilegibles</dt><dd>{{.Invalid}}</dd></div>
+        <div><dt>XML por encima del límite</dt><dd>{{.OverLimit}}</dd></div>
+      </dl>
+      {{end}}
       {{if .HasIssues}}
       {{if .Issues}}
       <ul class="address-list">
         {{range .Issues}}
-        <li><a href="{{.ReportURL}}"><code>{{.ReportID}}</code></a> · {{.MissingTerms}} ausentes · {{.ExtraTerms}} adicionales</li>
+        <li><a href="{{.ReportURL}}"><code>{{.ReportID}}</code></a>{{if .MetadataChanged}} · Metadatos distintos{{end}}{{if .XMLProblem}} · {{.XMLProblemLabel}}{{else}} · {{.MissingTerms}} ausentes · {{.ExtraTerms}} adicionales{{end}}</li>
         {{end}}
       </ul>
       {{end}}
-      {{if .OmittedIssues}}<p class="hint">Se omiten {{.OmittedIssues}} informes del listado. Usa <code>-audit-host-index</code> para consultar todos.</p>{{end}}
+      {{if .OmittedIssues}}<p class="hint">Se omiten {{.OmittedIssues}} informes del listado. Usa <code>{{if .XML}}-audit-host-index-from-xml{{else}}-audit-host-index{{end}}</code> para consultar todos.</p>{{end}}
       {{else if .ReportsChecked}}
-      <p>Los términos del índice coinciden con los metadatos de los informes.</p>
+      <p>{{if .XML}}El índice y los metadatos coinciden con los XML verificados.{{else}}Los términos del índice coinciden con los metadatos de los informes.{{end}}</p>
       {{else}}
       <p>El historial no contiene informes para comprobar.</p>
       {{end}}
       <form class="actions" action="/historial/copia/revisar-indice?formato=json" method="post">
         <input type="hidden" name="csrf" value="{{.CSRF}}">
+        {{if .XML}}<input type="hidden" name="referencia" value="xml">{{end}}
         <button class="secondary" type="submit">Descargar auditoría en JSON</button>
+        {{if not .XML}}<button class="secondary" type="submit" formaction="/historial/copia/revisar-indice" name="referencia" value="xml">Cotejar con los XML originales</button>{{end}}
       </form>
     </section>
   </main>

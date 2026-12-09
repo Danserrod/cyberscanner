@@ -218,6 +218,8 @@ Un puerto que no aparece individualmente puede estar agrupado por Nmap o fuera d
 
 `-audit-host-index-from-xml` usa el XML original verificado para cotejar también los metadatos guardados. El acta identifica los informes cuyos XML faltan, carecen de huella, fueron modificados, son ilegibles o exceden el límite de lectura. Los términos se comparan solo cuando el XML supera la comprobación. Puedes usar `-audit-limit` y `-audit-out` con las dos auditorías.
 
+En la interfaz, abre **Comprobar el índice de equipos** desde Uso del historial y elige **Cotejar con los XML originales**. Puedes descargar el acta JSON de esa comprobación desde el resultado.
+
 En **Copia del historial → Uso del historial actual → Comprobar el índice de equipos**, puedes consultar los mismos totales y abrir los informes con diferencias. La descarga web incluye el detalle de los primeros 100 informes afectados. Los totales cubren todo el historial.
 
 `-rebuild-host-index` reconstruye los términos a partir de los metadatos guardados en el historial abierto. La operación usa una sola transacción SQLite y conserva los informes y sus evidencias. La terminal indica cuántos informes y términos se reconstruyeron.
