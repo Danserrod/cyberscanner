@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.143 · 2026-12-09
+
+- `-rebuild-host-index` reconstruye en una transacción los términos del seguimiento a partir de los metadatos guardados y devuelve los recuentos en JSON.
+
 ## v0.1.0-rc.142 · 2026-12-09
 
 - `-audit-host-index` comprueba los términos del seguimiento de equipos y registra en JSON los que faltan, sobran o hacen referencia a informes ausentes. La auditoría conserva los totales cuando se limita el detalle.

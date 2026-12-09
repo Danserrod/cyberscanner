@@ -770,7 +770,7 @@ def exercise_report_list_file(candidate, root):
             "Una fecha no legible dejó un listado a medio escribir.")
 
 
-def exercise_host_index_audit(candidate, root):
+def exercise_host_index_audit(candidate, root, check_rebuild=False):
     data = root / "historial para auditar el índice"
     args = ("-data-dir", data)
     inputs = tuple(value for name in EXAMPLES for value in ("-import-xml", candidate.parent / name))
@@ -783,6 +783,7 @@ def exercise_host_index_audit(candidate, root):
     database = data / "historial.db"
     evidence_before = command(candidate, *args, "-audit-history")
     with closing(sqlite3.connect(database)) as conn, conn:
+        expected_terms = conn.execute("SELECT report_id, term FROM report_host_terms ORDER BY report_id, term").fetchall()
         term, = conn.execute("SELECT term FROM report_host_terms WHERE report_id = ? ORDER BY term LIMIT 1", (missing,)).fetchone()
         conn.execute("DELETE FROM report_host_terms WHERE term = ? AND report_id = ?", (term, missing))
         conn.execute("INSERT INTO report_host_terms(term, report_id) VALUES (?, ?)", ("nombre-ficticio.example.test", extra))
@@ -804,6 +805,30 @@ def exercise_host_index_audit(candidate, root):
     command(candidate, *flags, "-audit-history", status=1)
     require(sha256(database) == altered and command(candidate, *args, "-audit-history") == evidence_before,
             "Auditar el índice cambió el historial o sus evidencias.")
+    if check_rebuild:
+        rebuild = (*args, "-rebuild-host-index")
+        absent = root / "historial ausente para reconstruir"
+        command(candidate, "-data-dir", absent, "-rebuild-host-index", status=1)
+        require(not absent.exists(), "Reconstruir el índice creó un historial que faltaba.")
+        with closing(sqlite3.connect(database)) as conn, conn:
+            cached, = conn.execute("SELECT host_search FROM imports WHERE id = ?", (extra,)).fetchone()
+            conn.execute("UPDATE imports SET host_search = ? WHERE id = ?", (b"\xff", extra))
+        blocked = sha256(database)
+        command(candidate, *rebuild, status=1)
+        require(sha256(database) == blocked, "Un fallo en la reconstrucción aplicó cambios parciales.")
+        with closing(sqlite3.connect(database)) as conn, conn:
+            conn.execute("UPDATE imports SET host_search = ? WHERE id = ?", (cached, extra))
+        require(json.loads(command(candidate, *args, "-audit-host-index", status=1)) == complete,
+                "El intento anterior modificó los términos del índice.")
+        expected = {"schema_version": 1, "reports_indexed": 2, "terms_indexed": len(expected_terms)}
+        for _ in range(2):
+            require(json.loads(command(candidate, *rebuild)) == expected, "La reconstrucción perdió los recuentos del índice.")
+            with closing(sqlite3.connect(database)) as conn:
+                terms = conn.execute("SELECT report_id, term FROM report_host_terms ORDER BY report_id, term").fetchall()
+            require(terms == expected_terms, "La reconstrucción cambió los términos válidos.")
+        require(json.loads(command(candidate, *args, "-audit-host-index")) == pristine and
+                command(candidate, *args, "-audit-history") == evidence_before,
+                "Reconstruir no dejó un índice coherente o cambió las evidencias.")
 
 
 def exercise_candidate(candidate, root, backup_zip=None, check_inventory_csv=False, check_comparison_csv=False,
@@ -2105,6 +2130,7 @@ def main():
         "report-original-files": "cotejar el XML, el HTML y la comparación JSON guardados desde terminal",
         "report-list-json-file": "cotejar la lista JSON completa, paginada o filtrada guardada en disco",
         "host-index-audit": "contar los términos de seguimiento ausentes, adicionales y sin informe",
+        "host-index-rebuild": "reconstruir el índice completo y comprobar una reversión de la transacción",
         "report-host-terms": "comprobar la búsqueda indexada y su conservación en copias selectivas",
         "report-list-csv": "cotejar el CSV de informes filtrados entre navegador, terminal y archivo",
         "run-list-csv": "cotejar el CSV de ejecuciones filtradas entre navegador y terminal",
@@ -2178,8 +2204,8 @@ def main():
                 exercise_report_file_exports(candidate, root)
             if args.report_list_json_file:
                 exercise_report_list_file(candidate, root)
-            if args.host_index_audit:
-                exercise_host_index_audit(candidate, root)
+            if args.host_index_audit or args.host_index_rebuild:
+                exercise_host_index_audit(candidate, root, args.host_index_rebuild)
             exercise_candidate(candidate, root, backup_zip, args.inventory_csv, args.comparison_csv, args.host_csv,
                                args.report_list_csv, args.audit_csv, args.retention_zip_cli)
             if backup_zip in ("direct", "browser"):
@@ -2256,7 +2282,8 @@ def main():
                       "registro_de_copias_externas_desde_terminal": args.save_recovery_cli,
                       "archivos_originales_y_comparacion_guardados": args.report_original_files,
                       "lista_json_de_informes_guardada": args.report_list_json_file,
-                      "auditoria_de_terminos_de_equipos": args.host_index_audit,
+                      "auditoria_de_terminos_de_equipos": args.host_index_audit or args.host_index_rebuild,
+                      "reconstruccion_transaccional_de_terminos": args.host_index_rebuild,
                       "perfil_web_y_terminal_coinciden": True, "lista_y_zip_de_ejecuciones_coinciden": True,
                       "retirada_manual": args.retention_removal or args.retention_protection or args.retention_revisions or args.retention_saved_copy,
                       "retirada_rechaza_huella_cambiada": args.retention_revisions,

@@ -204,6 +204,8 @@ Un puerto que no aparece individualmente puede estar agrupado por Nmap o fuera d
 
 `-audit-host-index` comprueba en modo de lectura que los términos del seguimiento de equipos coincidan con los metadatos de los informes. Informa en JSON de términos ausentes, adicionales y asociados a informes que faltan. Devuelve un estado de error si encuentra diferencias y admite `-audit-limit` y `-audit-out`.
 
+`-rebuild-host-index` reconstruye los términos a partir de los metadatos guardados en el historial abierto. La operación usa una sola transacción SQLite y conserva los informes y sus evidencias. La terminal indica cuántos informes y términos se reconstruyeron.
+
 ## Comparar dos informes
 
 En **Historial**, abre **Comparar informes**, elige un informe base y otro para comparar y pulsa **Comparar**. Puedes usar los mismos términos de búsqueda del historial y recorrer las páginas sin perder la selección. La vista muestra diferencias en puertos abiertos, cambios en los datos de servicio, certificados TLS distintos y direcciones presentes en un solo informe. Se puede usar con informes de escaneos e importaciones anteriores. La comparación y el seguimiento por IP muestran un cambio de certificado cuando dos huellas SHA-256 son distintas en el mismo puerto TCP abierto en ambos informes. Si falta una huella, esa pareja queda fuera de la comparación de certificados.

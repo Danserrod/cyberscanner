@@ -28,6 +28,7 @@ func main() {
 	dataDir := flag.String("data-dir", "", "carpeta del historial (por defecto, datos locales del usuario)")
 	auditHistory := flag.Bool("audit-history", false, "verificar las huellas de las evidencias del historial en JSON")
 	auditHostIndex := flag.Bool("audit-host-index", false, "comprobar la coherencia de los términos del seguimiento de equipos")
+	rebuildIndex := flag.Bool("rebuild-host-index", false, "reconstruir el índice del seguimiento a partir de los metadatos guardados")
 	historyStorage := flag.Bool("history-storage", false, "consultar el tamaño de los archivos SQLite y las evidencias guardadas en JSON")
 	auditCSV := flag.Bool("audit-csv", false, "exportar el resultado de -audit-history en CSV")
 	auditOut := flag.String("audit-out", "", "archivo nuevo para -audit-history o -audit-host-index")
@@ -171,7 +172,7 @@ func main() {
 		hostHistoryRequested, profilesRequested, retentionRequested, runsRequested, evidenceRequested, queriesRequested, len(imports) != 0,
 		*auditHistory, *backupDir != "", *backupZip != "", *saveLocalBackup, *verifyBackup != "", *restore != "",
 		*listRecoveries, *verifyRecovery != "", *exportRecovery != "", *listRetentionHolds,
-		*historyStorage, *saveRecovery != "", *auditHostIndex,
+		*historyStorage, *saveRecovery != "", *auditHostIndex, *rebuildIndex,
 	} {
 		if requested {
 			operations++
@@ -183,7 +184,7 @@ func main() {
 	needsDataDir := hostHistoryRequested || profilesRequested || retentionRequested || runsRequested || evidenceOptions.exports() ||
 		queriesRequested || len(imports) != 0 || *auditHistory || *backupDir != "" || *backupZip != "" || *saveLocalBackup ||
 		*listRecoveries || *verifyRecovery != "" || *exportRecovery != "" || *listRetentionHolds || *historyStorage ||
-		*saveRecovery != "" || *auditHostIndex
+		*saveRecovery != "" || *auditHostIndex || *rebuildIndex
 	if needsDataDir && *dataDir == "" {
 		*dataDir, err = defaultDataDir()
 		if err != nil {
@@ -365,6 +366,16 @@ func main() {
 		}
 		if report.hasIssues() {
 			os.Exit(1)
+		}
+		return
+	}
+	if *rebuildIndex {
+		report, err := rebuildHostIndex(ctx, *dataDir)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if err := writeCLIJSON(ctx, os.Stdout, "", report); err != nil {
+			log.Fatal(err)
 		}
 		return
 	}
