@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.120 · 2026-12-09
+
+- Puedes anotar el motivo de una protección de caducidad guardada. El motivo se conserva al respaldar el historial y figura en el JSON de protecciones.
+
 ## v0.1.0-rc.119 · 2026-12-09
 
 - La auditoría lee las evidencias pequeñas junto con sus huellas guardadas. Las evidencias grandes se siguen leyendo por fragmentos para acotar la memoria.

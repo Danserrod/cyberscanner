@@ -13,7 +13,7 @@ import (
 )
 
 const dateLayout = "02/01/2006 · 15:04:05 UTC"
-const historySchemaVersion = 18
+const historySchemaVersion = 19
 const historyFilename = "historial.db"
 
 type historyStore struct {
@@ -261,6 +261,11 @@ func migrateHistory(ctx context.Context, db *sql.DB) error {
 		fallthrough
 	case 17:
 		if err := migrateReportHostTerms(ctx, tx); err != nil {
+			return err
+		}
+		fallthrough
+	case 18:
+		if err := migrateRetentionHoldReasons(ctx, tx); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", historySchemaVersion)); err != nil {

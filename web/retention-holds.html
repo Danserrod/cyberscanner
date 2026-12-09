@@ -20,6 +20,8 @@
       <p>La caducidad conserva estos registros y sus evidencias vinculadas hasta que quites la protección.</p>
       {{if .Saved}}<p class="notice" role="status">Protección guardada.</p>{{end}}
       {{if .Released}}<p class="notice" role="status">Protección quitada. El registro sigue en el historial.</p>{{end}}
+      {{if .ReasonSaved}}<p class="notice" role="status">Motivo guardado.</p>{{end}}
+      {{if .ReasonError}}<p class="error" role="alert">{{.ReasonError}}</p>{{end}}
       <details class="scan-parameters">
         <summary>Añadir protección por identificador</summary>
         <form class="actions" action="/historial/copia/protecciones" method="post">
@@ -46,6 +48,21 @@
               </th>
               <td>{{.Date}}</td>
               <td>
+                {{if .Reason}}<p>{{.Reason}}</p>{{end}}
+                <details id="motivo-{{.Kind}}-{{.ID}}">
+                  <summary>Editar motivo</summary>
+                  <form action="/historial/copia/protecciones/motivo" method="post">
+                    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                    <input type="hidden" name="id" value="{{.ID}}">
+                    <input type="hidden" name="tipo" value="{{.Kind}}">
+                    <input type="hidden" name="pagina" value="{{$.Page}}">
+                    <input type="hidden" name="desde" value="{{.ProtectedAt.UnixMilli}}">
+                    <input type="hidden" name="anterior" value="{{.Reason}}">
+                    <label for="entrada-motivo-{{.Kind}}-{{.ID}}">Motivo de la protección</label>
+                    <input id="entrada-motivo-{{.Kind}}-{{.ID}}" name="motivo" type="text" maxlength="{{$.MaxReason}}" value="{{.Reason}}">
+                    <button class="secondary" type="submit">Guardar motivo</button>
+                  </form>
+                </details>
                 <form action="/historial/copia/protecciones" method="post">
                   <input type="hidden" name="csrf" value="{{$.CSRF}}">
                   <input type="hidden" name="id" value="{{.ID}}">

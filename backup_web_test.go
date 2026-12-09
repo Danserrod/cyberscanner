@@ -565,11 +565,16 @@ func TestRestoreBackupsFromEarlierSchemas(t *testing.T) {
 			if schema < 15 {
 				dropHistoryIndexes(t, source.db)
 			}
-			changes := `DROP TABLE report_host_terms;`
+			var changes string
+			if schema < 18 {
+				changes += `DROP TABLE report_host_terms;`
+			}
 			if schema < 17 {
 				changes += `DROP TABLE retention_holds;`
 			} else if err := source.changeRetentionHold(ctx, reportID, "informe", true); err != nil {
 				t.Fatal(err)
+			} else {
+				changes += `ALTER TABLE retention_holds DROP COLUMN reason;`
 			}
 			if schema < 14 {
 				changes += `ALTER TABLE scan_profiles DROP COLUMN edit_revision; ALTER TABLE scan_profiles DROP COLUMN modified_at;`
@@ -622,7 +627,7 @@ func TestRestoreBackupsFromEarlierSchemas(t *testing.T) {
 			}
 			if schema >= 17 {
 				holds, err := restored.retentionHolds(ctx, 1)
-				if err != nil || len(holds.Entries) != 1 || holds.Entries[0].ID != reportID {
+				if err != nil || len(holds.Entries) != 1 || holds.Entries[0].ID != reportID || holds.Entries[0].Reason != "" {
 					t.Fatalf("la migración eliminó una protección: %+v (%v)", holds, err)
 				}
 			}
@@ -861,8 +866,12 @@ func TestBackupVerificationAndRestoreRejectLiveWAL(t *testing.T) {
 	if err := history.db.QueryRowContext(ctx, "PRAGMA journal_mode=WAL").Scan(&mode); err != nil || mode != "wal" {
 		t.Fatalf("activar WAL de prueba: %q (%v)", mode, err)
 	}
-	if _, err := history.db.ExecContext(ctx, "PRAGMA wal_autocheckpoint=0; PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
+	if _, err := history.db.ExecContext(ctx, "PRAGMA wal_autocheckpoint=0"); err != nil {
 		t.Fatal(err)
+	}
+	var busy, frames, checkpointed int
+	if err := history.db.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &frames, &checkpointed); err != nil || busy != 0 {
+		t.Fatalf("vaciar el WAL de prueba: ocupado=%d, páginas=%d/%d (%v)", busy, checkpointed, frames, err)
 	}
 	blank, err := verifyHistoryBackupFile(ctx, history.path, "", true)
 	if err != nil || blank.Reports != 1 {

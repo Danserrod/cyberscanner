@@ -19,6 +19,11 @@ Actualizado el 9 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.120
+
+- El esquema 19 conserva un motivo opcional para cada protección. La edición comprueba el motivo anterior y la fecha en que se guardó la protección para detectar formularios antiguos.
+- Pasaron seis tandas en Windows y Kali, con 108 y 107 pruebas por tanda. Se comprobaron la edición simultánea, el texto con tildes y la recuperación del motivo. La migración añade una columna y pasó ocho repeticiones adicionales de la prueba de WAL que había fallado con la reconstrucción de tabla. Se reprodujeron ambos ZIP y el manifiesto con caché vacía.
+
 ### Candidato local rc.119
 
 - La auditoría lee las evidencias pequeñas junto con las huellas y prepara una vez la consulta de los fragmentos. En 30.000 informes ficticios con tres estados de verificación, el JSON coincidió byte a byte. La mediana pasó de 947 a 246 ms en Windows y de 3.076 a 752 ms en Kali.

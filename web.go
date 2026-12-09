@@ -99,6 +99,7 @@ func (a *app) handler() http.Handler {
 	routes.HandleFunc("GET "+retentionHoldsPath, a.withSession(a.viewRetentionHolds))
 	routes.HandleFunc("GET "+retentionHoldsPath+".json", a.withSession(a.downloadRetentionHolds))
 	routes.HandleFunc("POST "+retentionHoldsPath, a.withSession(a.changeRetentionHold))
+	routes.HandleFunc("POST "+retentionHoldsPath+"/motivo", a.withSession(a.editRetentionHoldReason))
 	routes.HandleFunc("GET "+retentionRemovalPath, a.withSession(a.reviewRetentionRemoval))
 	routes.HandleFunc("POST "+retentionRemovalPath, a.withSession(a.confirmRetentionRemoval))
 	routes.HandleFunc("GET /historial/equipo", a.withSession(a.viewHostHistory))

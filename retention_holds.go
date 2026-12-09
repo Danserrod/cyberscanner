@@ -13,12 +13,22 @@ import (
 
 const retentionHoldsPath = "/historial/copia/protecciones"
 
-const createRetentionHoldsSQL = `CREATE TABLE retention_holds (
+const retentionHoldColumns = `CREATE TABLE retention_holds (
 	report_id TEXT UNIQUE REFERENCES imports(id) ON DELETE CASCADE,
 	run_id TEXT UNIQUE REFERENCES scan_runs(id) ON DELETE CASCADE,
-	protected_at INTEGER NOT NULL CHECK (typeof(protected_at) = 'integer'),
+	protected_at INTEGER NOT NULL CHECK (typeof(protected_at) = 'integer')`
+const retentionHoldConstraint = `,
 	CHECK ((report_id IS NULL) <> (run_id IS NULL))
 )`
+const retentionHoldReasonColumn = `reason TEXT NOT NULL DEFAULT '' CHECK (typeof(reason) = 'text' AND length(reason) <= 240)`
+
+const createRetentionHoldsSQL = retentionHoldColumns + retentionHoldConstraint
+const createRetentionHoldsWithReasonSQL = retentionHoldColumns + ", " + retentionHoldReasonColumn + retentionHoldConstraint
+
+func migrateRetentionHoldReasons(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, "ALTER TABLE retention_holds ADD COLUMN "+retentionHoldReasonColumn)
+	return err
+}
 
 var errUnknownRetentionHold = errors.New("Ese registro ya no está en el historial.")
 
@@ -27,16 +37,19 @@ type retentionHold struct {
 	Name        string    `json:"name"`
 	Kind        string    `json:"kind"`
 	ProtectedAt time.Time `json:"protected_at_utc"`
+	Reason      string    `json:"reason,omitempty"`
 }
 
 func (entry retentionHold) Date() string { return entry.ProtectedAt.Format(dateLayout) }
 
 type retentionHoldsPage struct {
-	CSRF, Error        string
-	Saved, Released    bool
-	Page, Pages, Total int
-	Previous, Next     string
-	Entries            []retentionHold
+	CSRF, Error, ReasonError string
+	Saved, Released          bool
+	ReasonSaved              bool
+	Page, Pages, Total       int
+	MaxReason                int
+	Previous, Next           string
+	Entries                  []retentionHold
 }
 
 type retentionHoldControl struct {
@@ -66,14 +79,20 @@ func (a *app) retentionHoldControl(ctx context.Context, id, kind string) (retent
 	return view, err
 }
 
-func (store *historyStore) changeRetentionHold(ctx context.Context, id, kind string, keep bool) error {
-	var column, table string
+func retentionHoldReference(kind string) (column, table string) {
 	switch kind {
 	case "informe":
-		column, table = "report_id", "imports"
+		return "report_id", "imports"
 	case "ejecucion":
-		column, table = "run_id", "scan_runs"
+		return "run_id", "scan_runs"
 	default:
+		return "", ""
+	}
+}
+
+func (store *historyStore) changeRetentionHold(ctx context.Context, id, kind string, keep bool) error {
+	column, table := retentionHoldReference(kind)
+	if column == "" {
 		return errUnknownRetentionHold
 	}
 	if !keep {
@@ -114,7 +133,7 @@ func readRetentionHolds(ctx context.Context, db interface {
 }, limit, offset int) ([]retentionHold, error) {
 	rows, err := db.QueryContext(ctx, `SELECT coalesce(holds.report_id, holds.run_id) AS id,
 		coalesce(imports.source, scan_runs.target), CASE WHEN holds.report_id IS NULL THEN 'ejecucion' ELSE 'informe' END AS kind,
-		holds.protected_at FROM retention_holds AS holds
+		holds.protected_at, holds.reason FROM retention_holds AS holds
 		LEFT JOIN imports ON imports.id = holds.report_id LEFT JOIN scan_runs ON scan_runs.id = holds.run_id
 		ORDER BY holds.protected_at DESC, kind, id LIMIT ? OFFSET ?`, limit, offset)
 	if err != nil {
@@ -125,7 +144,7 @@ func readRetentionHolds(ctx context.Context, db interface {
 	for rows.Next() {
 		var entry retentionHold
 		var stamp int64
-		if err := rows.Scan(&entry.ID, &entry.Name, &entry.Kind, &stamp); err != nil {
+		if err := rows.Scan(&entry.ID, &entry.Name, &entry.Kind, &stamp, &entry.Reason); err != nil {
 			return nil, err
 		}
 		entry.ProtectedAt = time.UnixMilli(stamp).UTC()
@@ -161,27 +180,34 @@ func (a *app) downloadRetentionHolds(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *app) viewRetentionHolds(w http.ResponseWriter, r *http.Request) {
-	query := r.URL.Query()
-	page, err := readHistoryPage(query.Get("pagina"))
+	page, err := readHistoryPage(r.URL.Query().Get("pagina"))
 	if err != nil {
 		renderPage(w, http.StatusBadRequest, "retention-holds.html", retentionHoldsPage{Error: err.Error()})
 		return
 	}
+	a.renderRetentionHolds(w, r, http.StatusOK, page, "")
+}
+
+func (a *app) renderRetentionHolds(w http.ResponseWriter, r *http.Request, status, page int, reasonError string) {
 	view, err := a.history.retentionHolds(r.Context(), page)
 	if err != nil {
 		serverError(w, err)
 		return
 	}
 	view.CSRF = a.csrfKey
+	view.MaxReason = maxRetentionHoldReason
+	view.ReasonError = reasonError
+	query := r.URL.Query()
 	view.Saved = query.Get("guardada") == "1"
 	view.Released = query.Get("retirada") == "1"
+	view.ReasonSaved = query.Get("motivo") == "guardado"
 	if view.Page > 1 {
 		view.Previous = retentionHoldsPath + "?pagina=" + strconv.Itoa(view.Page-1)
 	}
 	if view.Page < view.Pages {
 		view.Next = retentionHoldsPath + "?pagina=" + strconv.Itoa(view.Page+1)
 	}
-	renderPage(w, http.StatusOK, "retention-holds.html", view)
+	renderPage(w, status, "retention-holds.html", view)
 }
 
 func (a *app) changeRetentionHold(w http.ResponseWriter, r *http.Request) {

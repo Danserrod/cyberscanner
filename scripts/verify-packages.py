@@ -1223,7 +1223,7 @@ def exercise_save_retention_in_history_volume(candidate, root):
             "Guardar la copia perdió una evidencia o modificó el historial de origen.")
 
 
-def exercise_retention_holds(candidate, root, details_view=False, export=False):
+def exercise_retention_holds(candidate, root, details_view=False, export=False, reasons=False):
     root.mkdir()
     data = root / "historial para protección guardada"
     report, other = (candidate.parent / name for name in EXAMPLES)
@@ -1261,6 +1261,21 @@ def exercise_retention_holds(candidate, root, details_view=False, export=False):
         require([entry["id"] for entry in json.loads(request(listing))["entries"]] == [available],
                 "La caducidad incluyó el informe o las ejecuciones vinculadas a la protección.")
         require(runs[0].encode() in request(holds), "La protección no figura en su lista.")
+        if reasons:
+            page = request(holds)
+            route = holds + "/motivo"
+            require(route.encode() in page, "Falta el formulario del motivo de la protección.")
+            stamp = re.search(rb'name="desde" value="([0-9]+)"', page).group(1).decode()
+            note = "Revisión <Diciembre> & auditoría"
+            reason_form = {"csrf": read_csrf(page), "id": runs[0], "tipo": "ejecucion", "desde": stamp,
+                           "anterior": "", "motivo": note, "pagina": "1"}
+            request(route, form=dict(reason_form, csrf="incorrecto"), status=403)
+            request(route, form=dict(reason_form, motivo="á" * 241), status=422)
+            request(route, form=dict(reason_form, desde=str(int(stamp) - 1)), status=409)
+            result = request(route, form=reason_form)
+            require(b"Motivo guardado." in result and b"&lt;Diciembre&gt; &amp;" in result and note.encode() not in result,
+                    "La interfaz no confirmó el motivo o lo mostró como marcado HTML.")
+            request(route, form=dict(reason_form, motivo="Formulario obsoleto"), status=409)
         if details_view:
             evidence_route = f"/informes/{held}/evidencias"
             inherited = b"Protecci\xc3\xb3n aplicada por un registro vinculado."
@@ -1283,6 +1298,8 @@ def exercise_retention_holds(candidate, root, details_view=False, export=False):
             require(document["schema_version"] == 1 and document["total"] == 1 and
                     stored["id"] == runs[0] and stored["kind"] == "ejecucion" and stored["protected_at_utc"].endswith("Z"),
                     "Al listado le faltan datos de la protección.")
+            if reasons:
+                require(stored.get("reason") == note, "El JSON de protecciones perdió el motivo guardado.")
             require(before == sha256(database), "Listar las protecciones alteró el historial.")
         backup.write_bytes(request(base, form={"csrf": form["csrf"], "formato": "zip"}))
     with web_session(candidate, data) as request:
@@ -1291,9 +1308,18 @@ def exercise_retention_holds(candidate, root, details_view=False, export=False):
     command(candidate, "-restore", backup, "-restore-only", "-data-dir", prepared, "-backup-evidence")
     details = json.loads(command(candidate, "-verify-backup", prepared / "historial.db", "-backup-json"))
     require(details["history_schema_version"] >= 17, "La copia completa perdió el esquema de protecciones.")
+    if reasons:
+        require(details["history_schema_version"] >= 19, "La copia completa perdió el esquema de motivos.")
     with web_session(candidate, prepared) as request:
         page = request(holds)
         require(runs[0].encode() in page, "La copia recuperada perdió la protección.")
+        if reasons:
+            document = json.loads(request(holds + ".json"))
+            require(document["protections"][0].get("reason") == note, "La recuperación perdió el motivo guardado.")
+            request(route, form=dict(reason_form, csrf=read_csrf(page), anterior=note, motivo=""))
+            document = json.loads(request(holds + ".json"))
+            require(document["total"] == 1 and "reason" not in document["protections"][0],
+                    "Borrar el motivo alteró la protección o conservó el texto.")
         released = request(holds, form={"csrf": read_csrf(page), "id": runs[0], "tipo": "ejecucion", "accion": "quitar"})
         require(b"Protecci" in released and b"quitada" in released, "La interfaz no confirmó la retirada de la protección.")
         require({entry["id"] for entry in json.loads(request(listing))["entries"]} == {held, available, *runs},
@@ -1418,7 +1444,7 @@ def exercise_report_host_terms(candidate, root):
     command(candidate, *args, "-retention-days", "90", "-retention-cutoff", cutoff,
             "-retention-key", preview["archive_key"], "-retention-archive", backup)
     check = json.loads(command(candidate, "-verify-backup", backup, "-backup-json", "-backup-evidence"))
-    require(check["history_schema_version"] == 18 and check["reports"] == 1, "La copia perdió el esquema o el informe.")
+    require(check["history_schema_version"] >= 18 and check["reports"] == 1, "La copia perdió el esquema o el informe.")
     with closing(sqlite3.connect(backup / "historial.db")) as db, db:
         require(db.execute("SELECT term FROM report_host_terms WHERE report_id = ? ORDER BY term",
                            (report_id,)).fetchall() == expected, "La copia selectiva perdió términos.")
@@ -1472,6 +1498,7 @@ def main():
         "retention-holds": "verificar protecciones de caducidad guardadas y su recuperación",
         "retention-hold-details": "guardar y quitar protecciones desde los detalles del registro",
         "retention-hold-export": "cotejar la lista JSON de protecciones entre navegador y terminal",
+        "retention-hold-reason": "editar motivos y comprobar su conservación al recuperar una copia",
         "retention-suggestion": "verificar el plazo sugerido al reiniciar y recuperar una copia",
         "inventory-csv": "cotejar inventario CSV entre navegador, terminal y archivo",
         "comparison-csv": "cotejar comparación CSV completa y limitada a IPv6",
@@ -1558,9 +1585,10 @@ def main():
                 exercise_retention_suggestion(candidate, root)
             if args.retention_save_local:
                 exercise_save_retention_in_history_volume(candidate, root / "copia de caducidad local")
-            if args.retention_holds or args.retention_hold_details or args.retention_hold_export:
+            if args.retention_holds or args.retention_hold_details or args.retention_hold_export or args.retention_hold_reason:
                 exercise_retention_holds(candidate, root / "protecciones de caducidad",
-                                         args.retention_hold_details, args.retention_hold_export)
+                                         args.retention_hold_details, args.retention_hold_export or args.retention_hold_reason,
+                                         args.retention_hold_reason)
             if args.previous:
                 previous = check_and_extract(args.previous, args.previous_version, platform, root / "anterior")
                 require(command(previous, "-version").decode().strip() == f"CyberScanner {args.previous_version}",
@@ -1590,9 +1618,10 @@ def main():
                       "retirada_rechaza_huella_cambiada": args.retention_revisions,
                       "retirada_copia_comprobada": args.retention_saved_copy,
                       "retirada_copia_en_volumen_local": args.retention_save_local,
-                      "protecciones_guardadas_y_recuperadas": args.retention_holds or args.retention_hold_details or args.retention_hold_export,
+                      "protecciones_guardadas_y_recuperadas": args.retention_holds or args.retention_hold_details or args.retention_hold_export or args.retention_hold_reason,
                       "protecciones_en_detalle": args.retention_hold_details,
-                      "protecciones_json_coinciden": args.retention_hold_export,
+                      "protecciones_json_coinciden": args.retention_hold_export or args.retention_hold_reason,
+                      "motivos_de_proteccion_conservados": args.retention_hold_reason,
                       "plazo_sugerido_persistente": args.retention_suggestion,
                       "proteccion_desde_tabla": args.retention_protection, "archivos_cotejados_con_fuente": args.source is not None,
                       "copias_zip": bool(backup_zip), "recuperacion_zip_directa": backup_zip in ("direct", "browser"),
