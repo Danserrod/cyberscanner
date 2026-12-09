@@ -28,7 +28,9 @@ type xmlImport struct {
 
 func (a *app) importXML(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxImportBody)
-	if err := r.ParseMultipartForm(maxXMLSize); err != nil {
+	// El cuerpo ya está acotado. Mantener el lote en memoria evita usar el
+	// volumen temporal cuando varios XML válidos suman más de 4 MiB.
+	if err := r.ParseMultipartForm(maxImportBody); err != nil {
 		var limit *http.MaxBytesError
 		if errors.As(err, &limit) {
 			a.renderHome(w, r, http.StatusRequestEntityTooLarge, "La carga supera el límite total de 32 MiB de XML.")

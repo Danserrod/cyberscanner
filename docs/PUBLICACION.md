@@ -8,7 +8,7 @@ Desde la carpeta del proyecto, con PowerShell 7 y Go instalados, ejecuta:
 go mod verify
 go test ./...
 go vet ./...
-$version = 'v0.1.0-rc.115'
+$version = 'v0.1.0-rc.116'
 pwsh -File ./scripts/package.ps1 -Version $version -OutputDirectory "./dist/paquetes/$version"
 ```
 
@@ -42,10 +42,12 @@ Si el binario viene de una carpeta compartida con VirtualBox, ejecuta las tandas
 Con Python 3.11 o posterior, pasa al verificador la carpeta que contiene ambos ZIP y su manifiesto. Ejecuta el recorrido en cada plataforma de la matriz.
 
 ```sh
-python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.115 --version v0.1.0-rc.115 --previous dist/paquetes/v0.1.0-rc.114 --previous-version v0.1.0-rc.114 --full --source .
+python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.116 --version v0.1.0-rc.116 --previous dist/paquetes/v0.1.0-rc.115 --previous-version v0.1.0-rc.115 --full --source .
 ```
 
 Coteja el candidato con la batería completa mediante `--full`. Las opciones individuales de esta sección permiten repetir una comprobación concreta junto con el recorrido básico. `--source` y la comparación con el paquete anterior necesitan las rutas correspondientes.
+
+`--import-without-temp` prueba un lote de seis MiB con la carpeta temporal ausente y comprueba que un lote inválido se descarte completo.
 
 Cambia las rutas por las carpetas de los paquetes que estás comprobando. Si omites `--previous` y `--previous-version`, el recorrido usa únicamente el candidato. El verificador comprueba los manifiestos, la integridad de los archivos ZIP, la arquitectura de ambos ejecutables y los avisos de cada módulo declarado. Ejecuta el binario nativo en una carpeta temporal con XML ficticios y verifica la importación, la comparación, los PDF, las evidencias y las copias. También coteja la salida del navegador y la terminal al exportar perfiles, listados de ejecuciones y evidencias parciales. Emite un acta JSON al completar las comprobaciones.
 

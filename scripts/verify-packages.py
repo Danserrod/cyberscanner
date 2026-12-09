@@ -142,11 +142,11 @@ def command(binary, *args, status=0):
 
 
 @contextmanager
-def web_session(binary, directory, *args):
+def web_session(binary, directory, *args, environment=None):
     options = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
     with subprocess.Popen(
         [binary, "-port", "0", "-data-dir", str(directory), *args],
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", **options,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", env=environment, **options,
     ) as process:
         lines = queue.Queue()
 
@@ -171,18 +171,23 @@ def web_session(binary, directory, *args):
                 error.close()
                 raise ValueError(f"No se pudo iniciar la sesión. HTTP {error.code}") from None
 
-            def fetch(path, form=None, status=200, *, backup_zip=None):
+            def fetch(path, form=None, status=200, *, backup_zip=None, xml_files=()):
                 body = urlencode(form).encode() if form is not None else None
                 headers = {}
-                if backup_zip is not None:
+                if backup_zip is not None or xml_files:
                     boundary = uuid4().hex
                     parts = [
                         f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode()
                         for name, value in form.items()
                     ]
-                    disposition = 'Content-Disposition: form-data; name="copia"; filename="copia.zip"'
-                    parts.append(f"--{boundary}\r\n{disposition}\r\nContent-Type: application/zip\r\n\r\n".encode())
-                    parts.extend((backup_zip, f"\r\n--{boundary}--\r\n".encode()))
+                    files = (("xml", filename, "application/xml", contents) for filename, contents in xml_files)
+                    if backup_zip is not None:
+                        files = (("copia", "copia.zip", "application/zip", backup_zip),)
+                    for field, filename, content_type, contents in files:
+                        disposition = f'Content-Disposition: form-data; name="{field}"; filename="{filename}"'
+                        parts.extend((f"--{boundary}\r\n{disposition}\r\nContent-Type: {content_type}\r\n\r\n".encode(),
+                                      contents, b"\r\n"))
+                    parts.append(f"--{boundary}--\r\n".encode())
                     body = b"".join(parts)
                     headers["Content-Type"] = f"multipart/form-data; boundary={boundary}"
                 try:
@@ -303,6 +308,31 @@ def exercise_backup_receipt(candidate, root):
     recoveries = data / "recuperaciones"
     require(not recoveries.exists() or not list(recoveries.iterdir()),
             "Descargar el acta abrió un historial recuperado.")
+
+
+def exercise_import_without_temp(candidate, root):
+    unavailable = root / "ruta temporal no disponible"
+    environment = dict(os.environ, TMP=str(unavailable), TEMP=str(unavailable), TMPDIR=str(unavailable))
+    data = root / "historial para lote XML"
+    sample = (candidate.parent / EXAMPLES[0]).read_bytes()
+    large = sample + b"<!--" + b"x" * (3 * 1024 * 1024 - len(sample) - 7) + b"-->"
+    files = (("primero.xml", large), ("segundo.xml", large))
+    with web_session(candidate, data, environment=environment) as request:
+        form = {"csrf": read_csrf(request("/"))}
+        request("/importar", form=dict(form, csrf="incorrecto"), status=403, xml_files=files)
+        oversized = large + b"x" * (1024 * 1024 + 1)
+        request("/importar", form=form, status=413, xml_files=(files[0], ("demasiado-grande.xml", oversized)))
+        request("/importar", form=form, status=422, xml_files=(files[0], ("truncado.xml", b"<nmaprun>")))
+        before = json.loads(command(candidate, "-data-dir", data, "-list-reports"))
+        require(before["reports"] == [], "Un lote rechazado dejó informes en el historial.")
+        page = request("/importar", form=form, xml_files=files)
+        require(b"2 informes importados." in page, "Falta la confirmación del lote superior a 4 MiB.")
+        reports = json.loads(command(candidate, "-data-dir", data, "-list-reports"))["reports"]
+        require({report["source"] for report in reports} == {name for name, _ in files},
+                "La importación perdió un archivo del lote.")
+        for report in reports:
+            require(request(f'/informes/{report["id"]}/xml') == large, "Cambió el XML durante la importación.")
+    require(not unavailable.exists(), "La importación creó la ruta temporal que no estaba disponible.")
 
 
 def exercise_candidate(candidate, root, backup_zip=None, check_inventory_csv=False, check_comparison_csv=False,
@@ -1395,6 +1425,7 @@ def main():
     checks = parser.add_argument_group("comprobaciones funcionales adicionales")
     features = {
         "retention-removal": "verificar la retirada manual en el candidato",
+        "import-without-temp": "importar un lote XML mayor de 4 MiB con la carpeta temporal ausente",
         "retention-protection": "verificar los enlaces de protección y la retirada manual",
         "retention-revisions": "invalidar la retirada y el archivo al cambiar una huella con el mismo tamaño",
         "retention-saved-copy": "guardar y revisar una copia de caducidad verificada",
@@ -1452,6 +1483,8 @@ def main():
             require(command(candidate, "-version").decode().strip() == f"CyberScanner {args.version}",
                     "La versión del binario difiere de la anunciada.")
             exercise_clean_restart(candidate, root)
+            if args.import_without_temp:
+                exercise_import_without_temp(candidate, root)
             exercise_candidate(candidate, root, backup_zip, args.inventory_csv, args.comparison_csv, args.host_csv,
                                args.report_list_csv)
             if backup_zip in ("direct", "browser"):
@@ -1498,6 +1531,7 @@ def main():
                       "zip_verificados": True, "arquitecturas_verificadas": True, "avisos_de_modulos_verificados": True,
                       "arranque_limpio_y_persistencia": True,
                       "importacion_multiple": True, "comparacion_pdf_y_json": True,
+                      "importacion_multiple_sin_temporales": args.import_without_temp,
                       "evidencias_verificadas": True, "auditoria_detecta_cambio": True,
                       "recuperacion_rechaza_evidencia_modificada": True,
                       "copia_selectiva_verificada": True, "manifiesto_de_respaldo_verificado": True,
