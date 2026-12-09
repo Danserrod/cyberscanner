@@ -224,14 +224,11 @@ func (recovery *browserRecovery) saveGeneratedBackup(ctx context.Context, name s
 		if err := generate(path); err != nil {
 			return "", err
 		}
-		file, err := os.OpenFile(path, os.O_RDWR, 0)
+		file, err := os.Open(path)
 		if err != nil {
 			return "", err
 		}
 		defer file.Close()
-		if err := file.Sync(); err != nil {
-			return "", err
-		}
 		return hashHistoryBackup(ctx, file)
 	})
 	if err != nil {

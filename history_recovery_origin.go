@@ -50,8 +50,11 @@ func saveRecoveryMetadata(folder, name string, data []byte, replace bool) error 
 		return err
 	}
 	defer removeBackupFile(pending.Name())
-	_, writeErr := pending.Write(data)
-	if err := errors.Join(writeErr, pending.Close()); err != nil {
+	if _, err := pending.Write(data); err != nil {
+		pending.Close()
+		return err
+	}
+	if err := errors.Join(pending.Sync(), pending.Close()); err != nil {
 		return err
 	}
 	target := filepath.Join(folder, name)

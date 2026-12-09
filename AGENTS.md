@@ -19,6 +19,11 @@ Actualizado el 9 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.138
+
+- Las copias SQLite guardadas o recuperadas sincronizan el archivo antes de instalarlo. El manifiesto y la procedencia también se sincronizan antes de que la copia aparezca en el destino.
+- En cuatro tandas con un historial ficticio de 128 MiB se conservaron el manifiesto y los bytes restaurados. Las medianas de guardado y restauración fueron 0,72 y 3,81 s en Windows y 1,65 y 4,90 s en Kali. Pasaron seis tandas en ambos sistemas, con 112 y 111 pruebas por tanda. Se reprodujeron ambos ZIP y el manifiesto.
+
 ### Candidato local rc.137
 
 - `-save-recovery` guarda las copias externas en Copias recuperadas, conserva su procedencia y devuelve su identificador en JSON. Permite indicar la huella esperada y comprobar las evidencias.

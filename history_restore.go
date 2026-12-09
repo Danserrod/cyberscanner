@@ -187,6 +187,9 @@ func stageHistoryRestore(ctx context.Context, dir string, options restoreOptions
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
+	if err := syncBackupFile(pending); err != nil {
+		return "", fmt.Errorf("sincronizar la copia recuperada: %w", err)
+	}
 	if options.originName != "" {
 		origin := recoveryOrigin{SchemaVersion: 1, Name: options.originName, SHA256: digest}
 		if err := saveRecoveryOrigin(dir, origin); err != nil {

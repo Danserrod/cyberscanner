@@ -150,14 +150,20 @@ func saveHistoryBackup(ctx context.Context, destination string, snapshot func(st
 	if err != nil {
 		return backupVerification{}, err
 	}
+	if err := syncBackupFile(pending); err != nil {
+		return backupVerification{}, fmt.Errorf("sincronizar la copia del historial: %w", err)
+	}
 	line := details.SHA256 + "  " + historyFilename + "\n"
 	manifestFile, err := os.OpenFile(manifest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return backupVerification{}, fmt.Errorf("crear el manifiesto SHA-256: %w", err)
 	}
 	manifestCreated = true
-	_, writeErr := manifestFile.WriteString(line)
-	if err := errors.Join(writeErr, manifestFile.Close()); err != nil {
+	if _, err := manifestFile.WriteString(line); err != nil {
+		manifestFile.Close()
+		return backupVerification{}, fmt.Errorf("guardar el manifiesto SHA-256: %w", err)
+	}
+	if err := errors.Join(manifestFile.Sync(), manifestFile.Close()); err != nil {
 		return backupVerification{}, fmt.Errorf("guardar el manifiesto SHA-256: %w", err)
 	}
 	if err := ctx.Err(); err != nil {
@@ -168,4 +174,12 @@ func saveHistoryBackup(ctx context.Context, destination string, snapshot func(st
 	}
 	saved = true
 	return details, nil
+}
+
+func syncBackupFile(path string) error {
+	file, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		return err
+	}
+	return errors.Join(file.Sync(), file.Close())
 }

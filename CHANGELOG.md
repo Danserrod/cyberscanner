@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.138 · 2026-12-09
+
+- Las copias SQLite guardadas o recuperadas sincronizan el archivo con el volumen antes de instalarlo. El manifiesto y la procedencia se sincronizan antes de que la copia aparezca en el destino.
+
 ## v0.1.0-rc.137 · 2026-12-09
 
 - `-save-recovery` registra una copia externa en Copias recuperadas. Devuelve su identificador, tamaño y procedencia en JSON y deja la copia lista para abrirse más tarde.
