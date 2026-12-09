@@ -144,7 +144,7 @@ Usa **Poner nombre** en una copia recuperada para identificarla en la lista y en
 
 **Descargar lista JSON** guarda el identificador, la fecha UTC, el tamaño, el nombre asignado y los datos de origen disponibles de cada copia que coincida con la búsqueda. Incluye todas las páginas del resultado. En la terminal, usa `-list-recoveries` y, si quieres filtrar, añade `-recovery-query "nombre o huella"`. Puedes indicar el historial con `-data-dir`.
 
-Usa `-verify-recovery ID` para comprobar una copia guardada desde terminal mediante su identificador de `-list-recoveries`. El comando emite el acta JSON y devuelve un código de error si hay discrepancias. La instantánea incluye los cambios de SQLite ya confirmados.
+Usa `-verify-recovery ID` para comprobar una copia guardada desde terminal mediante su identificador de `-list-recoveries`. El comando emite el acta JSON y devuelve un código de error si hay discrepancias. Añade `-recovery-out RUTA` para guardar el acta en un archivo nuevo, incluso si hay discrepancias. La instantánea incluye los cambios de SQLite ya confirmados.
 
 `-export-recovery ID -recovery-out RUTA` guarda esa instantánea como ZIP con su manifiesto SHA-256 en un archivo nuevo.
 
@@ -220,7 +220,7 @@ Desde terminal, usa `-report-pdf ID -report-out "inventario.pdf"` para exportar 
 
 ## Descargar y verificar evidencias
 
-En **Copia del historial**, pulsa **Comprobar evidencias del historial actual** para verificar de una vez el XML original, el HTML y los XML parciales guardados. La comprobación trabaja sobre una vista consistente del historial y enlaza las evidencias con discrepancias. Las descargas de auditoría en JSON y CSV conservan los recuentos. El navegador incluye las primeras 100 discrepancias e indica cuántas quedan fuera del listado. Desde terminal, `-audit-history` devuelve el resultado completo en JSON y termina con estado de error si detecta evidencias modificadas o ausentes. Añade `-audit-csv` para exportar en CSV y `-audit-limit N` para limitar el detalle a N discrepancias y conservar los recuentos totales.
+En **Copia del historial**, pulsa **Comprobar evidencias del historial actual** para verificar de una vez el XML original, el HTML y los XML parciales guardados. La comprobación trabaja sobre una vista consistente del historial y enlaza las evidencias con discrepancias. Las descargas de auditoría en JSON y CSV conservan los recuentos. El navegador incluye las primeras 100 discrepancias e indica cuántas quedan fuera del listado. Desde terminal, `-audit-history` devuelve el resultado completo en JSON y termina con estado de error si detecta evidencias modificadas o ausentes. Añade `-audit-csv` para exportar en CSV y `-audit-limit N` para limitar el detalle a N discrepancias y conservar los recuentos totales. Usa `-audit-out RUTA` para guardar el resultado en un archivo nuevo con el mismo código de salida.
 
 En **Historial**, pulsa **Evidencias** en la fila del informe. CyberScanner compara el SHA-256 del XML y del HTML con las huellas registradas al guardar el informe. Si un archivo falta o alguna huella guardada difiere, **Evidencias** indica qué archivo está afectado y bloquea la descarga del ZIP. CyberScanner aplica la comprobación al abrir o descargar un archivo y usa XML verificables para el PDF, la comparación y el seguimiento por equipo. Los informes creados antes de `v0.1.0-rc.3` conservan su huella original del XML. En esos informes, la del HTML se calcula al exportar.
 

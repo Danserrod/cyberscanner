@@ -19,6 +19,11 @@ Actualizado el 9 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.129
+
+- La auditoría guarda JSON o CSV con `-audit-out`. La verificación de una copia recuperada guarda el acta JSON con `-recovery-out`. Los comandos guardan un documento completo si hay discrepancias y devuelven un código de error. Los destinos existentes se conservan.
+- Pasaron seis tandas en Windows y Kali, con 112 y 111 pruebas por tanda. Se cotejaron los archivos con la salida de terminal antes y después de modificar una evidencia ficticia. Las ocho restauraciones históricas, las pruebas concurrentes y la copia de más de 128 MiB volvieron a pasar en ambas plataformas. Se reprodujeron ambos ZIP y el manifiesto con caché vacía.
+
 ### Candidato local rc.128
 
 - `-report-out` escribe el CSV de informes de forma incremental y confirma el archivo completo al terminar. Las otras salidas conservan su comportamiento.

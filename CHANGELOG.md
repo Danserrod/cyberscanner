@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.129 · 2026-12-09
+
+- `-audit-out` guarda la auditoría en JSON o CSV. `-verify-recovery` admite `-recovery-out` para guardar el acta JSON. Si hay discrepancias, el archivo queda guardado y la terminal devuelve el estado de error.
+
 ## v0.1.0-rc.128 · 2026-12-09
 
 - El CSV de la lista de informes se escribe fila a fila cuando se guarda con `-report-out`. El archivo completo se instala al terminar y conserva los mismos filtros y formato.

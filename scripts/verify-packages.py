@@ -411,6 +411,47 @@ def exercise_competing_exports(candidate, root):
     require(not list(root.glob("cyberscanner-export-*.pendiente")), "La exportación dejó un archivo pendiente.")
 
 
+def exercise_saved_validation_receipts(candidate, root):
+    data = root / "historial para guardar actas"
+    args = ("-data-dir", data)
+    sample = candidate.parent / EXAMPLES[0]
+    command(candidate, *args, "-import-xml", sample)
+    entry = json.loads(command(candidate, *args, "-save-local-backup"))
+    verify = (*args, "-verify-recovery", entry["id"])
+    audit = (*args, "-audit-history")
+    occupied = root / "acta existente.json"
+    occupied.write_bytes(b"Acta existente de prueba\n")
+    absent = root / "sin acta.json"
+    command(candidate, *args, "-audit-out", absent, status=1)
+    command(candidate, *args, "-recovery-out", absent, status=1)
+    command(candidate, *args, "-verify-recovery", "../inexistente", "-recovery-out", absent, status=1)
+    require(not absent.exists(), "Un comando rechazado creó el archivo de acta.")
+
+    for status in (0, 1):
+        for extension, flags in (("json", ()), ("csv", ("-audit-csv",))):
+            path = root / f"auditoria-{status}.{extension}"
+            expected = command(candidate, *audit, *flags, status=status)
+            require(command(candidate, *audit, *flags, "-audit-out", path, status=status) == b"",
+                    "La auditoría guardada escribió también en la salida estándar.")
+            require(path.read_bytes() == expected, "El archivo de auditoría cambió el documento de terminal.")
+            command(candidate, *audit, *flags, "-audit-out", occupied, status=1)
+
+        path = root / f"recuperacion-{status}.json"
+        expected = json.loads(command(candidate, *verify, status=status))
+        require(command(candidate, *verify, "-recovery-out", path, status=status) == b"",
+                "La verificación guardada escribió también en la salida estándar.")
+        require(compare_recovery_receipts(expected, json.loads(path.read_bytes())),
+                "El acta de recuperación guardada difiere de la salida de terminal.")
+        command(candidate, *verify, "-recovery-out", occupied, status=1)
+        if status == 0:
+            for database in (data / "historial.db", data / "recuperaciones" / entry["id"] / "historial.db"):
+                with closing(sqlite3.connect(database)) as conn, conn:
+                    conn.execute("UPDATE imports SET original_xml = ?", (b"Evidencia ficticia alterada",))
+
+    require(occupied.read_bytes() == b"Acta existente de prueba\n", "Se reemplazó un acta existente.")
+    require(not list(root.glob("cyberscanner-export-*.pendiente")), "Se dejaron actas pendientes.")
+
+
 def exercise_candidate(candidate, root, backup_zip=None, check_inventory_csv=False, check_comparison_csv=False,
                        check_host_csv=False, check_report_list_csv=False, check_audit_csv=False):
     data = root / "historial de prueba"
@@ -1645,6 +1686,7 @@ def main():
         "host-csv-all": "cotejar el CSV de todas las observaciones del intervalo",
         "audit-csv": "cotejar el CSV de auditoría y sus recuentos con y sin discrepancias",
         "atomic-exports": "comprobar dos exportaciones que compiten por el mismo destino",
+        "validation-receipt-files": "guardar auditorías y actas de recuperación con y sin discrepancias",
         "report-host-terms": "comprobar la búsqueda indexada y su conservación en copias selectivas",
         "report-list-csv": "cotejar el CSV de informes filtrados entre navegador, terminal y archivo",
         "run-list-csv": "cotejar el CSV de ejecuciones filtradas entre navegador y terminal",
@@ -1700,6 +1742,8 @@ def main():
                 exercise_host_history_dates(candidate, root, args.host_csv_all)
             if args.atomic_exports:
                 exercise_competing_exports(candidate, root)
+            if args.validation_receipt_files:
+                exercise_saved_validation_receipts(candidate, root)
             exercise_candidate(candidate, root, backup_zip, args.inventory_csv, args.comparison_csv, args.host_csv,
                                args.report_list_csv, args.audit_csv)
             if backup_zip in ("direct", "browser"):
@@ -1767,6 +1811,7 @@ def main():
                       "limite_auditoria_conserva_totales": True, "auditoria_json_coincide": True,
                       "auditoria_csv_coincide": args.audit_csv,
                       "exportaciones_atomicas": args.atomic_exports,
+                      "actas_guardadas_con_resultado_de_verificacion": args.validation_receipt_files,
                       "perfil_web_y_terminal_coinciden": True, "lista_y_zip_de_ejecuciones_coinciden": True,
                       "retirada_manual": args.retention_removal or args.retention_protection or args.retention_revisions or args.retention_saved_copy,
                       "retirada_rechaza_huella_cambiada": args.retention_revisions,

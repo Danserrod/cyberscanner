@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -11,17 +12,26 @@ import (
 )
 
 func writeCLIExport(ctx context.Context, output io.Writer, path string, data []byte) error {
+	return writeCLIOutput(ctx, output, path, func(destination io.Writer) error {
+		_, err := destination.Write(data)
+		return err
+	})
+}
+
+func writeCLIJSON(ctx context.Context, output io.Writer, path string, data any) error {
+	return writeCLIOutput(ctx, output, path, func(destination io.Writer) error {
+		return json.NewEncoder(destination).Encode(data)
+	})
+}
+
+func writeCLIOutput(ctx context.Context, output io.Writer, path string, write func(io.Writer) error) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if path == "" {
-		_, err := output.Write(data)
-		return err
+		return write(output)
 	}
-	return writeNewExportFile(ctx, path, func(file io.Writer) error {
-		_, err := file.Write(data)
-		return err
-	})
+	return writeNewExportFile(ctx, path, write)
 }
 
 func checkExportDestination(path string) error {
