@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.131 · 2026-12-09
+
+- El CSV incremental de informes agrupa escrituras en bloques de hasta 64 KiB antes de confirmar el archivo.
+
 ## v0.1.0-rc.130 · 2026-12-09
 
 - La lista de copias recuperadas se descarga en CSV con el filtro vigente. Incluye el archivo de origen y su SHA-256 cuando están disponibles. La terminal ofrece el mismo CSV con `-list-recoveries -recovery-list-csv`.

@@ -19,6 +19,12 @@ Actualizado el 9 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.131
+
+- El CSV de informes guarda los datos por bloques de 64 KiB antes de confirmar el archivo. Con 480.000 registros ficticios, las tres versiones de la prueba produjeron exactamente el mismo CSV.
+- La mediana frente a rc.130 pasó de 861 a 804 ms en Windows y se mantuvo alrededor de 2,4 s en Kali. El mayor heap observado quedó cerca de 3 MiB en Windows y 4 MiB en Kali, frente a 86 MiB en rc.127.
+- Pasaron seis tandas en Windows y Kali, con 112 y 111 pruebas por tanda. Se reprodujeron ambos ZIP y el manifiesto con caché vacía.
+
 ### Candidato local rc.130
 
 - Copias recuperadas descarga en CSV todos los resultados que coinciden con la búsqueda y conserva la procedencia disponible. La terminal ofrece `-list-recoveries -recovery-list-csv`.

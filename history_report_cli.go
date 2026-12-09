@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -169,7 +170,11 @@ func (options historyCLIOptions) writeReportList(ctx context.Context, output io.
 	if options.ListCSV {
 		if options.OutputPath != "" {
 			return writeNewExportFile(ctx, options.OutputPath, func(destination io.Writer) error {
-				return store.writeReportListCSV(ctx, destination, filter, page)
+				buffer := bufio.NewWriterSize(destination, 64*1024)
+				if err := store.writeReportListCSV(ctx, buffer, filter, page); err != nil {
+					return err
+				}
+				return buffer.Flush()
 			})
 		}
 		data, err := store.reportListCSV(ctx, filter, page)
