@@ -8,7 +8,7 @@ Desde la carpeta del proyecto, con PowerShell 7 y Go instalados, ejecuta:
 go mod verify
 go test ./...
 go vet ./...
-$version = 'v0.1.0-rc.155'
+$version = 'v0.1.0-rc.156'
 pwsh -File ./scripts/package.ps1 -Version $version -OutputDirectory "./dist/paquetes/$version"
 ```
 
@@ -42,7 +42,7 @@ Si el binario viene de una carpeta compartida con VirtualBox, ejecuta las tandas
 Con Python 3.11 o posterior, pasa al verificador la carpeta que contiene ambos ZIP y su manifiesto. Ejecuta el recorrido en cada plataforma de la matriz.
 
 ```sh
-python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.155 --version v0.1.0-rc.155 --previous dist/paquetes/v0.1.0-rc.154 --previous-version v0.1.0-rc.154 --full --source .
+python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.156 --version v0.1.0-rc.156 --previous dist/paquetes/v0.1.0-rc.155 --previous-version v0.1.0-rc.155 --full --source .
 ```
 
 Coteja el candidato con la batería completa mediante `--full`. Las opciones individuales de esta sección permiten repetir una comprobación concreta junto con el recorrido básico. `--source` y la comparación con el paquete anterior necesitan las rutas correspondientes.
@@ -87,7 +87,7 @@ Con `--retention-removal`, verifica la retirada manual en un historial ficticio.
 
 `--history-compact` comprueba el espacio liberado tras retirar registros ficticios, conserva las evidencias y protege el historial si otra escritura tiene el bloqueo. También prueba la consolidación pendiente cuando un lector mantiene abierto el WAL.
 
-`--retention-preview-csv` comprueba las filas completas de una selección de varias páginas, incluidos el segundo plazo, la clave y una exclusión.
+`--retention-preview-csv` comprueba las filas completas de una selección de varias páginas, incluidos el segundo plazo, la clave y una exclusión. Coteja el JSON y el CSV guardados desde terminal y comprueba que una consulta rechazada retire el archivo temporal.
 
 `--retention-zip-cli` coteja el ZIP de la selección con la copia descargada, lo restaura y verifica que el comando rechace una clave anterior.
 

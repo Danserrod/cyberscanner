@@ -15,7 +15,7 @@ import (
 type retentionCLIOptions struct {
 	Days, Compare, Cutoff, Exclude string
 	ArchiveDir, ArchiveKey         string
-	ArchiveZip                     string
+	ArchiveZip, OutputPath         string
 	BySize, CSV                    bool
 }
 
@@ -26,6 +26,7 @@ func (options *retentionCLIOptions) register(flags *flag.FlagSet) {
 	flags.StringVar(&options.Exclude, "retention-exclude", "", "conservar identificadores de informes o ejecuciones separados por comas")
 	flags.BoolVar(&options.BySize, "retention-sort-size", false, "ordenar los registros de caducidad por tamaño")
 	flags.BoolVar(&options.CSV, "retention-csv", false, "exportar la vista previa de caducidad en CSV")
+	flags.StringVar(&options.OutputPath, "retention-out", "", "archivo nuevo para guardar la vista previa con -retention-days")
 	flags.StringVar(&options.ArchiveDir, "retention-archive", "", "guardar los registros seleccionados y su SHA-256 en una carpeta nueva")
 	flags.StringVar(&options.ArchiveZip, "retention-zip", "", "guardar la selección revisada en un archivo ZIP nuevo")
 	flags.StringVar(&options.ArchiveKey, "retention-key", "", "valor archive_key de la vista previa para -retention-archive o -retention-zip")
@@ -33,7 +34,7 @@ func (options *retentionCLIOptions) register(flags *flag.FlagSet) {
 
 func (options retentionCLIOptions) requested() bool {
 	return options.Days != "" || options.Compare != "" || options.Cutoff != "" || options.Exclude != "" || options.BySize || options.CSV ||
-		options.ArchiveDir != "" || options.ArchiveZip != "" || options.ArchiveKey != ""
+		options.ArchiveDir != "" || options.ArchiveZip != "" || options.ArchiveKey != "" || options.OutputPath != ""
 }
 
 func (options retentionCLIOptions) write(ctx context.Context, output io.Writer, directory string) error {
@@ -41,6 +42,9 @@ func (options retentionCLIOptions) write(ctx context.Context, output io.Writer, 
 		return errors.New("Elige -retention-archive o -retention-zip para guardar la selección.")
 	}
 	archiving := options.ArchiveDir != "" || options.ArchiveZip != ""
+	if options.OutputPath != "" && (archiving || options.Days == "") {
+		return errors.New("Usa -retention-out para guardar una vista previa con -retention-days.")
+	}
 	if !archiving && options.ArchiveKey != "" {
 		return errors.New("Usa -retention-key junto con -retention-archive o -retention-zip.")
 	}
@@ -69,7 +73,9 @@ func (options retentionCLIOptions) write(ctx context.Context, output io.Writer, 
 	}
 	defer store.db.Close()
 	if !archiving {
-		return store.writeRetentionDocument(ctx, output, selection, options.CSV)
+		return writeCLIOutput(ctx, output, options.OutputPath, func(destination io.Writer) error {
+			return store.writeRetentionDocument(ctx, destination, selection, options.CSV)
+		})
 	}
 	snapshot := func(directory string) (string, func(), error) {
 		work, err := os.MkdirTemp(directory, "seleccion-")

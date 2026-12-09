@@ -19,6 +19,10 @@ Actualizado el 9 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.156
+
+- `-retention-out` guarda en un archivo nuevo la vista previa de caducidad en JSON o CSV. El verificador coteja ambos formatos con la salida existente y comprueba la limpieza si se rechaza una exclusión.
+
 ### Candidato local rc.155
 
 - Al guardar el HTML original desde terminal se usa el búfer de la consulta hasta verificar la huella y completar el archivo. Con 96 MiB ficticios en Windows, la mediana de memoria residente pasó de 305 a 208 MiB y el archivo conservó su huella.

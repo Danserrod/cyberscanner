@@ -588,7 +588,8 @@ def exercise_retention_preview_csv(candidate, root):
     pristine = sha256(database)
     selected = ("-retention-days", "30", "-retention-cutoff", cutoff.isoformat(), "-retention-compare", "40",
                 "-retention-exclude", ids[1], "-retention-sort-size")
-    document = json.loads(command(candidate, *args, *selected))
+    raw_json = command(candidate, *args, *selected)
+    document = json.loads(raw_json)
     preview, entries = document["preview"], document["entries"]
     require(len(entries) == 32 and preview["totals"]["scan_runs"] == 1, "La prueba no contiene dos páginas y una ejecución.")
     route = "/historial/copia/caducidad.csv"
@@ -599,6 +600,20 @@ def exercise_retention_preview_csv(candidate, root):
         raw = request(route + "?" + query)
         require(raw == command(candidate, *args, *selected, "-retention-csv"), "El CSV web difiere de terminal.")
         request(route + "?antiguedad=30&conservar=no-figura", status=422)
+    for extension, expected, flags in (("json", raw_json, ()), ("csv", raw, ("-retention-csv",))):
+        path = root / f"caducidad revisión.{extension}"
+        require(command(candidate, *args, *selected, *flags, "-retention-out", path.name, cwd=root) == b"" and
+                path.read_bytes() == expected, "Guardar la vista previa cambió sus bytes.")
+        command(candidate, *args, *selected, *flags, "-retention-out", path, status=1)
+        require(path.read_bytes() == expected, "Una vista previa reemplazó el archivo existente.")
+    incomplete = root / "vista previa rechazada.json"
+    command(candidate, *args, "-retention-out", incomplete, status=1)
+    command(candidate, *args, "-retention-days", "30", "-retention-exclude", "sin-registro-ficticio",
+            "-retention-out", incomplete, status=1)
+    command(candidate, *args, *selected, "-retention-key", preview["archive_key"], "-retention-zip", root / "incompatible.zip",
+            "-retention-out", incomplete, status=1)
+    require(not incomplete.exists() and not (root / "incompatible.zip").exists() and not list(root.glob("*.pendiente")),
+            "Una vista previa rechazada dejó archivos de salida o temporales.")
     rows = list(csv.DictReader(io.StringIO(raw.decode("utf-8-sig"))))
     main, comparison, excluded, *records = rows
     require(main["tipo_fila"] == "resumen" and main["plazo_dias"] == "30" and main["orden"] == "size" and

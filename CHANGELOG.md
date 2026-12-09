@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.156 · 2026-12-09
+
+- `-retention-out` guarda la vista previa de caducidad en JSON o CSV en un archivo nuevo. El archivo queda disponible tras completar la consulta.
+
 ## v0.1.0-rc.155 · 2026-12-09
 
 - `-report-html -report-out` reutiliza el búfer de la consulta al guardar el HTML original. La huella se comprueba antes de confirmar el archivo de salida.

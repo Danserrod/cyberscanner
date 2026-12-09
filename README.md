@@ -180,7 +180,7 @@ Para proteger evidencias de un incidente, usa **Conservar** junto al informe o l
 
 En la revisión, **Guardar copia comprobada** verifica las huellas de las evidencias disponibles y guarda la selección en **Copias recuperadas**. Puedes abrirla más tarde. La retirada se confirma por separado en la revisión.
 
-**Descargar vista previa en CSV** incluye el corte UTC, los totales de cada plazo comparado, las exclusiones introducidas y los registros de todas las páginas. En terminal, añade `-retention-csv` a `-retention-days`. La clave de la selección figura en la fila de resumen.
+**Descargar vista previa en CSV** incluye el corte UTC, los totales de cada plazo comparado, las exclusiones introducidas y los registros de todas las páginas. En terminal, añade `-retention-csv` a `-retention-days`. Usa `-retention-out RUTA` para guardar el JSON o el CSV en un archivo nuevo. La clave de la selección figura en la fila de resumen.
 
 En terminal, usa `-retention-zip RUTA.zip` para guardar un solo ZIP con los registros de la selección revisada. Indica los mismos días, el corte, las exclusiones y la clave con `-retention-key`. Si la selección cambia, vuelve a generar la vista previa antes de guardar el ZIP.
 
