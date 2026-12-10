@@ -148,11 +148,11 @@ def command(binary, *args, status=0, cwd=None):
 
 
 @contextmanager
-def web_session(binary, directory, *args, environment=None, startup_timeout=12, on_process=None):
+def web_session(binary, directory, *args, environment=None, startup_timeout=12, on_process=None, cwd=None):
     options = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
     with subprocess.Popen(
         [binary, "-port", "0", "-data-dir", str(directory), *args],
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", env=environment, **options,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", env=environment, cwd=cwd, **options,
     ) as process:
         lines = queue.Queue()
 
@@ -405,6 +405,25 @@ def exercise_local_inventory(candidate, root, check_scope=False):
                     candidate, root, request, profile, port, target, label, expected, completed)
                 completed[run["id"]] = (run, original, exported, archive)
 
+            profile_route = f"/perfiles/{profile['id']}"
+            edit = profile_route + "/editar"
+            new_name = profile_name + " revisado"
+            request(edit, form={
+                "csrf": read_csrf(request(edit)), "revision": profile["revision"], "name": new_name,
+                "ports": str(1 if port != 1 else 2), "timeout_seconds": "25",
+            })
+            delete = profile_route + "/eliminar"
+            page = request(delete)
+            new_revision = re.search(rb'name="revision" value="([0-9]+)"', page)
+            require(new_name.encode() in page and new_revision and int(new_revision[1]) > profile["revision"],
+                    "Cambiar el perfil no guardó una revisión nueva.")
+            for run, _, exported, _ in completed.values():
+                require(request(f"/informes/{run['report_id']}/inventario.json") == exported,
+                        "La edición del perfil cambió la configuración de una ejecución anterior.")
+            request(delete, form={"csrf": read_csrf(page), "revision": int(new_revision[1])})
+            profiles = json.loads(command(candidate, "-data-dir", data, "-list-profiles"))["profiles"]
+            require(all(saved["id"] != profile["id"] for saved in profiles), "El perfil siguió disponible tras eliminarlo.")
+
     with web_session(candidate, data) as request:
         stored = {run["id"]: run for run in json.loads(request("/escaneos?formato=json"))["runs"]}
         require(stored == {key: value[0] for key, value in completed.items()},
@@ -415,7 +434,8 @@ def exercise_local_inventory(candidate, root, check_scope=False):
             require(request(report_route + "/inventario.json") == exported and request(report_route + "/xml") == original,
                     "Las evidencias del inventario local cambiaron tras reiniciar.")
             require(request(report_route + "/evidencias.zip") == archive.read_bytes(), "El ZIP del inventario local cambió tras reiniciar.")
-    result = {"version_nmap": nmap_version, "perfil_guardado": True, "evidencias_recuperadas": True}
+    result = {"version_nmap": nmap_version, "perfil_guardado": True, "instantanea_del_perfil_conservada": True,
+              "evidencias_recuperadas": True}
     if check_scope:
         result["ejecuciones_independientes"] = len(plans)
     return result
@@ -513,6 +533,41 @@ def wait_for_fixture(check, message, seconds=10):
 
 def fixture_jobs(request):
     return {entry["id"]: entry for entry in json.loads(request("/escaneos?formato=json"))["runs"]}
+
+
+def exercise_unavailable_nmap(candidate, root, fixture):
+    path = root / "ejecutable de diagnóstico"
+    path.mkdir()
+    nmap = path / ("nmap.exe" if sys.platform == "win32" else "nmap")
+    marker = path / "proceso.txt"
+    excluded = {"path", "programfiles", "programfiles(x86)"}
+    environment = {key: value for key, value in os.environ.items() if key.lower() not in excluded}
+    environment.update(PATH=str(path), CYBERSCANNER_QA_CHILD=str(marker))
+    cases = (
+        ("ausente", "Nmap no disponible", "No se encontró Nmap"),
+        ("version", "Respuesta de Nmap no reconocida", "Comprueba que la ruta corresponda al ejecutable de Nmap"),
+        ("permiso", "No se pudo iniciar Nmap", "Permiso denegado en la prueba local"),
+    )
+    result = {}
+    for mode, status, detail in cases:
+        if mode == "version":
+            shutil.copyfile(fixture, nmap)
+            nmap.chmod(0o700)
+        environment["CYBERSCANNER_QA_NMAP_PROBE"] = mode
+        data = root / f"historial de diagnóstico {mode}"
+        with web_session(candidate, data, environment=environment, cwd=root) as request:
+            diagnostic = request("/diagnostico").decode()
+            require(status in diagnostic and detail in diagnostic and ">Nuevo escaneo</a>" not in diagnostic,
+                    f"El diagnóstico no explicó el caso {mode}.")
+            csrf = read_csrf(request("/escaneos/nuevo"))
+            response = request("/escaneos/revisar", form={
+                "csrf": csrf, "target": "127.0.0.1", "ports": "443",
+            }, status=503)
+            require(status.encode() in response and b'name="review"' not in response and not fixture_jobs(request),
+                    f"La revisión con el diagnóstico {mode} registró o permitió una ejecución.")
+            require(not marker.exists(), f"Se inició el proceso simulado en el caso {mode}.")
+        result[mode] = True
+    return result
 
 
 def start_fixture_run(request, marker, timeout):
@@ -3107,6 +3162,7 @@ def main():
     checks.add_argument("--local-protection", action="store_true", help="comprobar la sesión, el origen y el informe sin conexión con datos ficticios")
     checks.add_argument("--process-fixture", type=Path, help="ejecutable simulado para probar cancelación, tiempo agotado y cierre forzado")
     checks.add_argument("--tls-fixture", type=Path, help="servicio TLS de bucle local para cotejar el certificado con el informe")
+    checks.add_argument("--diagnostic-fixture", type=Path, help="ejecutable simulado para comprobar el diagnóstico y el bloqueo del escaneo")
     features = {
         "retention-removal": "verificar la retirada manual en el candidato",
         "import-without-temp": "importar un lote XML mayor de 4 MiB con la carpeta temporal ausente",
@@ -3200,6 +3256,7 @@ def main():
     process_lifecycle = None
     local_protection = None
     tls_inventory = None
+    unavailable_nmap = None
     try:
         with tempfile.TemporaryDirectory(prefix="cyberscanner-qa-") as folder:
             root = Path(folder)
@@ -3215,6 +3272,8 @@ def main():
                 process_lifecycle = exercise_process_lifecycle(candidate, root, args.process_fixture)
             if args.tls_fixture:
                 tls_inventory = exercise_tls_inventory(candidate, root, args.tls_fixture)
+            if args.diagnostic_fixture:
+                unavailable_nmap = exercise_unavailable_nmap(candidate, root, args.diagnostic_fixture)
             if args.import_without_temp:
                 exercise_import_without_temp(candidate, root)
             if args.report_host_terms:
@@ -3313,6 +3372,7 @@ def main():
                       "ciclo_proceso_local": process_lifecycle,
                       "proteccion_http_y_evidencia": local_protection,
                       "inventario_certificado_tls": tls_inventory,
+                      "diagnostico_de_dependencia": unavailable_nmap,
                       "importacion_multiple": True, "comparacion_pdf_y_json": True,
                       "importacion_multiple_sin_temporales": args.import_without_temp,
                       "evidencias_verificadas": True, "auditoria_detecta_cambio": True,

@@ -11,7 +11,15 @@ import (
 
 func main() {
 	if len(os.Args) == 2 && os.Args[1] == "--version" {
-		fmt.Println("Nmap version 7.991\nPlatform: prueba local")
+		switch os.Getenv("CYBERSCANNER_QA_NMAP_PROBE") {
+		case "version":
+			fmt.Println("Nmap version desconocida\nPlatform: prueba local")
+		case "permiso":
+			fmt.Fprintln(os.Stderr, "Permiso denegado en la prueba local")
+			os.Exit(1)
+		default:
+			fmt.Println("Nmap version 7.991\nPlatform: prueba local")
+		}
 		return
 	}
 	marker := os.Getenv("CYBERSCANNER_QA_CHILD")

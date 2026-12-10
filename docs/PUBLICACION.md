@@ -8,7 +8,7 @@ Desde la carpeta del proyecto, con PowerShell 7 y Go instalados, ejecuta:
 go mod verify
 go test ./...
 go vet ./...
-$version = 'v0.1.0-rc.175'
+$version = 'v0.1.0-rc.176'
 pwsh -File ./scripts/package.ps1 -Version $version -OutputDirectory "./dist/paquetes/$version"
 ```
 
@@ -42,7 +42,7 @@ Si el binario viene de una carpeta compartida con VirtualBox, ejecuta las tandas
 Con Python 3.11 o posterior, pasa al verificador la carpeta que contiene ambos ZIP y su manifiesto. Ejecuta el recorrido en cada plataforma de la matriz.
 
 ```sh
-python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.175 --version v0.1.0-rc.175 --previous dist/paquetes/v0.1.0-rc.174 --previous-version v0.1.0-rc.174 --full --source .
+python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.176 --version v0.1.0-rc.176 --previous dist/paquetes/v0.1.0-rc.175 --previous-version v0.1.0-rc.175 --full --source .
 ```
 
 Coteja el candidato con la batería completa mediante `--full`. Las opciones individuales de esta sección permiten repetir una comprobación concreta junto con el recorrido básico. `--source` y la comparación con el paquete anterior necesitan las rutas correspondientes.
@@ -53,13 +53,15 @@ Cambia las rutas por las carpetas de los paquetes que estás comprobando. Si omi
 
 El recorrido también arranca el binario desde el ZIP extraído con un historial vacío, importa el ejemplo desde la interfaz web, reinicia el proceso y comprueba que siguen intactos el identificador del informe y los bytes del XML. No hace escaneos ni abre el historial de uso. El acta JSON identifica esta comprobación como "arranque_limpio_y_persistencia". La prueba usa HTTP local y no sustituye una revisión visual del navegador.
 
-Con Nmap instalado, `--local-inventory` añade una comprobación real contra un servicio TCP temporal que el propio verificador crea en `127.0.0.1`. Comprueba la reutilización del perfil, la confirmación del alcance, la detección del puerto y la persistencia del informe y de su XML tras reiniciar. El acta registra la versión de Nmap comprobada en `inventario_bucle_local`. Activa esta opción de forma explícita cuando quieras verificar el ejecutable de Nmap.
+Con Nmap instalado, `--local-inventory` añade una comprobación real contra un servicio TCP temporal que el propio verificador crea en `127.0.0.1`. Comprueba la reutilización del perfil, la confirmación del alcance y la detección del puerto. Edita y elimina el perfil, y comprueba que el informe, el JSON, el XML y el ZIP siguen disponibles con la configuración que se confirmó. El acta registra la versión de Nmap comprobada en `inventario_bucle_local`. Activa esta opción de forma explícita cuando quieras verificar el ejecutable de Nmap.
 
 `--local-scope` aplica la misma comprobación con una IP directa, una lista y un bloque CIDR. Las tres ejecuciones eligen el mismo servicio en bucle local. El verificador comprueba que los informes y sus ZIP siguen disponibles por separado tras reiniciar.
 
 `--local-protection` comprueba el rechazo de solicitudes sin sesión, con otro origen, con un Host distinto o sin el campo CSRF válido. Importa un XML ficticio, comprueba cómo se muestra el texto en el informe y coteja los enlaces relativos del HTML con los archivos del ZIP. El manifiesto debe identificar el XML cuando se modifica su contenido en una segunda copia.
 
 `--process-fixture` usa el ejecutable simulado de `scripts/test-fixtures/sleeping_nmap.go`. Compílalo para el sistema de prueba con `go build -o nmap-fixture ./scripts/test-fixtures/sleeping_nmap.go` y añade `.exe` al destino en Windows. El proceso simulado produce un XML parcial y espera. El verificador comprueba que el proceso termina al cancelar, al agotar el plazo y al forzar el cierre de CyberScanner. Después de reiniciar debe quedar constancia de la interrupción y se debe poder abrir una ejecución nueva.
+
+`--diagnostic-fixture` usa ese mismo ejecutable con una ruta de búsqueda temporal. Comprueba qué explica el diagnóstico cuando Nmap falta, devuelve una versión no reconocida o informa de un permiso denegado. En los tres casos, el formulario debe rechazar la revisión sin registrar una ejecución. El Nmap instalado y su configuración se conservan.
 
 `--tls-fixture` usa un servicio TLS con un certificado de prueba en `127.0.0.1:8443`. Compílalo con `go build -o tls-fixture ./scripts/test-fixtures/local_tls.go` y añade `.exe` al destino en Windows. La prueba requiere que ese puerto esté libre y que **Diagnóstico de Nmap** indique que la lectura TLS está disponible. El acta incluye la huella del script y comprueba la huella del certificado, el XML y el ZIP tras reiniciar.
 
@@ -200,9 +202,9 @@ Para la primera versión estable, anota el candidato, la combinación de sistema
 | Criterio | Comprobación |
 |---|---|
 | CA-01 | Ejecutar `--local-inventory` desde el ZIP extraído con una cuenta ordinaria en Windows, Linux Mint y Kali. |
-| CA-02 | Revisar el diagnóstico sin Nmap, con una respuesta incompatible y con una opción de inventario cuyos requisitos no se cumplan. |
+| CA-02 | Usar `--diagnostic-fixture` y comprobar el rechazo de una opción de inventario cuyos requisitos no se cumplan. |
 | CA-03 | Usar `--local-scope` y las pruebas de destinos para comprobar límites, direcciones excluidas y cambios de DNS después de revisar. |
-| CA-04 | Reutilizar un perfil tras reiniciar y cotejar la configuración registrada con la revisión, incluso después de editarlo o borrarlo. |
+| CA-04 | Usar `--local-inventory` para reutilizar un perfil tras reiniciar y comprobar que la edición y la eliminación conservan la configuración registrada. |
 | CA-05 | Usar `--tls-fixture` para cotejar la huella del certificado. Repetir las pruebas de perfil que rechazan un cambio de la instalación revisada. |
 | CA-06 | Usar `--process-fixture` para cancelar y agotar una ejecución. Comprobar que termina su proceso y se puede iniciar otra. |
 | CA-07 | Usar `--process-fixture` para forzar el cierre y repetir las pruebas de fallo de escritura. Revisar la recuperación y el estado de las salidas parciales. |

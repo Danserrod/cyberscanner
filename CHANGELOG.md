@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.176 · 2026-12-10
+
+- El verificador de paquetes comprueba el rechazo de una revisión cuando Nmap falta, devuelve una versión no reconocida o falla por un permiso simulado. El recorrido en bucle local comprueba que editar y eliminar un perfil conserva sus ejecuciones anteriores.
+
 ## v0.1.0-rc.175 · 2026-12-10
 
 - La lectura de certificados TLS admite también la copia revisada de `ssl-cert` que distribuye Linux Mint 22.1 con Nmap 7.94SVN. Los informes calculan la huella SHA-256 cuando esa copia devuelve el certificado y omite la huella.

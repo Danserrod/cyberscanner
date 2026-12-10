@@ -19,6 +19,12 @@ Actualizado el 10 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.176
+
+- El verificador aísla la búsqueda de Nmap para comprobar su ausencia, una respuesta de versión no reconocida y un fallo de permisos simulado. Los tres casos deben explicar la causa y rechazar la revisión sin registrar una ejecución.
+- El inventario en bucle local coteja las evidencias del perfil tras editarlo, eliminarlo y reiniciar CyberScanner.
+- Los paquetes de Windows y Kali comprobaron los tres modos del diagnóstico, la revisión del perfil, las evidencias TLS y la recuperación de una copia de rc.175.
+
 ### Candidato local rc.175
 
 - Se incorpora la huella revisada de `ssl-cert` del paquete de Nmap 7.94SVN de Mint. La revisión pierde vigencia si cambia la copia. Las evidencias nuevas identifican la copia y el analizador calcula desde el certificado la huella ausente cuando corresponde.
