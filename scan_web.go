@@ -21,6 +21,7 @@ type scanForm struct {
 	ReadCertificate                        bool
 	CertificateIssue                       string
 	Profiles                               []scanProfile
+	Templates                              []profileTemplate
 	TimeoutInput                           string
 	Review                                 *scanReview
 	Current                                scanJob
@@ -36,6 +37,7 @@ func (a *app) renderScanForm(w http.ResponseWriter, r *http.Request, status int,
 		form.Dependency = err.Error()
 	}
 	if form.Review == nil {
+		form.Templates = profileTemplates
 		form.CertificateIssue = a.scanner.certificateIssue(executable)
 		profiles, err := a.history.profiles(r.Context())
 		if err != nil {
@@ -55,6 +57,26 @@ func (a *app) renderScanForm(w http.ResponseWriter, r *http.Request, status int,
 
 func (a *app) newScan(w http.ResponseWriter, r *http.Request) {
 	a.renderScanForm(w, r, http.StatusOK, scanForm{Ports: "22,80,443"})
+}
+
+func (a *app) loadScanTemplate(w http.ResponseWriter, r *http.Request) {
+	if !a.checkForm(w, r) {
+		return
+	}
+	form := readScanForm(r)
+	template, ok := findProfileTemplate(r.PostForm.Get("template"))
+	if !ok {
+		form.Error = "Elige una de las plantillas de escaneo disponibles."
+		a.renderScanForm(w, r, http.StatusUnprocessableEntity, form)
+		return
+	}
+	form.ProfileID = ""
+	form.Ports = template.Form.Ports
+	form.TimeoutInput = strconv.Itoa(template.Form.EffectiveTimeout())
+	form.ReadGreeting = template.Form.ReadGreeting
+	form.ReadCertificate = template.Form.ReadCertificate
+	form.Notice = "Se cargó la plantilla «" + template.Form.Name + "». Puedes editar sus opciones antes de revisar el escaneo."
+	a.renderScanForm(w, r, http.StatusOK, form)
 }
 
 func (a *app) editScanReview(w http.ResponseWriter, r *http.Request) {
@@ -118,12 +140,19 @@ func (a *app) checkForm(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
+func readScanForm(r *http.Request) scanForm {
+	return scanForm{
+		Target: r.PostForm.Get("target"), Ports: r.PostForm.Get("ports"), ProfileID: r.PostForm.Get("profile"),
+		TimeoutInput: r.PostForm.Get("timeout_seconds"), ReadGreeting: r.PostForm.Get("read_greeting") == "yes",
+		ReadCertificate: r.PostForm.Get("read_certificate") == "yes",
+	}
+}
+
 func (a *app) reviewScan(w http.ResponseWriter, r *http.Request) {
 	if !a.checkForm(w, r) {
 		return
 	}
-	form := scanForm{Target: r.PostForm.Get("target"), Ports: r.PostForm.Get("ports"), ProfileID: r.PostForm.Get("profile"), ReadGreeting: r.PostForm.Get("read_greeting") == "yes", ReadCertificate: r.PostForm.Get("read_certificate") == "yes"}
-	form.TimeoutInput = r.PostForm.Get("timeout_seconds")
+	form := readScanForm(r)
 	ports, name := form.Ports, ""
 	var timeout int
 	var profileRevision int64

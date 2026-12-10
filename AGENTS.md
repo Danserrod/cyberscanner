@@ -2,7 +2,7 @@
 
 ## Estado del proyecto
 
-Actualizado el 9 de diciembre de 2026.
+Actualizado el 10 de diciembre de 2026.
 
 - **Versión previa publicada.** `v0.1.0-rc.77` está disponible en GitHub desde el 2 de diciembre de 2026 con los ZIP x86-64 de Windows y Linux y el manifiesto `SHA256SUMS`. Se descargaron los tres archivos públicos y se verificaron sus huellas. [Versión previa en GitHub](https://github.com/Danserrod/cyberscanner/releases/tag/v0.1.0-rc.77)
 - **Fuente y compilación.** La etiqueta `v0.1.0-rc.77` apunta a `75c65b6` en la rama de desarrollo `codex/consolidar-rc16`. Los 129 archivos del commit coincidieron con la fuente validada. Los ZIP se reprodujeron con la caché vacía. Los paquetes locales están en `dist/paquetes/v0.1.0-rc.77` del espacio de entregas.
@@ -18,6 +18,11 @@ Actualizado el 9 de diciembre de 2026.
 
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
+
+### Candidato local rc.167
+
+- Nuevo escaneo carga las plantillas en un borrador editable, conserva el destino escrito y solicita revisar el alcance antes de confirmar. La prueba funcional cubre la protección CSRF, la plantilla desconocida, la conservación de los perfiles y la revisión de los valores editados.
+- Pasaron seis tandas en Windows y Kali, con 113 y 112 pruebas por tanda. El verificador de paquetes pasó en ambos sistemas y recuperó una copia de rc.166.
 
 ### Candidato local rc.166
 

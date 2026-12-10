@@ -96,6 +96,14 @@
           <button type="submit" {{if .Dependency}}disabled{{end}}>Revisar escaneo</button>
           <a href="/">Volver al inventario</a>
         </div>
+        {{with .Templates}}
+        <fieldset class="field">
+          <legend>Plantillas de escaneo</legend>
+          <div class="actions">
+            {{range .}}<button class="secondary" type="submit" formaction="/escaneos/cargar-plantilla" formnovalidate name="template" value="{{.Key}}">{{.Form.Name}}</button>{{end}}
+          </div>
+        </fieldset>
+        {{end}}
       </form>
     </section>
     {{end}}

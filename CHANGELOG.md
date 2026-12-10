@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.167 · 2026-12-10
+
+- Nuevo escaneo permite cargar una plantilla en el borrador editable, conservando el destino escrito y el paso de confirmación.
+
 ## v0.1.0-rc.166 · 2026-12-10
 
 - Perfiles añade las plantillas editables **Descubrimiento básico** e **Inventario de puertos TCP** para una dirección confirmada.

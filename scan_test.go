@@ -65,6 +65,44 @@ func TestShortPortRangesNormalizeWithinTheExistingLimit(t *testing.T) {
 	}
 }
 
+func TestScanTemplateLoadsEditableDraftBeforeReview(t *testing.T) {
+	t.Parallel()
+	store, err := openHistory(t.Context(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+	a := newApp(store, "127.0.0.1:8080")
+	a.scanner.resolve = func() (string, error) { return "nmap de prueba", nil }
+	a.scanner.probeVersion = writeFixtureVersion
+	call := localTestHandler(a)
+	const load = "/escaneos/cargar-plantilla"
+	assertResponse(t, call(http.MethodGet, "/escaneos/nuevo", nil).Result(), http.StatusOK,
+		`formaction="`+load+`"`, `name="template" value="inventario-tcp"`)
+	assertResponse(t, call(http.MethodPost, load, nil).Result(), http.StatusForbidden)
+
+	form := url.Values{"csrf": {a.csrfKey}, "target": {"127.0.0.1"}, "profile": {"web"},
+		"ports": {"8443"}, "timeout_seconds": {"11"}, "template": {"desconocida"}}
+	assertResponse(t, call(http.MethodPost, load, form).Result(), http.StatusUnprocessableEntity,
+		`value="127.0.0.1"`, `value="8443"`, "Elige una de las plantillas")
+	form.Set("template", "saludos")
+	draft := assertResponse(t, call(http.MethodPost, load, form).Result(), http.StatusOK,
+		"Se cargó la plantilla «Saludos SSH y SMTP»", `value="127.0.0.1"`, `value="22,25,587"`,
+		`value="30" placeholder="60"`, `aria-describedby="greeting-hint" checked`)
+	if strings.Contains(draft, `selected>Web`) || strings.Contains(draft, `name="review"`) || a.scanner.current().ID != "" {
+		t.Fatal("cargar una plantilla mantuvo el perfil seleccionado o avanzó el escaneo")
+	}
+	profiles, err := store.profiles(t.Context())
+	if err != nil || len(profiles) != 2 {
+		t.Fatalf("cargar la plantilla cambió los perfiles guardados: %+v (%v)", profiles, err)
+	}
+	form.Del("profile")
+	form.Del("template")
+	form.Set("read_greeting", "yes")
+	assertResponse(t, call(http.MethodPost, "/escaneos/revisar", form).Result(), http.StatusOK,
+		"Revisar escaneo", "-p 8443", "11 segundos", "Lectura de saludos</dt><dd>Activada", `name="authorized"`)
+}
+
 func TestScanUsesReviewedScopeAndSavesReport(t *testing.T) {
 	t.Parallel()
 	history, err := openHistory(t.Context(), t.TempDir())

@@ -15,7 +15,7 @@ type profileTemplate struct {
 
 var profileTemplates = []profileTemplate{
 	{
-		Key: "descubrimiento-basico", Description: "Busca servicios SSH o HTTPS accesibles en una dirección confirmada.",
+		Key: "descubrimiento-basico", Description: "Comprueba los puertos habituales de SSH y HTTPS de una dirección.",
 		Form: scanProfile{Name: "Descubrimiento básico", Ports: "22,443", TimeoutSeconds: 10},
 	},
 	{
@@ -30,6 +30,15 @@ var profileTemplates = []profileTemplate{
 		Key: "saludos", Description: "Lee los mensajes iniciales de SSH y SMTP en los puertos TCP abiertos.",
 		Form: scanProfile{Name: "Saludos SSH y SMTP", Ports: "22,25,587", ReadGreeting: true, TimeoutSeconds: 30},
 	},
+}
+
+func findProfileTemplate(key string) (profileTemplate, bool) {
+	for _, template := range profileTemplates {
+		if template.Key == key {
+			return template, true
+		}
+	}
+	return profileTemplate{}, false
 }
 
 type profilesPage struct {
@@ -69,11 +78,9 @@ func (a *app) viewProfiles(w http.ResponseWriter, r *http.Request) {
 		a.renderProfiles(w, r, http.StatusOK, profilesPage{})
 		return
 	}
-	for _, template := range profileTemplates {
-		if template.Key == key {
-			a.renderProfiles(w, r, http.StatusOK, profilesPage{Form: template.Form})
-			return
-		}
+	if template, ok := findProfileTemplate(key); ok {
+		a.renderProfiles(w, r, http.StatusOK, profilesPage{Form: template.Form})
+		return
 	}
 	a.renderProfiles(w, r, http.StatusUnprocessableEntity, profilesPage{Error: "Elige una de las plantillas de perfiles disponibles."})
 }
