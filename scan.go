@@ -272,6 +272,10 @@ func (review scanReview) NmapParameters() string {
 	return formatNmapArgs(review.args)
 }
 
+func (review scanReview) CertificateScriptSHA256() string {
+	return review.Spec.certificate.scriptSHA256
+}
+
 type scanInvocation struct {
 	Args                    []string     `json:"nmap_args"`
 	ConfirmedAt             time.Time    `json:"confirmed_at"`

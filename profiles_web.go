@@ -71,8 +71,7 @@ func (a *app) renderProfiles(w http.ResponseWriter, r *http.Request, status int,
 	if page.Delete == nil && page.Form.ID == "" && page.Form.Name == "" {
 		page.Templates = profileTemplates
 	}
-	executable, _ := a.scanner.resolve()
-	page.CertificateIssue = a.scanner.certificateIssue(executable)
+	page.CertificateIssue = a.scanner.certificateIssue(a.scanner.diagnose(r.Context()))
 	renderPage(w, status, "profiles.html", page)
 }
 
@@ -152,7 +151,7 @@ func (a *app) previewProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil && page.Form.ReadCertificate {
 		spec.ReadCertificate = true
-		spec.certificate, err = a.scanner.resolveCertificateInstallation()
+		spec.certificate, err = a.scanner.certificateForDiagnostic(a.scanner.diagnose(r.Context()))
 	}
 	if err != nil {
 		page.Error = err.Error()
@@ -182,8 +181,7 @@ func (a *app) saveProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if profile.ReadCertificate {
-		executable, _ := a.scanner.resolve()
-		if issue := a.scanner.certificateIssue(executable); issue != "" {
+		if issue := a.scanner.certificateIssue(a.scanner.diagnose(r.Context())); issue != "" {
 			a.renderProfiles(w, r, http.StatusUnprocessableEntity, profilesPage{Form: profile, Error: "Revisa la instalación de Nmap o desmarca Leer certificado TLS para guardar el perfil."})
 			return
 		}

@@ -84,10 +84,6 @@ func (s *scanner) diagnose(ctx context.Context) nmapDiagnostic {
 
 func (a *app) diagnoseNmap(w http.ResponseWriter, r *http.Request) {
 	result := a.scanner.diagnose(r.Context())
-	var executable string
-	if result.Available {
-		executable = result.Path
-	}
 	installGuide := "https://nmap.org/book/inst-linux.html"
 	if runtime.GOOS == "windows" {
 		installGuide = "https://nmap.org/book/inst-windows.html"
@@ -96,6 +92,6 @@ func (a *app) diagnoseNmap(w http.ResponseWriter, r *http.Request) {
 		nmapDiagnostic
 		CertificateIssue string
 		InstallGuide     string
-	}{result, a.scanner.certificateIssue(executable), installGuide}
+	}{result, a.scanner.certificateIssue(result), installGuide}
 	renderPage(w, http.StatusOK, "diagnostics.html", view)
 }

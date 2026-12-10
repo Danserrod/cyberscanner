@@ -206,6 +206,7 @@ func TestProfileTemplatesOpenEditableDrafts(t *testing.T) {
 	defer store.db.Close()
 	a := newApp(store, "127.0.0.1:8080")
 	a.scanner.resolve = func() (string, error) { return "nmap de prueba", nil }
+	a.scanner.probeVersion = writeFixtureVersion
 	a.scanner.certificateSource = func(string) (certificateInstallation, error) { return certificateInstallation{}, errCertificateScript }
 	call := localTestHandler(a)
 	initial, err := store.profiles(ctx)

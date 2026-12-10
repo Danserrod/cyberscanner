@@ -25,19 +25,15 @@ type certificateInstallation struct {
 	directory, scriptSHA256 string
 }
 
-func (s *scanner) resolveCertificateInstallation() (certificateInstallation, error) {
-	executable, err := s.resolve()
-	if err != nil {
-		return certificateInstallation{}, err
+func (s *scanner) certificateForDiagnostic(diagnostic nmapDiagnostic) (certificateInstallation, error) {
+	if !diagnostic.Available {
+		return certificateInstallation{}, errors.New(diagnostic.Message())
 	}
-	return s.certificateSource(executable)
+	return s.certificateSource(diagnostic.Path)
 }
 
-func (s *scanner) certificateIssue(executable string) string {
-	if executable == "" {
-		return "Para leer certificados TLS se necesita una instalación de Nmap disponible."
-	}
-	if _, err := s.certificateSource(executable); err != nil {
+func (s *scanner) certificateIssue(diagnostic nmapDiagnostic) string {
+	if _, err := s.certificateForDiagnostic(diagnostic); err != nil {
 		return err.Error()
 	}
 	return ""

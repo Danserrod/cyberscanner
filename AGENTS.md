@@ -19,17 +19,25 @@ Actualizado el 10 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.177
+
+- Nuevo escaneo, Perfiles y el diagnóstico comprueban que Nmap responde antes de ofrecer la lectura TLS. Un perfil con esa opción puede corregirse aunque Nmap deje de estar disponible.
+- La revisión muestra la huella SHA-256 de `ssl-cert`. El verificador la coteja con la evidencia y comprueba que una instalación no disponible bloquee la vista previa y el guardado de perfiles TLS.
+- El recorrido completo pasó en Windows 11 Pro 26H2, Kali Rolling y Linux Mint 22.1 Xfce instalado. Pasaron seis tandas de 117 pruebas por tanda en Windows y 116 por tanda en Kali y Mint.
+
 ### Candidato local rc.176
 
 - El verificador aísla la búsqueda de Nmap para comprobar su ausencia, una respuesta de versión no reconocida y un fallo de permisos simulado. Los tres casos deben explicar la causa y rechazar la revisión sin registrar una ejecución.
 - El inventario en bucle local coteja las evidencias del perfil tras editarlo, eliminarlo y reiniciar CyberScanner.
 - Los paquetes de Windows y Kali comprobaron los tres modos del diagnóstico, la revisión del perfil, las evidencias TLS y la recuperación de una copia de rc.175.
+- El recorrido del paquete de Mint pasó con Nmap 7.94SVN y conservó la configuración de los perfiles editados y eliminados.
 
 ### Candidato local rc.175
 
 - Se incorpora la huella revisada de `ssl-cert` del paquete de Nmap 7.94SVN de Mint. La revisión pierde vigencia si cambia la copia. Las evidencias nuevas identifican la copia y el analizador calcula desde el certificado la huella ausente cuando corresponde.
 - `scripts/verify-packages.py --tls-fixture` coteja el certificado contra un servicio propio de bucle local y compara las evidencias recuperadas tras reiniciar.
 - El recorrido del paquete cotejó el certificado, el XML y la copia restaurada en Windows y Kali con Nmap 7.991, y en Mint con Nmap 7.94SVN. Pasaron seis tandas de 117 pruebas en Windows y de 116 en Kali.
+- En Mint se completaron las seis semillas con 116 pruebas cada una. Tres semillas se repitieron con `GOMAXPROCS=2` tras agotar el plazo inicial.
 
 ### Candidato local rc.174
 

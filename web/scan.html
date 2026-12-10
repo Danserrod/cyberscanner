@@ -24,6 +24,7 @@
         <div><dt>IP objetivo</dt><dd><code>{{.Review.Spec.Target}}</code></dd></div>
         {{if .Review.Policy}}<div><dt>Alcance configurado</dt><dd>Dirección incluida en la lista permitida</dd></div>{{end}}
         <div><dt>Versión de Nmap</dt><dd>{{.Review.Nmap.Version}}</dd></div>
+        {{with .Review.CertificateScriptSHA256}}<div><dt>SHA-256 del script TLS</dt><dd class="fingerprint"><code>{{.}}</code></dd></div>{{end}}
         {{if .Review.Spec.ProfileName}}<div><dt>Perfil</dt><dd>{{.Review.Spec.ProfileName}}</dd></div>{{end}}
         <div><dt>Puertos TCP</dt><dd><code>{{.Review.Spec.Ports}}</code></dd></div>
         <div><dt>Método</dt><dd>Conexión TCP</dd></div>

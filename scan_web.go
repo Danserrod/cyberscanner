@@ -33,13 +33,17 @@ var scanScript = asset("web/scan.js")
 func (a *app) renderScanForm(w http.ResponseWriter, r *http.Request, status int, form scanForm) {
 	form.CSRF = a.csrfKey
 	form.Current = a.scanner.current()
-	executable, err := a.scanner.resolve()
-	if err != nil && form.Dependency == "" {
-		form.Dependency = err.Error()
-	}
 	if form.Review == nil {
 		form.Templates = profileTemplates
-		form.CertificateIssue = a.scanner.certificateIssue(executable)
+		if form.Dependency == "" {
+			diagnostic := a.scanner.diagnose(r.Context())
+			if !diagnostic.Available {
+				form.Dependency = diagnostic.Message()
+			}
+			form.CertificateIssue = a.scanner.certificateIssue(diagnostic)
+		} else {
+			form.CertificateIssue = form.Dependency
+		}
 		profiles, err := a.history.profiles(r.Context())
 		if err != nil {
 			serverError(w, err)
@@ -223,7 +227,7 @@ func (a *app) reviewScan(w http.ResponseWriter, r *http.Request) {
 	spec.ProfileName, spec.ProfileID, spec.ProfileRevision = name, form.ProfileID, profileRevision
 	spec.ReadGreeting, spec.ReadCertificate = form.ReadGreeting, form.ReadCertificate
 	if spec.ReadCertificate {
-		if spec.certificate, err = a.scanner.certificateSource(diagnostic.Path); err != nil {
+		if spec.certificate, err = a.scanner.certificateForDiagnostic(diagnostic); err != nil {
 			form.Error = "La lectura de certificados TLS requiere revisar la instalación de Nmap o desactivar la opción."
 			if form.ProfileID != "" {
 				form.Error = "Este perfil requiere revisión. Edita su opción de certificado TLS o revisa la instalación de Nmap."

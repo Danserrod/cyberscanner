@@ -358,6 +358,9 @@ def run_local_inventory(candidate, root, request, profile, port, target, selecti
     args = invocation["nmap_args"]
     displayed = " ".join(json.dumps(arg, ensure_ascii=False) if any(ch in arg for ch in ' \t\r\n"') else arg for arg in args)
     require(args[-1] == address and displayed in unescape(review.decode()), "Los argumentos guardados difieren de los revisados.")
+    script = invocation.get("certificate_script_sha256")
+    if script:
+        require(script.encode() in review, "La huella del script en la revisión difiere de la evidencia.")
     for key, value in expected.items():
         require(invocation.get(key) == value, f"La evidencia perdió el dato de alcance {key}.")
     opened = [(item["protocol"], item["number"]) for host in evidence["hosts"] for item in host.get("ports", [])
@@ -559,7 +562,19 @@ def exercise_unavailable_nmap(candidate, root, fixture):
             diagnostic = request("/diagnostico").decode()
             require(status in diagnostic and detail in diagnostic and ">Nuevo escaneo</a>" not in diagnostic,
                     f"El diagnóstico no explicó el caso {mode}.")
-            csrf = read_csrf(request("/escaneos/nuevo"))
+            scan_form = request("/escaneos/nuevo")
+            profile_form = request("/perfiles")
+            for page in (scan_form, profile_form):
+                require(b'aria-describedby="certificate-hint" disabled' in page and status.encode() in page,
+                        f"La lectura TLS se mostró disponible en el caso {mode}.")
+            profile = {"csrf": read_csrf(profile_form), "name": "Prueba TLS", "ports": "443", "read_certificate": "yes"}
+            for route in ("/perfiles/vista-previa", "/perfiles/crear"):
+                require(status.encode() in request(route, form=profile, status=422),
+                        f"El formulario de perfil TLS omitió el diagnóstico {mode}.")
+            saved_profiles = json.loads(command(candidate, "-data-dir", data, "-list-profiles"))["profiles"]
+            require(all(saved["name"] != profile["name"] for saved in saved_profiles),
+                    f"Se guardó un perfil TLS con el diagnóstico {mode}.")
+            csrf = read_csrf(scan_form)
             response = request("/escaneos/revisar", form={
                 "csrf": csrf, "target": "127.0.0.1", "ports": "443",
             }, status=503)
