@@ -19,6 +19,8 @@ chmod +x cyberscanner-linux-amd64
 ./cyberscanner-linux-amd64 -port 0
 ```
 
+En Linux Mint 22.1 Xfce puedes instalar Nmap desde los repositorios del sistema con `sudo apt install nmap`. Abre **Diagnóstico de Nmap** para comprobar la versión instalada y la disponibilidad de la lectura de certificados TLS.
+
 `-port 0` elige un puerto local libre. Abre el enlace completo que imprime la terminal en un navegador del mismo sistema donde ejecutas CyberScanner. Cierra la aplicación con `Ctrl+C`. Puedes consultar la versión con `-version`.
 
 ## Probar el paquete

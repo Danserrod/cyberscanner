@@ -19,10 +19,16 @@ Actualizado el 10 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.174
+
+- `scripts/verify-packages.py --local-protection` verifica la sesión, el origen, el Host y CSRF del ejecutable empaquetado. Comprueba el HTML sin conexión, sus enlaces relativos y la detección de un XML modificado dentro del ZIP.
+- La compactación reserva un plazo breve para consolidar el WAL tras confirmar la operación. Si un lector conserva una instantánea, el historial informa de que queda un WAL pendiente. El recorrido completo del paquete pasó en Windows 11 y Linux Mint 22.1 instalado en disco.
+
 ### Candidato local rc.173
 
 - `scripts/verify-packages.py --process-fixture` comprueba la cancelación, el tiempo agotado y el cierre forzado del proceso padre con un ejecutable simulado. Verifica el XML parcial, la recuperación del estado interrumpido y la capacidad de iniciar otra ejecución.
 - En Windows pasaron las comprobaciones adicionales del paquete, los tres casos de bucle local con Nmap 7.991 y el ciclo del proceso simulado.
+- En Kali Rolling con Nmap 7.991 y Linux Mint 22.1 Xfce instalado en disco con Nmap 7.94SVN pasaron seis tandas de 115 pruebas por sistema. Los dos completaron las comprobaciones del paquete, el inventario en bucle local, el ciclo del proceso y la restauración de una copia de rc.172.
 
 ### Candidato local rc.172
 

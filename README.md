@@ -309,12 +309,22 @@ go vet ./...
 
 Las pruebas cubren la importación y reapertura del historial, los perfiles, el flujo de escaneo, la comparación y el ZIP de evidencias. También comprueban que el informe y su estado se guarden en una misma transacción, que se reconozca una ejecución interrumpida y que una segunda instancia no marque como interrumpido un escaneo activo. Los casos automatizados de cancelación, fallo y tiempo límite usan un proceso simulado.
 
+El paquete `v0.1.0-rc.173` se comprobó en las tres plataformas de la tabla. En cada una se probaron las evidencias del inventario de bucle local, la cancelación, el cierre forzado y la recuperación de una copia de `rc.172`.
+
+| Plataforma x86-64 | Nmap | Pruebas por tanda |
+|---|---|---|
+| Windows 11 Pro 26H2 | 7.991 | 116 en seis tandas |
+| Kali GNU/Linux Rolling | 7.991 | 115 en seis tandas |
+| Linux Mint 22.1 Xfce instalado en disco | 7.94SVN | 115 en seis tandas |
+
+El escaneo directo usa TCP Connect. La lectura de certificados requiere una copia revisada de `ssl-cert`. La instalación de Mint con Nmap 7.94SVN incluye una copia distinta y muestra el aviso de revisión. TCP SYN, UDP y detección de sistema operativo siguen pendientes de evaluación en la matriz. [Guía de publicación](docs/PUBLICACION.md)
+
+### Validaciones anteriores
+
 | Plataforma | Estado de validación |
 |---|---|
 | Windows 11 Pro 26H2 x64 | El 19 de noviembre de 2026, el ZIP de `v0.1.0-rc.16` pasó en el equipo principal (compilación `26300.9974`). Nmap 7.991 detectó un servicio temporal en `127.0.0.1` y el resultado persistió tras reiniciar. Pasaron la importación, los PDF de informe y comparación, la verificación del ZIP de evidencias y la restauración de una copia de `rc.12`. En validaciones anteriores pasaron las pruebas automatizadas, `go vet` y el cierre forzado con un proceso simulado. |
 | Kali GNU/Linux Rolling x86-64 | El 14 de noviembre de 2026, `v0.1.0-rc.16` pasó las 30 pruebas automatizadas en VirtualBox. Se verificaron la restauración de una copia de `rc.12`, la importación, el seguimiento, las evidencias y la persistencia tras reiniciar. Nmap 7.991 detectó un servicio temporal en el bucle local. El 15 de noviembre, con el kernel `7.2.15+kali-amd64`, pasaron tres pruebas de cierre forzado del paquete del commit `46965a0`. En cada prueba, SIGKILL detuvo CyberScanner y el proceso hijo simulado. Al reiniciar se recuperó la ejecución como interrumpida, se pudo iniciar otra y se comprobó su cancelación. |
-
-El candidato local `v0.1.0-rc.75` se valida en Windows 11 Pro 26H2 x64 y Kali Rolling x86-64. La [guía de publicación](docs/PUBLICACION.md) describe la batería de pruebas y la verificación del paquete.
 
 La referencia de validación para Windows es Windows 11 Pro 26H2 x64 en el equipo principal. Como antecedente, el 15 de noviembre de 2026, Windows 11 Pro 25H2 x64 (compilación `26200.6584`) pasó 30 pruebas automatizadas, el arranque desde el ZIP, la importación del ejemplo y el aviso de que faltaba Nmap.
 

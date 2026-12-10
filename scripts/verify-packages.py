@@ -9,6 +9,7 @@ from contextlib import closing, contextmanager
 import datetime
 import hashlib
 from html import unescape
+from html.parser import HTMLParser
 from http.cookiejar import CookieJar
 import io
 import json
@@ -171,6 +172,7 @@ def web_session(binary, directory, *args, environment=None, startup_timeout=12, 
                     address.path.startswith("/inicio/"), "El programa no imprimió un enlace de sesión local.")
             origin = f"http://{address.netloc}"
             opener = build_opener(ProxyHandler({}), HTTPCookieProcessor(CookieJar()))
+            anonymous = build_opener(ProxyHandler({}))
             try:
                 with opener.open(address.geturl(), timeout=12) as response:
                     require(response.status == 200, "No se pudo iniciar la sesión.")
@@ -178,9 +180,9 @@ def web_session(binary, directory, *args, environment=None, startup_timeout=12, 
                 error.close()
                 raise ValueError(f"No se pudo iniciar la sesión. HTTP {error.code}") from None
 
-            def fetch(path, form=None, status=200, *, backup_zip=None, xml_files=()):
+            def fetch(path, form=None, status=200, *, backup_zip=None, xml_files=(), headers=None, authenticated=True):
                 body = urlencode(form).encode() if form is not None else None
-                headers = {}
+                headers = dict(headers or {})
                 if backup_zip is not None or xml_files:
                     boundary = uuid4().hex
                     parts = [
@@ -198,7 +200,8 @@ def web_session(binary, directory, *args, environment=None, startup_timeout=12, 
                     body = b"".join(parts)
                     headers["Content-Type"] = f"multipart/form-data; boundary={boundary}"
                 try:
-                    response = opener.open(Request(origin + path, data=body, headers=headers), timeout=15)
+                    client = opener if authenticated else anonymous
+                    response = client.open(Request(origin + path, data=body, headers=headers), timeout=15)
                 except HTTPError as error:
                     response = error
                 with response:
@@ -244,6 +247,75 @@ def exercise_clean_restart(candidate, root):
         require([row["id"] for row in rows] == [report_id], "El informe no persistió tras reiniciar.")
         require(request(f"/informes/{report_id}/xml") == example,
                 "El XML del informe cambió tras reiniciar.")
+
+
+class EvidenceReportHTML(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.links = []
+        self.has_script = False
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            self.links.append(dict(attrs).get("href"))
+        elif tag == "script":
+            self.has_script = True
+
+
+def exercise_local_protection(candidate, root):
+    data = root / "historial para comprobar acceso local"
+    args = ("-data-dir", data)
+    label = b"<b>Marca de inventario ficticio</b>"
+    escaped = b"&lt;b&gt;Marca de inventario ficticio&lt;/b&gt;"
+    example = (candidate.parent / EXAMPLES[0]).read_bytes()
+    fixture = example.replace(b"web.example.test", escaped, 1)
+    require(fixture != example, "El ejemplo perdió el nombre de equipo que usa esta prueba.")
+    with web_session(candidate, data) as request:
+        csrf = read_csrf(request("/"))
+        report = request("/importar", form={"csrf": csrf}, xml_files=(("inventario-ficticio.xml", fixture),))
+        require(escaped in report and label not in report, "El informe web no mostró como texto el nombre ficticio.")
+        entries = json.loads(command(candidate, *args, "-list-reports"))["reports"]
+        require(len(entries) == 1, "La importación de prueba debe producir un solo informe.")
+        report_id = entries[0]["id"]
+        report_url = f"/informes/{report_id}"
+        zip_url = report_url + "/evidencias.zip"
+        foreign = {"Origin": "https://origen.example.invalid"}
+        request(report_url, status=401, authenticated=False)
+        request(zip_url, status=401, authenticated=False)
+        request(report_url, status=403, headers=foreign)
+        request(zip_url, status=403, headers={"Sec-Fetch-Site": "cross-site"})
+        request(report_url, status=400, headers={"Host": "host.example.invalid"})
+        request("/importar-ejemplo", form={"csrf": csrf}, status=403, headers=foreign)
+        request("/importar-ejemplo", form={"csrf": ""}, status=403)
+        archive_bytes = request(zip_url)
+    remaining = json.loads(command(candidate, *args, "-list-reports"))["reports"]
+    require([entry["id"] for entry in remaining] == [report_id], "Una solicitud rechazada modificó el historial.")
+
+    archive_path = root / "evidencias para abrir sin conexión.zip"
+    archive_path.write_bytes(archive_bytes)
+    verified = json.loads(command(candidate, "-verify-evidence", archive_path))
+    require(verified["valid"], "El ZIP del informe sin conexión tiene huellas inválidas.")
+    with zipfile.ZipFile(archive_path) as archive:
+        html = archive.read("informe.html")
+        parser = EvidenceReportHTML()
+        parser.feed(html.decode("utf-8"))
+        require(escaped in html and label not in html and not parser.has_script,
+                "El HTML sin conexión perdió el texto escapado del inventario.")
+        required = {"nmap/resultado.xml", "evidencias.json", "hashes.sha256"}
+        require(len(parser.links) == len(required) and set(parser.links) == required and
+                all(archive.getinfo(link).file_size > 0 for link in parser.links),
+                "El informe sin conexión perdió los enlaces relativos a archivos del ZIP.")
+        require(archive.read("nmap/resultado.xml") == fixture, "El archivo original cambió al exportar.")
+        altered_path = root / "evidencias con XML modificado.zip"
+        with zipfile.ZipFile(altered_path, "w") as altered:
+            for name in archive.namelist():
+                original = archive.read(name)
+                altered.writestr(name, original + b"\n" if name == "nmap/resultado.xml" else original)
+    rejected = json.loads(command(candidate, "-verify-evidence", altered_path, status=1))
+    mismatches = [item["name"] for item in rejected["files"] if item["status"] == "Huella distinta"]
+    require(not rejected["valid"] and mismatches == ["nmap/resultado.xml"], "El manifiesto no identificó el XML modificado.")
+    return {"sesion": True, "origen": True, "host": True, "csrf": True, "html_escapado": True,
+            "enlaces_relativos": True, "xml_modificado_detectado": True}
 
 
 def run_local_inventory(candidate, root, request, profile, port, target, selection_label, expected, known_runs):
@@ -2980,6 +3052,7 @@ def main():
     checks = parser.add_argument_group("comprobaciones funcionales adicionales")
     checks.add_argument("--local-inventory", action="store_true", help="comprobar Nmap contra un servicio TCP creado en bucle local")
     checks.add_argument("--local-scope", action="store_true", help="probar una IP directa, una lista y un bloque CIDR con el mismo servicio local")
+    checks.add_argument("--local-protection", action="store_true", help="comprobar la sesión, el origen y el informe sin conexión con datos ficticios")
     checks.add_argument("--process-fixture", type=Path, help="ejecutable simulado para probar cancelación, tiempo agotado y cierre forzado")
     features = {
         "retention-removal": "verificar la retirada manual en el candidato",
@@ -3072,6 +3145,7 @@ def main():
         backup_zip = "export"
     local_inventory = None
     process_lifecycle = None
+    local_protection = None
     try:
         with tempfile.TemporaryDirectory(prefix="cyberscanner-qa-") as folder:
             root = Path(folder)
@@ -3079,6 +3153,8 @@ def main():
             require(command(candidate, "-version").decode().strip() == f"CyberScanner {args.version}",
                     "La versión del binario difiere de la anunciada.")
             exercise_clean_restart(candidate, root)
+            if args.local_protection:
+                local_protection = exercise_local_protection(candidate, root)
             if args.local_inventory or args.local_scope:
                 local_inventory = exercise_local_inventory(candidate, root, args.local_scope)
             if args.process_fixture:
@@ -3179,6 +3255,7 @@ def main():
                       "zip_verificados": True, "arquitecturas_verificadas": True, "avisos_de_modulos_verificados": True,
                       "arranque_limpio_y_persistencia": True, "inventario_bucle_local": local_inventory,
                       "ciclo_proceso_local": process_lifecycle,
+                      "proteccion_http_y_evidencia": local_protection,
                       "importacion_multiple": True, "comparacion_pdf_y_json": True,
                       "importacion_multiple_sin_temporales": args.import_without_temp,
                       "evidencias_verificadas": True, "auditoria_detecta_cambio": True,

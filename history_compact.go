@@ -46,11 +46,16 @@ func compactHistory(ctx context.Context, directory string) (historyCompaction, e
 	// La compactación ya se confirmó. La comprobación final tiene su propio plazo.
 	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 8*time.Second)
 	defer cancel()
+	// Un lector puede conservar su instantánea. Deja tiempo para medir el WAL pendiente.
+	if _, err := store.db.ExecContext(finish, "PRAGMA busy_timeout=500"); err != nil {
+		return result, fmt.Errorf("configurar la espera del WAL después de compactar: %w", err)
+	}
 	var busy, frames, checkpointed int
-	if err := store.db.QueryRowContext(finish, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &frames, &checkpointed); err != nil {
+	err = store.db.QueryRowContext(finish, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &frames, &checkpointed)
+	if err != nil && !historyBusy(err) {
 		return result, fmt.Errorf("comprobar la consolidación del WAL después de compactar: %w", err)
 	}
-	result.CheckpointPending = busy != 0
+	result.CheckpointPending = busy != 0 || err != nil
 	result.After, err = store.storage(finish)
 	if err != nil {
 		return result, fmt.Errorf("medir el historial después de compactarlo: %w", err)

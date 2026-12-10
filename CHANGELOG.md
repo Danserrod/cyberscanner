@@ -1,5 +1,10 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.174 · 2026-12-10
+
+- El verificador de paquetes comprueba la protección de las solicitudes locales, los enlaces del informe sin conexión y la detección de un XML modificado en un ZIP de evidencias.
+- La compactación indica si queda pendiente consolidar el WAL cuando una lectura mantiene abierta su instantánea.
+
 ## v0.1.0-rc.173 · 2026-12-10
 
 - El verificador de paquetes comprueba la terminación de un proceso simulado al cancelar, vencer el plazo o cerrar CyberScanner a la fuerza. También comprueba la recuperación del historial y del turno de ejecución.
