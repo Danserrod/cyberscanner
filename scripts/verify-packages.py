@@ -14,11 +14,13 @@ import os
 from pathlib import Path
 import queue
 import re
+import socket
 import sqlite3
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 from uuid import uuid4
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlencode, urlsplit
@@ -237,6 +239,70 @@ def exercise_clean_restart(candidate, root):
         require([row["id"] for row in rows] == [report_id], "El informe no persistió tras reiniciar.")
         require(request(f"/informes/{report_id}/xml") == example,
                 "El XML del informe cambió tras reiniciar.")
+
+
+def exercise_local_inventory(candidate, root):
+    address = "127.0.0.1"
+    data = root / "historial de inventario local"
+    profile_name = "Inventario de bucle local"
+    with socket.create_server((address, 0)) as service:
+        port = service.getsockname()[1]
+        with web_session(candidate, data) as request:
+            page = request("/perfiles")
+            request("/perfiles/crear", form={
+                "csrf": read_csrf(page), "name": profile_name, "ports": str(port), "timeout_seconds": "15",
+            })
+            profiles = json.loads(command(candidate, "-data-dir", data, "-list-profiles"))["profiles"]
+            matches = [profile for profile in profiles if profile["name"] == profile_name]
+            require(len(matches) == 1, "No se guardó el perfil de bucle local.")
+            profile = matches[0]
+
+        with web_session(candidate, data) as request:
+            diagnostic = request("/diagnostico")
+            require(b'Nmap responde correctamente' in diagnostic, "La instalación de Nmap no pasó el diagnóstico.")
+            page = request("/escaneos/nuevo")
+            csrf = read_csrf(page)
+            review = request("/escaneos/revisar", form={"csrf": csrf, "target": address, "profile": profile["id"]})
+            ticket = re.search(rb'name="review" value="([A-Z2-7]+)"', review)
+            require(ticket and profile_name.encode() in review and f"<code>{port}</code>".encode() in review,
+                    "La revisión no conservó la configuración del perfil tras reiniciar.")
+            request("/escaneos/iniciar", form={"csrf": csrf, "review": ticket.group(1).decode("ascii"), "authorized": "yes"})
+            jobs = json.loads(request("/escaneos?formato=json"))["runs"]
+            require(len(jobs) == 1, "La revisión no produjo exactamente una ejecución de bucle local.")
+            run = jobs[0]
+            deadline = time.monotonic() + 20
+            while run["state"] == "en curso" and time.monotonic() < deadline:
+                time.sleep(0.1)
+                run = json.loads(request("/escaneos?formato=json"))["runs"][0]
+            require(run["state"] == "completado" and run.get("report_id"),
+                    f"La ejecución de bucle local quedó en el estado {run['state']}.")
+            report_route = f"/informes/{run['report_id']}"
+            original = request(report_route + "/xml")
+            exported = request(report_route + "/inventario.json")
+            evidence = json.loads(exported)
+            execution = evidence["execution"]
+            invocation = execution["invocation"]
+            require(run["target"] == execution["target"] == address and run["profile"] == execution["profile"] == profile_name and
+                    execution["requested_tcp_ports"] == [port] and invocation["profile_id"] == profile["id"] and
+                    invocation["profile_revision"] == profile["revision"], "La evidencia perdió el alcance o la revisión confirmados.")
+            require(" ".join(invocation["nmap_args"]).encode() in review, "Los argumentos guardados difieren de los revisados.")
+            opened = [(item["protocol"], item["number"]) for host in evidence["hosts"] for item in host.get("ports", [])
+                      if item.get("status", {}).get("state") == "open"]
+            require(opened == [("tcp", port)], "Nmap no informó como abierto el servicio TCP local.")
+            archive = root / "inventario local.zip"
+            archive.write_bytes(request(report_route + "/evidencias.zip"))
+            require(json.loads(command(candidate, "-verify-evidence", archive))["valid"], "El ZIP del escaneo no conserva sus huellas.")
+            with zipfile.ZipFile(archive) as bundle:
+                require(bundle.read("nmap/resultado.xml") == original and bundle.read("evidencias.json") == exported,
+                        "El ZIP difiere de los originales de la ejecución.")
+
+    with web_session(candidate, data) as request:
+        require(json.loads(request("/escaneos?formato=json"))["runs"] == [run],
+                "El historial del inventario local cambió tras reiniciar.")
+        require(request(report_route + "/inventario.json") == exported and request(report_route + "/xml") == original,
+                "Las evidencias del inventario local cambiaron tras reiniciar.")
+        require(request(report_route + "/evidencias.zip") == archive.read_bytes(), "El ZIP del inventario local cambió tras reiniciar.")
+    return {"version_nmap": invocation["nmap_version"], "perfil_guardado": True, "evidencias_recuperadas": True}
 
 
 def exercise_backup_rejection(candidate, root, browser):
@@ -2764,6 +2830,7 @@ def main():
     parser.add_argument("--source", type=Path, help="raíz de la fuente para cotejar la documentación y los ejemplos")
     parser.add_argument("--full", action="store_true", help="activar todas las comprobaciones funcionales adicionales")
     checks = parser.add_argument_group("comprobaciones funcionales adicionales")
+    checks.add_argument("--local-inventory", action="store_true", help="comprobar Nmap contra un servicio TCP creado en bucle local")
     features = {
         "retention-removal": "verificar la retirada manual en el candidato",
         "import-without-temp": "importar un lote XML mayor de 4 MiB con la carpeta temporal ausente",
@@ -2853,6 +2920,7 @@ def main():
         backup_zip = "direct"
     elif args.backup_zip:
         backup_zip = "export"
+    local_inventory = None
     try:
         with tempfile.TemporaryDirectory(prefix="cyberscanner-qa-") as folder:
             root = Path(folder)
@@ -2860,6 +2928,8 @@ def main():
             require(command(candidate, "-version").decode().strip() == f"CyberScanner {args.version}",
                     "La versión del binario difiere de la anunciada.")
             exercise_clean_restart(candidate, root)
+            if args.local_inventory:
+                local_inventory = exercise_local_inventory(candidate, root)
             if args.import_without_temp:
                 exercise_import_without_temp(candidate, root)
             if args.report_host_terms:
@@ -2954,7 +3024,7 @@ def main():
         return 1
     print(json.dumps({"resultado": "PASS", "version": args.version, "copia": args.previous_version,
                       "zip_verificados": True, "arquitecturas_verificadas": True, "avisos_de_modulos_verificados": True,
-                      "arranque_limpio_y_persistencia": True,
+                      "arranque_limpio_y_persistencia": True, "inventario_bucle_local": local_inventory,
                       "importacion_multiple": True, "comparacion_pdf_y_json": True,
                       "importacion_multiple_sin_temporales": args.import_without_temp,
                       "evidencias_verificadas": True, "auditoria_detecta_cambio": True,

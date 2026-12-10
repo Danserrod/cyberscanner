@@ -19,6 +19,11 @@ Actualizado el 10 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.168
+
+- `scripts/verify-packages.py --local-inventory` prueba el ejecutable de Nmap contra un servicio TCP temporal en bucle local. Comprueba el perfil tras reiniciar, los argumentos confirmados, la observación del puerto y la persistencia del ZIP y del inventario.
+- El recorrido del paquete pasó en Windows con Nmap 7.991 y en un entorno en vivo de Linux Mint 22.1 Xfce x86-64 con Nmap 7.94SVN, kernel `6.8.0-51-generic` y un usuario ordinario. En Mint también pasaron seis tandas de 112 pruebas y se verificó el diagnóstico antes de instalar Nmap.
+
 ### Candidato local rc.167
 
 - Nuevo escaneo carga las plantillas en un borrador editable, conserva el destino escrito y solicita revisar el alcance antes de confirmar. La prueba funcional cubre la protección CSRF, la plantilla desconocida, la conservación de los perfiles y la revisión de los valores editados.
