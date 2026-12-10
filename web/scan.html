@@ -20,6 +20,7 @@
       <dl class="metadata review-details">
         {{if .Review.Destination.Name}}<div><dt>Nombre DNS</dt><dd><code>{{.Review.Destination.Name}}</code></dd></div>{{end}}
         {{if .Review.Destination.ListInput}}<div><dt>Lista de destinos</dt><dd><code>{{.Review.Destination.ListInput}}</code></dd></div>{{end}}
+        {{if .Review.Destination.Prefix.IsValid}}<div><dt>Bloque CIDR</dt><dd><code>{{.Review.Destination.Prefix}}</code></dd></div>{{end}}
         <div><dt>IP objetivo</dt><dd><code>{{.Review.Spec.Target}}</code></dd></div>
         {{if .Review.Policy}}<div><dt>Alcance configurado</dt><dd>Dirección incluida en la lista permitida</dd></div>{{end}}
         <div><dt>Versión de Nmap</dt><dd>{{.Review.Nmap.Version}}</dd></div>
@@ -54,14 +55,15 @@
       <form action="/escaneos/revisar" method="post">
         <input type="hidden" name="csrf" value="{{.CSRF}}">
         <div class="field">
-          <label for="target">Dirección IP, nombre DNS o lista de IP</label>
+          <label for="target">Dirección IP, nombre DNS, lista o bloque CIDR</label>
           <input id="target" name="target" type="text" value="{{.Target}}" placeholder="127.0.0.1" maxlength="700" spellcheck="false" aria-describedby="target-hint" required>
-          <p class="hint" id="target-hint">Separa las IP con comas para elegir una de la lista.</p>
+          <p class="hint" id="target-hint">Introduce IP separadas por comas o un bloque CIDR de hasta 16 direcciones para elegir una.</p>
         </div>
         {{if .SelectableAddresses}}
         <fieldset class="field">
-          <legend>{{if .Destination.ListInput}}Direcciones de la lista{{else}}Direcciones resueltas{{end}}</legend>
+          <legend>{{if .Destination.Prefix.IsValid}}Direcciones del bloque CIDR{{else if .Destination.ListInput}}Direcciones de la lista{{else}}Direcciones resueltas{{end}}</legend>
           {{if .Destination.ListInput}}<p class="hint">Direcciones únicas {{len .Destination.Addresses}} · Disponibles {{len .SelectableAddresses}} · Duplicados {{.Destination.Duplicates}}</p>{{end}}
+          {{if .Destination.Prefix.IsValid}}<p class="hint"><code>{{.Destination.Prefix}}</code> · Direcciones del bloque {{len .Destination.Addresses}} · Disponibles {{len .SelectableAddresses}}</p>{{end}}
           {{range .SelectableAddresses}}<label class="check"><input type="radio" name="target_ip" value="{{.}}" required> <code>{{.}}</code></label>{{end}}
         </fieldset>
         {{end}}

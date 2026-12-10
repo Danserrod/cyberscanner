@@ -99,6 +99,8 @@ func editableScanReview(review scanReview) scanForm {
 	spec := review.Spec
 	target := spec.Target.String()
 	switch {
+	case review.Destination.Prefix.IsValid():
+		target = review.Destination.Prefix.String()
 	case review.Destination.ListInput != "":
 		target = review.Destination.ListInput
 	case review.Destination.Name != "":

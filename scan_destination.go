@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"math/bits"
 	"net/netip"
 	"slices"
 	"strings"
@@ -12,19 +13,26 @@ import (
 const maxTargetAddresses = 16
 
 var (
-	errTargetName    = errors.New("Introduce una IPv4, una IPv6 o un nombre DNS completo, por ejemplo equipo.example.")
-	errTargetLookup  = errors.New("No se pudo resolver el nombre. Comprueba que esté disponible en el DNS del equipo.")
-	errTargetAnswers = errors.New("La resolución contiene demasiadas direcciones o incluye una dirección fuera del alcance admitido.")
-	errTargetChoice  = errors.New("Elige una dirección de la lista obtenida ahora.")
-	errTargetReview  = errors.New("La resolución DNS cambió o dejó de estar disponible. Vuelve a revisar el escaneo.")
-	errTargetList    = errors.New("La lista admite direcciones IPv4 o IPv6 individuales separadas por comas.")
-	errTargetListMax = errors.New("Introduce como máximo 16 direcciones en la lista.")
+	errTargetName     = errors.New("Introduce una IPv4, una IPv6 o un nombre DNS completo, por ejemplo equipo.example.")
+	errTargetLookup   = errors.New("No se pudo resolver el nombre. Comprueba que esté disponible en el DNS del equipo.")
+	errTargetAnswers  = errors.New("La resolución contiene demasiadas direcciones o incluye una dirección fuera del alcance admitido.")
+	errTargetChoice   = errors.New("Elige una dirección de la lista obtenida ahora.")
+	errTargetReview   = errors.New("La resolución DNS cambió o dejó de estar disponible. Vuelve a revisar el escaneo.")
+	errTargetList     = errors.New("La lista admite direcciones IPv4 o IPv6 individuales separadas por comas.")
+	errTargetListMax  = errors.New("Introduce como máximo 16 direcciones en la lista.")
+	errTargetPrefix   = errors.New("Introduce un bloque CIDR IPv4 o IPv6 con direcciones admitidas.")
+	errTargetBlockMax = errors.New("El bloque CIDR puede contener como máximo 16 direcciones.")
 )
 
 type scanDestination struct {
 	Name, ListInput string
+	Prefix          netip.Prefix
 	Addresses       []netip.Addr
 	Duplicates      int
+}
+
+func (destination scanDestination) HasAddressSet() bool {
+	return destination.ListInput != "" || destination.Prefix.IsValid()
 }
 
 func normalizeTargetName(input string) (string, error) {
@@ -103,7 +111,7 @@ func (s *scanner) scanTarget(ctx context.Context, target, choice string) (netip.
 		return netip.Addr{}, scanDestination{}, err
 	}
 	if choice == "" {
-		if destination.ListInput == "" && len(destination.Addresses) == 1 {
+		if !destination.HasAddressSet() && len(destination.Addresses) == 1 {
 			return destination.Addresses[0], destination, nil
 		}
 		return netip.Addr{}, destination, nil
@@ -127,11 +135,40 @@ func (s *scanner) targetOptions(ctx context.Context, target string) (scanDestina
 		}
 		return scanDestination{ListInput: target, Addresses: addresses, Duplicates: len(fields) - len(addresses)}, nil
 	}
+	if strings.Contains(target, "/") {
+		return targetPrefix(target)
+	}
 	name, err := normalizeTargetName(target)
 	if err != nil {
 		return scanDestination{}, err
 	}
 	return s.resolveDestination(ctx, name)
+}
+
+func targetPrefix(input string) (scanDestination, error) {
+	prefix, err := netip.ParsePrefix(input)
+	if err != nil {
+		return scanDestination{}, errTargetPrefix
+	}
+	if prefix.Addr().Is4In6() {
+		if prefix.Bits() < 96 {
+			return scanDestination{}, errTargetPrefix
+		}
+		prefix = netip.PrefixFrom(prefix.Addr().Unmap(), prefix.Bits()-96)
+	}
+	prefix = prefix.Masked()
+	hostBits := prefix.Addr().BitLen() - prefix.Bits()
+	if hostBits >= bits.Len(uint(maxTargetAddresses)) {
+		return scanDestination{}, errTargetBlockMax
+	}
+	addresses := make([]netip.Addr, 0, 1<<hostBits)
+	for address := prefix.Addr(); prefix.Contains(address); address = address.Next() {
+		if !scanIPAllowed(address) {
+			return scanDestination{}, errTargetPrefix
+		}
+		addresses = append(addresses, address)
+	}
+	return scanDestination{Prefix: prefix, Addresses: addresses}, nil
 }
 
 func normalizeTargetAddresses(fields []string) ([]netip.Addr, error) {

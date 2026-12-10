@@ -120,7 +120,12 @@ func inventoryPDF(evidence storedEvidence, inv inventory) ([]byte, error) {
 				pdfParagraph(doc, "Nombre DNS revisado: "+invocation.TargetName)
 			}
 			pdfAddressList(doc, "Direcciones resueltas: ", invocation.ResolvedAddresses)
-			pdfAddressList(doc, "Direcciones de la lista introducida\n", invocation.RequestedAddresses)
+			if invocation.TargetCIDR != "" {
+				pdfParagraph(doc, "Bloque CIDR revisado "+invocation.TargetCIDR)
+				pdfAddressList(doc, "Direcciones del bloque introducido\n", invocation.RequestedAddresses)
+			} else {
+				pdfAddressList(doc, "Direcciones de la lista introducida\n", invocation.RequestedAddresses)
+			}
 			if invocation.NmapVersion != "" {
 				pdfParagraph(doc, "Versión de Nmap comprobada: "+invocation.NmapVersion)
 			}

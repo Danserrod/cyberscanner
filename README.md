@@ -53,6 +53,8 @@ Puedes introducir una dirección IP o un nombre DNS completo. Si el DNS devuelve
 
 Puedes introducir hasta 16 direcciones IPv4 o IPv6 individuales separadas por comas. CyberScanner muestra cuántas son únicas, cuántas se pueden elegir según la política del historial y cuántas están duplicadas. Selecciona una dirección, revisa sus parámetros y confirma el permiso para esa dirección. El historial conserva la lista normalizada y la IP efectiva.
 
+También puedes introducir un bloque CIDR IPv4 o IPv6 de hasta 16 direcciones. Se muestra el bloque normalizado y las direcciones que admite la política del historial. Selecciona una para revisar y confirmar el escaneo. El historial conserva el bloque revisado y la IP efectiva.
+
 1. Abre **Diagnóstico de Nmap** para comprobar el ejecutable, la versión y la plataforma detectados. Allí aparecen las opciones de inventario, los avisos de la comprobación y la guía oficial de instalación para el sistema. CyberScanner busca primero en `PATH`. En Windows, también comprueba la carpeta de instalación habitual en Archivos de programa.
 2. Abre el enlace de sesión que imprime CyberScanner y selecciona **Nuevo escaneo**.
 3. Introduce una IP propia o autorizada. Elige un perfil guardado o selecciona **Personalizado** para indicar puertos o rangos cortos separados por comas. Por ejemplo, `443,8000-8003`. La revisión enumera los puertos efectivos y aplica el mismo límite de 32 puertos distintos. Para una primera prueba en tu propio equipo puedes usar `127.0.0.1`. Los puertos abiertos dependen de los servicios que tengas en ejecución.

@@ -167,3 +167,83 @@ func TestTargetListRequiresOneAllowedAddressBeforeRunning(t *testing.T) {
 	assertResponse(t, call(http.MethodGet, "/informes/"+job.ReportID+"/inventario.json", nil).Result(), http.StatusOK,
 		`"requested_addresses"`, `"192.0.2.21"`)
 }
+
+func TestTargetPrefixNormalizesAndBoundsAddressSets(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		input, prefix, first, last string
+		count                      int
+	}{
+		{"192.0.2.19/30", "192.0.2.16/30", "192.0.2.16", "192.0.2.19", 4},
+		{"2001:db8::f/124", "2001:db8::/124", "2001:db8::", "2001:db8::f", 16},
+		{"::ffff:192.0.2.18/126", "192.0.2.16/30", "192.0.2.16", "192.0.2.19", 4},
+		{"::1/128", "::1/128", "::1", "::1", 1},
+	} {
+		destination, err := targetPrefix(test.input)
+		if err != nil || destination.Prefix.String() != test.prefix || len(destination.Addresses) != test.count ||
+			destination.Addresses[0].String() != test.first || destination.Addresses[test.count-1].String() != test.last {
+			t.Errorf("bloque %q: %+v (%v)", test.input, destination, err)
+		}
+	}
+	for _, input := range []string{"192.0.2.19/27", "2001:db8::/0", "::ffff:192.0.2.18/123"} {
+		if _, err := targetPrefix(input); err != errTargetBlockMax {
+			t.Errorf("bloque demasiado grande %q: %v", input, err)
+		}
+	}
+	for _, input := range []string{"192.0.2.19/39", "255.255.255.254/31", "::ffff:192.0.2.18/95", "::/128"} {
+		if _, err := targetPrefix(input); err != errTargetPrefix {
+			t.Errorf("bloque inválido %q: %v", input, err)
+		}
+	}
+}
+
+func TestTargetPrefixRunsOnlyTheSelectedAddress(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, err := openHistory(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+	a := newApp(store, "127.0.0.1:8080")
+	defer a.scanner.shutdown()
+	a.scanner.resolve = func() (string, error) { return "nmap-fixture", nil }
+	a.scanner.probeVersion = writeFixtureVersion
+	a.scanner.run = func(_ context.Context, _ string, args []string) ([]byte, scanDiagnostic, error) {
+		if args[len(args)-1] != "127.0.0.1" || strings.Contains(strings.Join(args, " "), "/30") {
+			t.Errorf("alcance entregado a Nmap: %v", args)
+		}
+		return []byte(`<nmaprun scanner="nmap" version="7.991"><host><address addr="127.0.0.1" addrtype="ipv4"/></host><runstats><finished exit="success"/></runstats></nmaprun>`), scanDiagnostic{}, nil
+	}
+	if err := store.saveScanPolicy(ctx, scanPolicy("127.0.0.1\n127.0.0.2\n::1")); err != nil {
+		t.Fatal(err)
+	}
+	call := localTestHandler(a)
+	const reviewRoute = "/escaneos/revisar"
+	form := url.Values{"csrf": {a.csrfKey}, "ports": {"443"}, "target": {"::1/128"}}
+	assertResponse(t, call(http.MethodPost, reviewRoute, form).Result(), http.StatusOK,
+		"Direcciones del bloque 1", `name="target_ip" value="::1"`)
+	if a.scanner.review.ID != "" {
+		t.Fatal("un bloque de una dirección omitió la selección explícita")
+	}
+	form.Set("target", "127.0.0.3/30")
+	assertResponse(t, call(http.MethodPost, reviewRoute, form).Result(), http.StatusOK,
+		"<code>127.0.0.0/30</code>", "Direcciones del bloque 4", "Disponibles 2")
+	form.Set("target_ip", "127.0.0.3")
+	assertResponse(t, call(http.MethodPost, reviewRoute, form).Result(), http.StatusUnprocessableEntity, errScanPolicyTarget.Error())
+	form.Set("target_ip", "127.0.0.1")
+	assertResponse(t, call(http.MethodPost, reviewRoute, form).Result(), http.StatusOK,
+		"<dt>Bloque CIDR</dt><dd><code>127.0.0.0/30</code>", "<dt>IP objetivo</dt><dd><code>127.0.0.1</code>")
+	ticket := url.Values{"csrf": {a.csrfKey}, "review": {a.scanner.review.ID}, "authorized": {"yes"}}
+	assertResponse(t, call(http.MethodPost, "/escaneos/iniciar", ticket).Result(), http.StatusSeeOther)
+	awaitScan(t, a.scanner)
+	job, err := store.scanRun(ctx, a.scanner.current().ID)
+	if err != nil || job.Invocation == nil || job.Invocation.TargetCIDR != "127.0.0.0/30" ||
+		len(job.Invocation.RequestedAddresses) != 4 || len(job.Invocation.ResolvedAddresses) != 0 {
+		t.Fatalf("alcance guardado: %+v (%v)", job.Invocation, err)
+	}
+	assertResponse(t, call(http.MethodGet, "/escaneos/"+job.ID, nil).Result(), http.StatusOK,
+		"Bloque CIDR revisado", "<code>127.0.0.0/30</code>", "Direcciones del bloque introducido")
+	assertResponse(t, call(http.MethodGet, "/informes/"+job.ReportID+"/inventario.json", nil).Result(), http.StatusOK,
+		`"target_cidr"`, `"127.0.0.0/30"`)
+}

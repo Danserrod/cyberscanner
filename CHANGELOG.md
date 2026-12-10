@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.170 · 2026-12-10
+
+- Nuevo escaneo permite elegir una IP de un bloque CIDR IPv4 o IPv6 de hasta 16 direcciones. La revisión y las evidencias conservan el bloque normalizado y el destino efectivo.
+
 ## v0.1.0-rc.169 · 2026-12-10
 
 - Nuevo escaneo admite listas de hasta 16 direcciones individuales. Indica los duplicados, aplica la política del historial y permite revisar y confirmar una dirección para la ejecución.

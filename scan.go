@@ -280,6 +280,7 @@ type scanInvocation struct {
 	TargetName         string       `json:"target_name,omitempty"`
 	ResolvedAddresses  []netip.Addr `json:"resolved_addresses,omitempty"`
 	RequestedAddresses []netip.Addr `json:"requested_addresses,omitempty"`
+	TargetCIDR         string       `json:"target_cidr,omitempty"`
 	TimeoutSeconds     int          `json:"timeout_seconds,omitempty"`
 	ProfileID          string       `json:"profile_id,omitempty"`
 	ProfileRevision    int64        `json:"profile_revision,omitempty"`
@@ -423,9 +424,12 @@ func (s *scanner) start(ctx context.Context, reviewID string) (string, error) {
 			ProfileRevision: s.review.Spec.ProfileRevision,
 		},
 	}
-	if destination.ListInput != "" {
+	if destination.HasAddressSet() {
 		job.Invocation.RequestedAddresses = destination.Addresses
 		job.Invocation.ResolvedAddresses = nil
+	}
+	if destination.Prefix.IsValid() {
+		job.Invocation.TargetCIDR = destination.Prefix.String()
 	}
 	if err := s.store.markInterruptedScans(ctx); err != nil {
 		lock.Close()
