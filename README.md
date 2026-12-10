@@ -309,13 +309,13 @@ go vet ./...
 
 Las pruebas cubren la importación y reapertura del historial, los perfiles, el flujo de escaneo, la comparación y el ZIP de evidencias. También comprueban que el informe y su estado se guarden en una misma transacción, que se reconozca una ejecución interrumpida y que una segunda instancia no marque como interrumpido un escaneo activo. Los casos automatizados de cancelación, fallo y tiempo límite usan un proceso simulado.
 
-El paquete `v0.1.0-rc.173` se comprobó en las tres plataformas de la tabla. En cada una se probaron las evidencias del inventario de bucle local, la cancelación, el cierre forzado y la recuperación de una copia de `rc.172`.
+El paquete `v0.1.0-rc.177` se comprobó en las tres plataformas de la tabla. En cada una se probaron las evidencias TCP y TLS en bucle local, el diagnóstico de Nmap, la cancelación, el cierre forzado y la recuperación de una copia de `rc.176`.
 
 | Plataforma x86-64 | Nmap | Pruebas por tanda |
 |---|---|---|
-| Windows 11 Pro 26H2 | 7.991 | 116 en seis tandas |
-| Kali GNU/Linux Rolling | 7.991 | 115 en seis tandas |
-| Linux Mint 22.1 Xfce instalado en disco | 7.94SVN | 115 en seis tandas |
+| Windows 11 Pro 26H2 | 7.991 | 117 en seis tandas |
+| Kali GNU/Linux Rolling | 7.991 | 116 en seis tandas |
+| Linux Mint 22.1 Xfce instalado en disco | 7.94SVN | 116 en seis tandas |
 
 El escaneo directo usa TCP Connect. La lectura de certificados requiere una copia revisada de `ssl-cert`. Desde `rc.175`, se incluyen las huellas revisadas de las copias de Nmap 7.991 y del paquete 7.94SVN de Mint. TCP SYN, UDP y detección de sistema operativo siguen pendientes de evaluación en la matriz. [Guía de publicación](docs/PUBLICACION.md)
 

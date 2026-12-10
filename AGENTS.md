@@ -19,6 +19,11 @@ Actualizado el 10 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.179
+
+- El acta del verificador registra las huellas SHA-256 de los ZIP y del ejecutable utilizado. Incluye la plataforma, la fecha UTC y las huellas del candidato anterior cuando se prueba la recuperación.
+- La validación completa del paquete pasó en Windows, Kali y Mint. Se cotejaron las huellas del acta con los ZIP y sus ejecutables, y se comprobó el rechazo de un manifiesto modificado.
+
 ### Candidato local rc.178
 
 - `scripts/verify-packages.py --local-greetings` comprueba la identificación de SSH y SMTP al activar la lectura de saludos en un perfil. Cada servicio es ficticio y escucha en bucle local. El recorrido comprueba también los perfiles con la opción desactivada, el contenido de la evidencia y la persistencia tras reiniciar.

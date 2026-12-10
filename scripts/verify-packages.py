@@ -15,6 +15,7 @@ import io
 import json
 import os
 from pathlib import Path
+import platform
 import queue
 import re
 import shutil
@@ -93,6 +94,11 @@ def check_module_notices(archive, version, target, package):
 
 
 def check_and_extract(packages, version, platform, work, source=None):
+    executable, _ = inspect_packages(packages, version, platform, work, source)
+    return executable
+
+
+def inspect_packages(packages, version, native_target, work, source=None):
     require(re.fullmatch(r"v\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?", version),
             f"Versión no válida {version}")
     manifest = {}
@@ -108,25 +114,29 @@ def check_and_extract(packages, version, platform, work, source=None):
     for target, binary in BINARIES.items():
         name = package_name(version, target)
         archive_path = packages / name
-        require(sha256(archive_path) == manifest[name], f"SHA-256 distinto en {name}")
-        with zipfile.ZipFile(archive_path) as archive:
-            members = archive.namelist()
-            required = {binary, "README.md", "LICENSE", "CHANGELOG.md", "LICENCIAS.md",
-                        "licenses/Go/LICENSE", "licenses/Go/PATENTS", "COMPONENTES.txt", *(f"examples/{f}" for f in EXAMPLES)}
-            require(required <= set(members) and len(members) == len(set(members)),
-                    f"Contenido incompleto o repetido en {name}")
-            require(archive.testzip() is None, f"Error de CRC en {name}")
-            check_binary_target(archive, target, binary, name)
-            check_module_notices(archive, version, target, name)
-            if source is not None:
-                check_source_assets(archive, source, name)
-            if target == platform:
-                output = work / binary
-                output.write_bytes(archive.read(binary))
-                output.chmod(0o700)
-                for fixture in EXAMPLES:
-                    (work / fixture).write_bytes(archive.read(f"examples/{fixture}"))
-    return work / BINARIES[platform]
+        with archive_path.open("rb") as stream:
+            require(hashlib.file_digest(stream, "sha256").hexdigest() == manifest[name], f"SHA-256 distinto en {name}")
+            stream.seek(0)
+            with zipfile.ZipFile(stream) as archive:
+                members = archive.namelist()
+                required = {binary, "README.md", "LICENSE", "CHANGELOG.md", "LICENCIAS.md",
+                            "licenses/Go/LICENSE", "licenses/Go/PATENTS", "COMPONENTES.txt", *(f"examples/{f}" for f in EXAMPLES)}
+                require(required <= set(members) and len(members) == len(set(members)),
+                        f"Contenido incompleto o repetido en {name}")
+                require(archive.testzip() is None, f"Error de CRC en {name}")
+                check_binary_target(archive, target, binary, name)
+                check_module_notices(archive, version, target, name)
+                if source is not None:
+                    check_source_assets(archive, source, name)
+                if target == native_target:
+                    output = work / binary
+                    output.write_bytes(archive.read(binary))
+                    output.chmod(0o700)
+                    for fixture in EXAMPLES:
+                        (work / fixture).write_bytes(archive.read(f"examples/{fixture}"))
+            stream.seek(0)
+            require(hashlib.file_digest(stream, "sha256").hexdigest() == manifest[name], f"{name} cambió durante la comprobación.")
+    return work / BINARIES[native_target], manifest
 
 
 def check_source_assets(archive, source, package):
@@ -180,6 +190,8 @@ def web_session(binary, directory, *args, environment=None, startup_timeout=12, 
             except HTTPError as error:
                 error.close()
                 raise ValueError(f"No se pudo iniciar la sesión. HTTP {error.code}") from None
+            except TimeoutError:
+                raise ValueError("El inicio de sesión local agotó el plazo HTTP.") from None
 
             def fetch(path, form=None, status=200, *, backup_zip=None, xml_files=(), headers=None, authenticated=True):
                 body = urlencode(form).encode() if form is not None else None
@@ -201,14 +213,17 @@ def web_session(binary, directory, *args, environment=None, startup_timeout=12, 
                     body = b"".join(parts)
                     headers["Content-Type"] = f"multipart/form-data; boundary={boundary}"
                 try:
-                    client = opener if authenticated else anonymous
-                    response = client.open(Request(origin + path, data=body, headers=headers), timeout=15)
-                except HTTPError as error:
-                    response = error
-                with response:
-                    expected = status if isinstance(status, tuple) else (status,)
-                    require(response.code in expected, f"{path} devolvió HTTP {response.code}, se esperaba {status}.")
-                    return response.read()
+                    try:
+                        client = opener if authenticated else anonymous
+                        response = client.open(Request(origin + path, data=body, headers=headers), timeout=15)
+                    except HTTPError as error:
+                        response = error
+                    with response:
+                        expected = status if isinstance(status, tuple) else (status,)
+                        require(response.code in expected, f"{path} devolvió HTTP {response.code}, se esperaba {status}.")
+                        return response.read()
+                except TimeoutError:
+                    raise ValueError(f"{path} agotó el plazo HTTP.") from None
 
             yield fetch
         finally:
@@ -3317,7 +3332,7 @@ def main():
             setattr(args, option.replace("-", "_"), True)
     if bool(args.previous) != bool(args.previous_version):
         parser.error("Usa --previous y --previous-version juntos.")
-    platform = "windows" if sys.platform == "win32" else "linux"
+    native_target = "windows" if sys.platform == "win32" else "linux"
     if sys.platform not in ("win32", "linux"):
         parser.error("El recorrido ejecutable está disponible en Windows y Linux x86-64.")
     backup_zip = None
@@ -3333,10 +3348,12 @@ def main():
     tls_inventory = None
     unavailable_nmap = None
     local_greetings = None
+    previous_artifacts = None
     try:
         with tempfile.TemporaryDirectory(prefix="cyberscanner-qa-") as folder:
             root = Path(folder)
-            candidate = check_and_extract(args.packages, args.version, platform, root / "candidato", args.source)
+            candidate, candidate_hashes = inspect_packages(args.packages, args.version, native_target, root / "candidato", args.source)
+            candidate_artifacts = {"zip_sha256": candidate_hashes, "binario_sha256": sha256(candidate)}
             require(command(candidate, "-version").decode().strip() == f"CyberScanner {args.version}",
                     "La versión del binario difiere de la anunciada.")
             exercise_clean_restart(candidate, root)
@@ -3437,7 +3454,8 @@ def main():
                                          reasons=has_hold_reasons, search=has_hold_search,
                                          detail_reasons=args.retention_hold_detail_reason, csv_export=args.retention_hold_csv)
             if args.previous:
-                previous = check_and_extract(args.previous, args.previous_version, platform, root / "anterior")
+                previous, previous_hashes = inspect_packages(args.previous, args.previous_version, native_target, root / "anterior")
+                previous_artifacts = {"zip_sha256": previous_hashes, "binario_sha256": sha256(previous)}
                 require(command(previous, "-version").decode().strip() == f"CyberScanner {args.previous_version}",
                         "La versión del binario anterior difiere de la anunciada.")
                 exercise_recovery(previous, candidate, root, args.report_host_terms)
@@ -3445,6 +3463,10 @@ def main():
         print(f"Validación fallida. {error}", file=sys.stderr)
         return 1
     print(json.dumps({"resultado": "PASS", "version": args.version, "copia": args.previous_version,
+                      "fecha_utc": datetime.datetime.now(datetime.UTC).isoformat(),
+                      "entorno": {"sistema": platform.system(), "version": platform.release(),
+                                  "arquitectura": platform.machine(), "target": native_target},
+                      "archivos_verificados": {"candidato": candidate_artifacts, "anterior": previous_artifacts},
                       "zip_verificados": True, "arquitecturas_verificadas": True, "avisos_de_modulos_verificados": True,
                       "arranque_limpio_y_persistencia": True, "inventario_bucle_local": local_inventory,
                       "ciclo_proceso_local": process_lifecycle,

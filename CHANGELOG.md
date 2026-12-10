@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.179 · 2026-12-10
+
+- El acta de validación identifica los ZIP y el ejecutable probados por su SHA-256 y registra la plataforma y la fecha UTC. Cuando se coteja un candidato anterior, conserva también sus huellas.
+
 ## v0.1.0-rc.178 · 2026-12-10
 
 - El verificador de paquetes comprueba la lectura opcional de saludos SSH y SMTP en bucle local y que los informes conserven la identificación del servicio tras reiniciar.
