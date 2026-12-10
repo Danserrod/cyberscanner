@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.171 · 2026-12-10
+
+- El verificador de paquetes prueba la selección de una IP directa, de una lista y de un bloque CIDR con Nmap en bucle local. Comprueba que cada ejecución conserva su propio informe y ZIP al reiniciar.
+
 ## v0.1.0-rc.170 · 2026-12-10
 
 - Nuevo escaneo permite elegir una IP de un bloque CIDR IPv4 o IPv6 de hasta 16 direcciones. La revisión y las evidencias conservan el bloque normalizado y el destino efectivo.

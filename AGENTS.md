@@ -19,6 +19,11 @@ Actualizado el 10 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.171
+
+- `scripts/verify-packages.py --local-scope` verifica el recorrido con una IP directa, una lista y un bloque CIDR. Las tres ejecuciones eligen el mismo servicio de bucle local. El verificador comprueba los datos del alcance, las huellas y la persistencia de los tres informes y sus ZIP por separado.
+- En Windows pasaron las comprobaciones adicionales de paquetes con Nmap 7.991 y la recuperación de una copia de rc.170. El nuevo verificador también repitió el recorrido de una IP directa con los ZIP de rc.168.
+
 ### Candidato local rc.170
 
 - Nuevo escaneo admite bloques CIDR IPv4 e IPv6 de hasta 16 direcciones. Muestra el bloque normalizado, comprueba los límites y la política del historial, y conserva el bloque revisado junto a la IP elegida en la ejecución y sus evidencias.
@@ -865,6 +870,8 @@ Actualizado el 10 de diciembre de 2026.
 
 ## Tareas pendientes
 
-1. **Confirmar si se necesita ampliar el inventario NSE.** El PRD condiciona la ampliación a que los usuarios confirmen la necesidad. Las opciones de inventario disponibles se describen en el [README](README.md).
+1. **Cotejar los criterios de aceptación del PRD.** La primera versión estable queda pendiente hasta comprobar la cobertura de los objetivos. Ejecuta el recorrido del paquete en las plataformas acordadas y conserva el acta de cada prueba.
+2. **Completar la matriz de métodos de Nmap.** Registra el alcance, los requisitos y el estado de cada opción. El PRD pide evaluar TCP SYN, UDP y detección de sistema operativo antes de declararlos compatibles.
+3. **Confirmar si se necesita ampliar el inventario NSE.** El PRD condiciona la ampliación a que los usuarios confirmen la necesidad. Las opciones disponibles se describen en el [README](README.md).
 
 Antes de la primera versión estable, vuelve a validar los paquetes en las plataformas acordadas y registra los resultados. [Guía de publicación](docs/PUBLICACION.md)
