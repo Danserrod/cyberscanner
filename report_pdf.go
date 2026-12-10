@@ -129,6 +129,9 @@ func inventoryPDF(evidence storedEvidence, inv inventory) ([]byte, error) {
 			if invocation.NmapVersion != "" {
 				pdfParagraph(doc, "Versión de Nmap comprobada: "+invocation.NmapVersion)
 			}
+			if invocation.NmapExecutableSHA256 != "" {
+				pdfParagraph(doc, "SHA-256 del ejecutable de Nmap "+invocation.NmapExecutableSHA256)
+			}
 			pdfParagraph(doc, "Plataforma de ejecución: "+invocation.Platform)
 			pdfParagraph(doc, "Permiso declarado el "+invocation.ConfirmedDate())
 			if invocation.TimeoutSeconds > 0 {

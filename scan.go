@@ -281,6 +281,7 @@ type scanInvocation struct {
 	ConfirmedAt             time.Time    `json:"confirmed_at"`
 	Platform                string       `json:"platform"`
 	NmapVersion             string       `json:"nmap_version,omitempty"`
+	NmapExecutableSHA256    string       `json:"nmap_executable_sha256,omitempty"`
 	CertificateScriptSHA256 string       `json:"certificate_script_sha256,omitempty"`
 	TargetName              string       `json:"target_name,omitempty"`
 	ResolvedAddresses       []netip.Addr `json:"resolved_addresses,omitempty"`
@@ -335,7 +336,7 @@ type scanner struct {
 	closed            bool
 	timeout           time.Duration
 	resolve           func() (string, error)
-	probeVersion      func(*exec.Cmd) error
+	probeVersion      nmapVersionProbe
 	lookupIP          func(context.Context, string, string) ([]netip.Addr, error)
 	certificateSource func(string) (certificateInstallation, error)
 	run               func(context.Context, string, []string) ([]byte, scanDiagnostic, error)
@@ -401,7 +402,8 @@ func (s *scanner) start(ctx context.Context, reviewID string) (string, error) {
 	}
 	diagnostic := s.diagnose(ctx)
 	reviewed := s.review.Nmap
-	if !diagnostic.Available || diagnostic.Path != reviewed.Path || diagnostic.Version != reviewed.Version || diagnostic.Platform != reviewed.Platform {
+	if !diagnostic.Available || diagnostic.Path != reviewed.Path || diagnostic.Version != reviewed.Version ||
+		diagnostic.Platform != reviewed.Platform || diagnostic.ExecutableSHA256 != reviewed.ExecutableSHA256 {
 		s.review = scanReview{}
 		if !diagnostic.Available {
 			return "", fmt.Errorf("%w %s", errNmapReview, diagnostic.Message())
@@ -423,7 +425,7 @@ func (s *scanner) start(ctx context.Context, reviewID string) (string, error) {
 		ID: rand.Text(), State: "en curso", Spec: s.review.Spec, StartedAt: time.Now().UTC(),
 		Invocation: &scanInvocation{
 			Args: s.review.args, ConfirmedAt: confirmedAt,
-			Platform: runtime.GOOS + "/" + runtime.GOARCH, NmapVersion: diagnostic.Version,
+			Platform: runtime.GOOS + "/" + runtime.GOARCH, NmapVersion: diagnostic.Version, NmapExecutableSHA256: diagnostic.ExecutableSHA256,
 			TargetName: destination.Name, ResolvedAddresses: destination.Addresses,
 			TimeoutSeconds: s.review.TimeoutSeconds(), ProfileID: s.review.Spec.ProfileID,
 			ProfileRevision:         s.review.Spec.ProfileRevision,

@@ -39,7 +39,7 @@ Desde terminal, `-list-profiles` muestra los identificadores y las revisiones de
 
 La tabla indica el último guardado en UTC. Si un perfil cambió después de abrir el editor, el formulario conserva el borrador y ofrece abrir el perfil actual. Si el perfil se eliminó mientras estaba abierto, puedes guardar el borrador como un perfil nuevo. Si se editó un perfil mientras estaba abierta la confirmación de eliminación, la interfaz vuelve a mostrar los datos actuales. Las ejecuciones nuevas registran la revisión del perfil que se utilizó.
 
-Selecciona el perfil en **Nuevo escaneo** e indica la IP para esa ejecución. La revisión muestra el nombre, la versión detectada de Nmap y los puertos que se aplicarán. CyberScanner comprueba la instalación al revisar y de nuevo al confirmar. Si la versión, la ruta o la plataforma de Nmap cambian, debe prepararse una nueva revisión. El informe conserva esos datos aunque el perfil se edite o se elimine después.
+Selecciona el perfil en **Nuevo escaneo** e indica la IP para esa ejecución. La revisión muestra el nombre, los puertos y la versión de Nmap junto con el SHA-256 de su ejecutable. CyberScanner comprueba la instalación al revisar y de nuevo al confirmar. Si cambia el ejecutable, la versión, la ruta o la plataforma, debe prepararse una nueva revisión. El informe conserva la configuración y la huella aunque el perfil se edite o se elimine después.
 
 Al abrir una versión nueva, CyberScanner actualiza el esquema SQLite. Los perfiles anteriores conservan sus puertos y tienen desactivadas las comprobaciones que se añadieron después de guardarlos. Usa los ejecutables actualizados para abrir el historial una vez migrado.
 

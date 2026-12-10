@@ -8,7 +8,7 @@ Desde la carpeta del proyecto, con PowerShell 7 y Go instalados, ejecuta:
 go mod verify
 go test ./...
 go vet ./...
-$version = 'v0.1.0-rc.180'
+$version = 'v0.1.0-rc.181'
 pwsh -File ./scripts/package.ps1 -Version $version -OutputDirectory "./dist/paquetes/$version"
 ```
 
@@ -42,7 +42,7 @@ Si el binario viene de una carpeta compartida con VirtualBox, ejecuta las tandas
 Con Python 3.11 o posterior, pasa al verificador la carpeta que contiene ambos ZIP y su manifiesto. Ejecuta el recorrido en cada plataforma de la matriz.
 
 ```sh
-python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.180 --version v0.1.0-rc.180 --previous dist/paquetes/v0.1.0-rc.179 --previous-version v0.1.0-rc.179 --full --source .
+python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.181 --version v0.1.0-rc.181 --previous dist/paquetes/v0.1.0-rc.180 --previous-version v0.1.0-rc.180 --full --source .
 ```
 
 Coteja el candidato con la batería completa mediante `--full`. Las opciones individuales de esta sección permiten repetir una comprobación concreta junto con el recorrido básico. `--source` y la comparación con el paquete anterior necesitan las rutas correspondientes.
@@ -57,7 +57,7 @@ Usa `archivos_verificados` para vincular el acta a los ZIP y al ejecutable compr
 
 El recorrido también arranca el binario desde el ZIP extraído con un historial vacío, importa el ejemplo desde la interfaz web, reinicia el proceso y comprueba que siguen intactos el identificador del informe y los bytes del XML. No hace escaneos ni abre el historial de uso. El acta JSON identifica esta comprobación como "arranque_limpio_y_persistencia". La prueba usa HTTP local y no sustituye una revisión visual del navegador.
 
-Con Nmap instalado, `--local-inventory` añade una comprobación real contra un servicio TCP temporal que el propio verificador crea en `127.0.0.1`. Comprueba la reutilización del perfil, la confirmación del alcance y la detección del puerto. Edita y elimina el perfil, y comprueba que el informe, el JSON, el XML y el ZIP siguen disponibles con la configuración que se confirmó. El acta registra la versión de Nmap comprobada en `inventario_bucle_local`. Activa esta opción de forma explícita cuando quieras verificar el ejecutable de Nmap.
+Con Nmap instalado, `--local-inventory` añade una comprobación real contra un servicio TCP temporal que el propio verificador crea en `127.0.0.1`. Comprueba la reutilización del perfil, la confirmación del alcance y la detección del puerto. Edita y elimina el perfil, y comprueba que el informe, el JSON, el XML y el ZIP siguen disponibles con la configuración que se confirmó. El acta registra la versión y la huella del ejecutable de Nmap cotejada con la revisión. Activa esta opción de forma explícita cuando quieras verificar el ejecutable de Nmap.
 
 `--local-scope` aplica la misma comprobación con una IP directa, una lista y un bloque CIDR. Las tres ejecuciones eligen el mismo servicio en bucle local. El verificador comprueba que los informes y sus ZIP siguen disponibles por separado tras reiniciar.
 

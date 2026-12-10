@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.181 · 2026-12-10
+
+- El diagnóstico, la revisión y las evidencias muestran el SHA-256 del ejecutable de Nmap. Si se reemplaza el ejecutable por otra compilación con la misma versión, CyberScanner pide revisar de nuevo el escaneo.
+
 ## v0.1.0-rc.180 · 2026-12-10
 
 - El inventario de un XML recién importado muestra las coincidencias de sistema operativo informadas por Nmap. El HTML, el PDF y el JSON presentan los porcentajes como estimaciones y la evidencia conserva el XML original.

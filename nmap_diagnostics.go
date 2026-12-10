@@ -2,8 +2,12 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
+	"os"
 	"os/exec"
 	"regexp"
 	"runtime"
@@ -16,10 +20,13 @@ var nmapReleasePattern = regexp.MustCompile(`^[0-9]+\.[0-9]+(\.[0-9]+)?([[:alpha
 type nmapDiagnostic struct {
 	Path, Version, Platform string
 	Status, Detail, Warning string
+	ExecutableSHA256        string
 	Available               bool
 }
 
-func checkNmap(ctx context.Context, resolve func() (string, error), run func(*exec.Cmd) error) nmapDiagnostic {
+type nmapVersionProbe func(context.Context, *exec.Cmd) (string, error)
+
+func checkNmap(ctx context.Context, resolve func() (string, error), run nmapVersionProbe) nmapDiagnostic {
 	path, err := resolve()
 	if err != nil {
 		return nmapDiagnostic{Status: "Nmap no disponible", Detail: err.Error()}
@@ -31,7 +38,7 @@ func checkNmap(ctx context.Context, resolve func() (string, error), run func(*ex
 	stdout := limitedScanBuffer{limit: 4096}
 	stderr := limitedScanBuffer{limit: 2048}
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	err = run(cmd)
+	fingerprint, err := run(probeCtx, cmd)
 	switch {
 	case errors.Is(probeCtx.Err(), context.DeadlineExceeded):
 		result.Status = "Nmap tardó demasiado en responder"
@@ -51,9 +58,50 @@ func checkNmap(ctx context.Context, resolve func() (string, error), run func(*ex
 		}
 		result.Status = "Nmap responde correctamente"
 		result.Warning = strings.TrimSpace(stderr.data.String())
+		result.ExecutableSHA256 = fingerprint
 		result.Available = true
 	}
 	return result
+}
+
+func probeInstalledNmap(ctx context.Context, cmd *exec.Cmd) (string, error) {
+	before, err := nmapExecutableFingerprint(ctx, cmd.Path)
+	if err != nil {
+		return "", fmt.Errorf("comprobar la huella de Nmap: %w", err)
+	}
+	if err := runNmapProcess(cmd); err != nil {
+		return "", err
+	}
+	after, err := nmapExecutableFingerprint(ctx, cmd.Path)
+	if err != nil || after != before {
+		return "", errors.New("El ejecutable de Nmap cambió durante el diagnóstico. Vuelve a comprobarlo.")
+	}
+	return before, nil
+}
+
+func nmapExecutableFingerprint(ctx context.Context, path string) (string, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() {
+		return "", errors.New("El ejecutable de Nmap debe ser un archivo regular.")
+	}
+	stop := context.AfterFunc(ctx, func() { file.Close() })
+	defer stop()
+	hash := sha256.New()
+	if _, err := io.Copy(hash, file); err != nil {
+		return "", err
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%x", hash.Sum(nil)), nil
 }
 
 func parseNmapVersion(output string) (version, platform string) {

@@ -2,6 +2,7 @@
 <div><dt>Permiso de escaneo</dt><dd>Declarado el {{.ConfirmedDate}}</dd></div>
 <div><dt>Plataforma de ejecución</dt><dd><code>{{.Platform}}</code></dd></div>
 {{if .CertificateScriptSHA256}}<div><dt>SHA-256 del script TLS</dt><dd class="fingerprint"><code>{{.CertificateScriptSHA256}}</code></dd></div>{{end}}
+{{if .NmapExecutableSHA256}}<div><dt>SHA-256 del ejecutable de Nmap</dt><dd class="fingerprint"><code>{{.NmapExecutableSHA256}}</code></dd></div>{{end}}
 {{if .TargetName}}<div><dt>Nombre DNS revisado</dt><dd><code>{{.TargetName}}</code></dd></div>{{end}}
 {{if .TargetCIDR}}<div><dt>Bloque CIDR revisado</dt><dd><code>{{.TargetCIDR}}</code></dd></div>{{end}}
 {{with .RequestedAddresses}}<div><dt>{{if $.TargetCIDR}}Direcciones del bloque introducido{{else}}Direcciones de la lista introducida{{end}}</dt><dd>{{range $index, $address := .}}{{if $index}}, {{end}}<code>{{$address}}</code>{{end}}</dd></div>{{end}}

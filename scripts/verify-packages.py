@@ -408,6 +408,9 @@ def run_local_inventory(candidate, root, request, profile, port, target, selecti
     args = invocation["nmap_args"]
     displayed = " ".join(json.dumps(arg, ensure_ascii=False) if any(ch in arg for ch in ' \t\r\n"') else arg for arg in args)
     require(args[-1] == address and displayed in unescape(review.decode()), "Los argumentos guardados difieren de los revisados.")
+    nmap_binary = invocation.get("nmap_executable_sha256", "")
+    require(re.fullmatch(r"[0-9a-f]{64}", nmap_binary) and nmap_binary.encode() in review,
+            "La huella de Nmap en la revisión difiere de la evidencia.")
     script = invocation.get("certificate_script_sha256")
     if script:
         require(script.encode() in review, "La huella del script en la revisión difiere de la evidencia.")
@@ -487,7 +490,9 @@ def exercise_local_inventory(candidate, root, check_scope=False):
             require(request(report_route + "/inventario.json") == exported and request(report_route + "/xml") == original,
                     "Las evidencias del inventario local cambiaron tras reiniciar.")
             require(request(report_route + "/evidencias.zip") == archive.read_bytes(), "El ZIP del inventario local cambió tras reiniciar.")
-    result = {"version_nmap": nmap_version, "perfil_guardado": True, "instantanea_del_perfil_conservada": True,
+    binary_hash = json.loads(exported)["execution"]["invocation"]["nmap_executable_sha256"]
+    result = {"version_nmap": nmap_version, "huella_ejecutable_nmap": binary_hash,
+              "perfil_guardado": True, "instantanea_del_perfil_conservada": True,
               "evidencias_recuperadas": True}
     if check_scope:
         result["ejecuciones_independientes"] = len(plans)

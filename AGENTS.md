@@ -19,6 +19,11 @@ Actualizado el 10 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.181
+
+- El diagnóstico comprueba la huella SHA-256 del ejecutable de Nmap antes y después de consultar la versión. La revisión muestra esa huella y exige otra confirmación si cambia el ejecutable. Las nuevas evidencias conservan la huella junto a la versión.
+- El recorrido del paquete cotejó la huella del ejecutable instalado con la registrada en Windows, Kali y Mint. Pasaron seis tandas de 119 pruebas en Windows y seis de 118 en cada sistema Linux.
+
 ### Candidato local rc.180
 
 - Los informes de nuevas importaciones muestran las estimaciones de sistema operativo que aporta el XML de Nmap. El nombre y el porcentaje de coincidencia se conservan en HTML, PDF y JSON. Las evidencias de importaciones anteriores conservan la interpretación con la que se guardaron.

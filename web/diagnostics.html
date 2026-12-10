@@ -21,6 +21,7 @@
       <dl class="metadata diagnostics-details">
         <div><dt>Ejecutable</dt><dd><code>{{.Path}}</code></dd></div>
         {{if .Version}}<div><dt>Versión</dt><dd>{{.Version}}</dd></div>{{end}}
+        {{if .ExecutableSHA256}}<div><dt>SHA-256 del ejecutable</dt><dd class="fingerprint"><code>{{.ExecutableSHA256}}</code></dd></div>{{end}}
         {{if .Platform}}<div><dt>Plataforma de Nmap</dt><dd>{{.Platform}}</dd></div>{{end}}
       </dl>
       {{end}}
