@@ -44,6 +44,12 @@
           {{range .Addresses}}<span class="address"><code>{{.Value}}</code> <small>{{.Type}}</small></span>{{end}}
           {{if eq .State.Reason "user-set"}}<span>Objetivo indicado</span>{{else if .State.Value}}<span>Estado <code>{{.State.Value}}</code></span>{{end}}
         </div>
+        {{with .OperatingSystems}}
+        <details class="scan-parameters">
+          <summary>Estimaciones de sistema operativo en el XML</summary>
+          <ul>{{range .}}<li>{{.Name}} · {{.Accuracy}} % de coincidencia según Nmap</li>{{end}}</ul>
+        </details>
+        {{end}}
         {{if .Ports}}
         <div class="table-frame" tabindex="0" role="region" aria-label="Puertos del equipo">
           <table>

@@ -175,6 +175,12 @@ func inventoryPDF(evidence storedEvidence, inv inventory) ([]byte, error) {
 		if len(addresses) > 0 {
 			pdfParagraph(doc, "Direcciones: "+strings.Join(addresses, ", "))
 		}
+		if len(record.OperatingSystems) != 0 {
+			pdfParagraph(doc, "Estimaciones de sistema operativo en el XML")
+			for _, estimate := range record.OperatingSystems {
+				pdfParagraph(doc, fmt.Sprintf("%s · %d %% de coincidencia según Nmap", estimate.Name, estimate.Accuracy))
+			}
+		}
 		for _, port := range record.Ports {
 			pdfParagraph(doc, fmt.Sprintf("%d/%s  ·  %s", port.Number, port.Protocol, pdfObservation(port)))
 			if cert := port.TLSCertificate; cert != nil {

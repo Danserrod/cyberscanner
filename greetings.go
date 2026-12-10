@@ -27,7 +27,8 @@ type serviceGreetings struct {
 
 type reportObservations struct {
 	serviceGreetings
-	CertificateScriptSHA256 string `json:"certificate_script_sha256,omitempty"`
+	CertificateScriptSHA256  string `json:"certificate_script_sha256,omitempty"`
+	ImportedOperatingSystems bool   `json:"imported_operating_systems,omitempty"`
 }
 
 func collectServiceGreetings(ctx context.Context, spec scanSpec, inv inventory) serviceGreetings {
@@ -157,5 +158,6 @@ func readReportInventory(xml, metadata []byte) (inventory, error) {
 	if len(observations.Services) != 0 {
 		observations.apply(&inv)
 	}
+	inv.applyImportedOperatingSystems(observations.ImportedOperatingSystems)
 	return inv, nil
 }

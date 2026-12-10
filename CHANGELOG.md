@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.180 · 2026-12-10
+
+- El inventario de un XML recién importado muestra las coincidencias de sistema operativo informadas por Nmap. El HTML, el PDF y el JSON presentan los porcentajes como estimaciones y la evidencia conserva el XML original.
+
 ## v0.1.0-rc.179 · 2026-12-10
 
 - El acta de validación identifica los ZIP y el ejecutable probados por su SHA-256 y registra la plataforma y la fecha UTC. Cuando se coteja un candidato anterior, conserva también sus huellas.

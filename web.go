@@ -310,13 +310,14 @@ func compileReport(source string, data []byte, job *scanJob) (compiledReport, er
 	if job != nil && inv.Finished.Exit != "success" {
 		return compiledReport{}, errors.New("Nmap no confirmó que el escaneo se completara.")
 	}
+	observations.ImportedOperatingSystems = inv.applyImportedOperatingSystems(job == nil)
 	entry := historyEntry{
 		ID: rand.Text(), Source: source, Version: inv.Version,
 		ImportedAt: time.Now().UTC(), Hosts: len(inv.Hosts),
 		ObservedAt: inv.startTime(),
 		HostSearch: inventoryHostSearch(inv),
 	}
-	if len(observations.Services) != 0 || observations.CertificateScriptSHA256 != "" {
+	if len(observations.Services) != 0 || observations.CertificateScriptSHA256 != "" || observations.ImportedOperatingSystems {
 		entry.observationData, err = json.Marshal(observations)
 		if err != nil {
 			return compiledReport{}, err

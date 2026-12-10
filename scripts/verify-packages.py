@@ -334,6 +334,40 @@ def exercise_local_protection(candidate, root):
             "enlaces_relativos": True, "xml_modificado_detectado": True}
 
 
+def exercise_imported_operating_system(candidate, root):
+    data = root / "historial con estimaciones importadas"
+    xml = b'''<nmaprun scanner="nmap"><host><address addr="192.0.2.10" addrtype="ipv4"/>
+    <ports><port protocol="udp" portid="49152"><state state="open|filtered"/></port></ports>
+    <os><osmatch name="Sistema &lt;b&gt; QA" accuracy="93"/><osmatch name="Alternativa" accuracy="85"/>
+    <osmatch name="Estimacion fuera del intervalo" accuracy="101"/></os></host></nmaprun>'''
+    marker = b"Sistema &lt;b&gt; QA"
+    with web_session(candidate, data) as request:
+        markup = request("/importar", form={"csrf": read_csrf(request("/"))}, xml_files=(("estimaciones.xml", xml),))
+        require(marker in markup and b"Sistema <b> QA" not in markup and b"Estimaciones de sistema operativo" in markup,
+                "El informe no identificó o no escapó la estimación importada.")
+        reports = json.loads(command(candidate, "-data-dir", data, "-list-reports"))["reports"]
+        require(len(reports) == 1, "La importación de estimaciones debe producir un informe.")
+        route = f"/informes/{reports[0]['id']}"
+        exported = request(route + "/inventario.json")
+        host, = json.loads(exported)["hosts"]
+        require(host.get("os_estimates") == [{"name": "Sistema <b> QA", "accuracy_percent": 93},
+                                             {"name": "Alternativa", "accuracy_percent": 85}],
+                "El JSON perdió la estimación o incluyó una coincidencia inválida.")
+        port, = host["ports"]
+        require(port["protocol"] == "udp" and port["status"]["state"] == "open|filtered",
+                "El informe cambió el protocolo o el estado declarado en el XML.")
+        bundle = request(route + "/evidencias.zip")
+        require(request(route + "/informe.pdf").startswith(b"%PDF-"), "No se pudo exportar a PDF la estimación importada.")
+    path = root / "estimaciones importadas.zip"
+    path.write_bytes(bundle)
+    require(json.loads(command(candidate, "-verify-evidence", path))["valid"], "El ZIP perdió sus huellas.")
+    with zipfile.ZipFile(path) as archive:
+        require(archive.read("nmap/resultado.xml") == xml and archive.read("evidencias.json") == exported and
+                marker in archive.read("informe.html"), "El ZIP no conservó la estimación y el archivo original.")
+    with web_session(candidate, data) as request:
+        require(request(route + "/evidencias.zip") == bundle, "La evidencia de la importación cambió tras reiniciar.")
+
+
 def run_local_inventory(candidate, root, request, profile, port, target, selection_label, expected, known_runs):
     address = "127.0.0.1"
     page = request("/escaneos/nuevo")
@@ -3256,6 +3290,7 @@ def main():
     features = {
         "retention-removal": "verificar la retirada manual en el candidato",
         "import-without-temp": "importar un lote XML mayor de 4 MiB con la carpeta temporal ausente",
+        "imported-os": "comprobar las estimaciones de sistema operativo de un XML de prueba y su exportación",
         "retention-protection": "verificar los enlaces de protección y la retirada manual",
         "retention-revisions": "invalidar la retirada y el archivo al cambiar una huella con el mismo tamaño",
         "retention-saved-copy": "guardar y revisar una copia de caducidad verificada",
@@ -3371,6 +3406,8 @@ def main():
                 unavailable_nmap = exercise_unavailable_nmap(candidate, root, args.diagnostic_fixture)
             if args.import_without_temp:
                 exercise_import_without_temp(candidate, root)
+            if args.imported_os:
+                exercise_imported_operating_system(candidate, root)
             if args.report_host_terms:
                 exercise_report_host_terms(candidate, root)
             if args.host_dates or args.host_csv_all:
@@ -3476,6 +3513,7 @@ def main():
                       "diagnostico_de_dependencia": unavailable_nmap,
                       "importacion_multiple": True, "comparacion_pdf_y_json": True,
                       "importacion_multiple_sin_temporales": args.import_without_temp,
+                      "estimaciones_de_sistema_importadas": args.imported_os,
                       "evidencias_verificadas": True, "auditoria_detecta_cambio": True,
                       "recuperacion_rechaza_evidencia_modificada": True,
                       "copia_selectiva_verificada": True, "manifiesto_de_respaldo_verificado": True,
