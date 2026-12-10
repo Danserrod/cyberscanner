@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.166 · 2026-12-10
+
+- Perfiles añade las plantillas editables **Descubrimiento básico** e **Inventario de puertos TCP** para una dirección confirmada.
+
 ## v0.1.0-rc.165 · 2026-12-09
 
 - `-run-out` guarda el listado de ejecuciones en un archivo JSON o CSV nuevo. El CSV se escribe por filas y solo queda disponible si la consulta termina correctamente.

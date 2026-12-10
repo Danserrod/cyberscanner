@@ -211,7 +211,7 @@ func TestProfileTemplatesOpenEditableDrafts(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertResponse(t, call(http.MethodGet, "/perfiles", nil).Result(), http.StatusOK,
-		"Plantillas de perfiles", "plantilla=tcp-rapido", "plantilla=saludos")
+		"Plantillas de perfiles", "plantilla=descubrimiento-basico", "plantilla=tcp-rapido", "plantilla=inventario-tcp", "plantilla=saludos")
 	assertResponse(t, call(http.MethodGet, "/perfiles?plantilla=desconocida", nil).Result(),
 		http.StatusUnprocessableEntity, "plantillas de perfiles disponibles")
 	quick := assertResponse(t, call(http.MethodGet, "/perfiles?plantilla=tcp-rapido", nil).Result(), http.StatusOK,
@@ -219,6 +219,10 @@ func TestProfileTemplatesOpenEditableDrafts(t *testing.T) {
 	if strings.Contains(quick, "<th scope=\"row\">TCP rápido</th>") {
 		t.Fatal("la plantilla apareció entre los perfiles guardados")
 	}
+	assertResponse(t, call(http.MethodGet, "/perfiles?plantilla=descubrimiento-basico", nil).Result(), http.StatusOK,
+		`value="Descubrimiento básico"`, `value="22,443"`, `value="10" placeholder="60"`)
+	assertResponse(t, call(http.MethodGet, "/perfiles?plantilla=inventario-tcp", nil).Result(), http.StatusOK,
+		`value="Inventario de puertos TCP"`, `value="22,25,80,443,587,3389,8080,8443"`, `value="30" placeholder="60"`)
 	greeting := assertResponse(t, call(http.MethodGet, "/perfiles?plantilla=saludos", nil).Result(), http.StatusOK,
 		`value="Saludos SSH y SMTP"`, `value="22,25,587"`, `value="30" placeholder="60"`)
 	for _, line := range strings.Split(greeting, "\n") {

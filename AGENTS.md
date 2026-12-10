@@ -19,6 +19,10 @@ Actualizado el 9 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.166
+
+- Perfiles añade Descubrimiento básico e Inventario de puertos TCP como borradores editables para una dirección confirmada. La prueba funcional comprueba que abrirlos conserva los perfiles guardados. La batería pasó en Windows y en seis tandas en Kali. El verificador de paquetes en Windows comprobó los ZIP, sus huellas y la recuperación desde rc.165.
+
 ### Candidato local rc.165
 
 - `-run-out` guarda el listado JSON o CSV de ejecuciones en un archivo nuevo. El CSV conserva los bytes y se escribe por filas. Con 240.003 ejecuciones ficticias en Windows, la mediana del mayor heap de Go pasó de 119 a 4 MiB y el tiempo de guardado se mantuvo cerca de 1,07 s.

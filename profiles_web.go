@@ -15,8 +15,16 @@ type profileTemplate struct {
 
 var profileTemplates = []profileTemplate{
 	{
+		Key: "descubrimiento-basico", Description: "Busca servicios SSH o HTTPS accesibles en una dirección confirmada.",
+		Form: scanProfile{Name: "Descubrimiento básico", Ports: "22,443", TimeoutSeconds: 10},
+	},
+	{
 		Key: "tcp-rapido", Description: "Comprueba tres puertos TCP habituales en una dirección.",
 		Form: scanProfile{Name: "TCP rápido", Ports: "22,80,443", TimeoutSeconds: 15},
+	},
+	{
+		Key: "inventario-tcp", Description: "Comprueba puertos TCP habituales de acceso remoto, correo y web.",
+		Form: scanProfile{Name: "Inventario de puertos TCP", Ports: "22,25,80,443,587,3389,8080,8443", TimeoutSeconds: 30},
 	},
 	{
 		Key: "saludos", Description: "Lee los mensajes iniciales de SSH y SMTP en los puertos TCP abiertos.",
