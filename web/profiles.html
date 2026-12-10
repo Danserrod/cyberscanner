@@ -42,7 +42,7 @@
           <summary>Plantillas de perfiles</summary>
           <ul class="address-list">
             {{range .}}
-            <li><a href="/perfiles?plantilla={{.Key}}#profile-form-title">{{.Form.Name}}</a> <span class="hint">{{.Description}}</span></li>
+            <li><a href="/perfiles?plantilla={{.Key}}#profile-form-title">{{.Form.Name}}{{if and .Form.ReadCertificate $.CertificateIssue}} · Revisar certificado TLS{{end}}</a> <span class="hint">{{.Description}}</span></li>
             {{end}}
           </ul>
         </details>

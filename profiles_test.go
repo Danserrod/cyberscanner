@@ -205,13 +205,16 @@ func TestProfileTemplatesOpenEditableDrafts(t *testing.T) {
 	}
 	defer store.db.Close()
 	a := newApp(store, "127.0.0.1:8080")
+	a.scanner.resolve = func() (string, error) { return "nmap de prueba", nil }
+	a.scanner.certificateDirectory = func(string) (string, error) { return "", errCertificateScript }
 	call := localTestHandler(a)
 	initial, err := store.profiles(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	assertResponse(t, call(http.MethodGet, "/perfiles", nil).Result(), http.StatusOK,
-		"Plantillas de perfiles", "plantilla=descubrimiento-basico", "plantilla=tcp-rapido", "plantilla=inventario-tcp", "plantilla=saludos")
+		"Plantillas de perfiles", "plantilla=descubrimiento-basico", "plantilla=tcp-rapido", "plantilla=inventario-tcp", "plantilla=saludos",
+		"plantilla=certificados-tls", "Certificados TLS · Revisar certificado TLS")
 	assertResponse(t, call(http.MethodGet, "/perfiles?plantilla=desconocida", nil).Result(),
 		http.StatusUnprocessableEntity, "plantillas de perfiles disponibles")
 	quick := assertResponse(t, call(http.MethodGet, "/perfiles?plantilla=tcp-rapido", nil).Result(), http.StatusOK,
@@ -223,6 +226,8 @@ func TestProfileTemplatesOpenEditableDrafts(t *testing.T) {
 		`value="Descubrimiento básico"`, `value="22,443"`, `value="10" placeholder="60"`)
 	assertResponse(t, call(http.MethodGet, "/perfiles?plantilla=inventario-tcp", nil).Result(), http.StatusOK,
 		`value="Inventario de puertos TCP"`, `value="22,25,80,443,587,3389,8080,8443"`, `value="30" placeholder="60"`)
+	assertResponse(t, call(http.MethodGet, "/perfiles?plantilla=certificados-tls", nil).Result(), http.StatusOK,
+		`value="Certificados TLS"`, `value="443,8443"`, `aria-describedby="certificate-hint" checked`, errCertificateScript.Error())
 	greeting := assertResponse(t, call(http.MethodGet, "/perfiles?plantilla=saludos", nil).Result(), http.StatusOK,
 		`value="Saludos SSH y SMTP"`, `value="22,25,587"`, `value="30" placeholder="60"`)
 	for _, line := range strings.Split(greeting, "\n") {

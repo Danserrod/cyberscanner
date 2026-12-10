@@ -105,7 +105,7 @@
         <fieldset class="field">
           <legend>Plantillas de escaneo</legend>
           <div class="actions">
-            {{range .}}<button class="secondary" type="submit" formaction="/escaneos/cargar-plantilla" formnovalidate name="template" value="{{.Key}}">{{.Form.Name}}</button>{{end}}
+            {{range .}}<button class="secondary" type="submit" formaction="/escaneos/cargar-plantilla" formnovalidate name="template" value="{{.Key}}">{{.Form.Name}}{{if and .Form.ReadCertificate $.CertificateIssue}} · Revisar certificado TLS{{end}}</button>{{end}}
           </div>
         </fieldset>
         {{end}}

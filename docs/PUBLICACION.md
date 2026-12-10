@@ -8,7 +8,7 @@ Desde la carpeta del proyecto, con PowerShell 7 y Go instalados, ejecuta:
 go mod verify
 go test ./...
 go vet ./...
-$version = 'v0.1.0-rc.171'
+$version = 'v0.1.0-rc.172'
 pwsh -File ./scripts/package.ps1 -Version $version -OutputDirectory "./dist/paquetes/$version"
 ```
 
@@ -42,7 +42,7 @@ Si el binario viene de una carpeta compartida con VirtualBox, ejecuta las tandas
 Con Python 3.11 o posterior, pasa al verificador la carpeta que contiene ambos ZIP y su manifiesto. Ejecuta el recorrido en cada plataforma de la matriz.
 
 ```sh
-python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.171 --version v0.1.0-rc.171 --previous dist/paquetes/v0.1.0-rc.170 --previous-version v0.1.0-rc.170 --full --source .
+python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.172 --version v0.1.0-rc.172 --previous dist/paquetes/v0.1.0-rc.171 --previous-version v0.1.0-rc.171 --full --source .
 ```
 
 Coteja el candidato con la batería completa mediante `--full`. Las opciones individuales de esta sección permiten repetir una comprobación concreta junto con el recorrido básico. `--source` y la comparación con el paquete anterior necesitan las rutas correspondientes.
@@ -187,10 +187,28 @@ Con --backup-receipt se coteja el acta de verificación que descarga la interfaz
 
 `--backup-receipt-file` compara el documento guardado desde terminal y comprueba la conservación de un acta que informa de una discrepancia.
 
+## Cotejar los criterios del PRD
+
+Para la primera versión estable, anota el candidato, la combinación de sistema y Nmap, y el resultado de cada criterio. Registra una referencia al acta o a la tanda correspondiente.
+
+| Criterio | Comprobación |
+|---|---|
+| CA-01 | Ejecutar `--local-inventory` desde el ZIP extraído con una cuenta ordinaria en Windows, Linux Mint y Kali. |
+| CA-02 | Revisar el diagnóstico sin Nmap, con una respuesta incompatible y con una opción de inventario cuyos requisitos no se cumplan. |
+| CA-03 | Usar `--local-scope` y las pruebas de destinos para comprobar límites, direcciones excluidas y cambios de DNS después de revisar. |
+| CA-04 | Reutilizar un perfil tras reiniciar y cotejar la configuración registrada con la revisión, incluso después de editarlo o borrarlo. |
+| CA-05 | Comprobar la disponibilidad de `ssl-cert` y el rechazo de un perfil cuando haya cambiado la instalación revisada. |
+| CA-06 | Cancelar y agotar una ejecución con el proceso de prueba. Comprobar que termina y se puede iniciar otra. |
+| CA-07 | Forzar el cierre y simular el fallo de escritura. Revisar la recuperación y el estado de las salidas parciales. |
+| CA-08 | Usar `--local-scope` para comprobar los informes independientes, el XML y el JSON. Revisar los enlaces del HTML extraído sin conexión. |
+| CA-09 | Verificar un manifiesto con un archivo modificado y comprobar la eliminación y la retirada de evidencias. |
+| CA-10 | Verificar la escucha en bucle local, las solicitudes sin sesión, el rechazo de otro origen y el escape del texto HTML. |
+| CA-11 | Recuperar el historial tras reiniciar y repetir el recorrido descrito en la guía de instalación de cada plataforma declarada. |
+
 ## Validar antes de publicar
 
 1. Extraer cada ZIP y verificar su SHA-256 frente al manifiesto. Comprobar `-version` y el recorrido de instalación desde la carpeta extraída.
-2. Validar en Windows y Kali. Registrar la versión del sistema, la rama de Kali y la versión de Nmap. Verificar en ambas plataformas la importación, el diagnóstico, la vista previa de un perfil, un escaneo autorizado de prueba, el historial tras reiniciar, el ZIP de evidencias y su verificación en el navegador, las descargas en PDF y la recuperación de una copia anterior desde el navegador y la terminal.
+2. Validar en Windows y Kali durante el ciclo de desarrollo. Para la primera versión estable, incluir Linux Mint. Registrar la versión y edición del sistema, la rama de Kali y la versión de Nmap. Verificar en cada plataforma la importación, el diagnóstico, la vista previa de un perfil, un escaneo autorizado de prueba, el historial tras reiniciar, el ZIP de evidencias y su verificación en el navegador, las descargas en PDF y la recuperación de una copia anterior desde el navegador y la terminal.
 3. Verificar que los paquetes incluyan `LICENSE` con la atribución del proyecto y los avisos de terceros. [Revisión de licencias](LICENCIAS.md)
 4. Antes de publicar la primera estable, comprobar que GitHub tiene habilitados los reportes privados y que está disponible el formulario de reporte. [Política de seguridad](../SECURITY.md)
 5. Al publicar en GitHub, adjuntar los ZIP y `SHA256SUMS` a la versión correspondiente, incluir el resumen de cambios y declarar las plataformas que completaron las pruebas.

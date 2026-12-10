@@ -75,16 +75,20 @@ func TestScanTemplateLoadsEditableDraftBeforeReview(t *testing.T) {
 	a := newApp(store, "127.0.0.1:8080")
 	a.scanner.resolve = func() (string, error) { return "nmap de prueba", nil }
 	a.scanner.probeVersion = writeFixtureVersion
+	a.scanner.certificateDirectory = func(string) (string, error) { return "", errCertificateScript }
 	call := localTestHandler(a)
 	const load = "/escaneos/cargar-plantilla"
 	assertResponse(t, call(http.MethodGet, "/escaneos/nuevo", nil).Result(), http.StatusOK,
-		`formaction="`+load+`"`, `name="template" value="inventario-tcp"`)
+		`formaction="`+load+`"`, `name="template" value="inventario-tcp"`, "Certificados TLS · Revisar certificado TLS")
 	assertResponse(t, call(http.MethodPost, load, nil).Result(), http.StatusForbidden)
 
 	form := url.Values{"csrf": {a.csrfKey}, "target": {"127.0.0.1"}, "profile": {"web"},
 		"ports": {"8443"}, "timeout_seconds": {"11"}, "template": {"desconocida"}}
 	assertResponse(t, call(http.MethodPost, load, form).Result(), http.StatusUnprocessableEntity,
 		`value="127.0.0.1"`, `value="8443"`, "Elige una de las plantillas")
+	form.Set("template", "certificados-tls")
+	assertResponse(t, call(http.MethodPost, load, form).Result(), http.StatusOK,
+		"Se cargó la plantilla «Certificados TLS»", `value="443,8443"`, `aria-describedby="certificate-hint" checked`, errCertificateScript.Error())
 	form.Set("template", "saludos")
 	draft := assertResponse(t, call(http.MethodPost, load, form).Result(), http.StatusOK,
 		"Se cargó la plantilla «Saludos SSH y SMTP»", `value="127.0.0.1"`, `value="22,25,587"`,

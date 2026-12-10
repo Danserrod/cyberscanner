@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.172 · 2026-12-10
+
+- Perfiles y Nuevo escaneo incluyen una plantilla editable de certificados TLS e indican cuándo la instalación requiere revisar `ssl-cert`.
+
 ## v0.1.0-rc.171 · 2026-12-10
 
 - El verificador de paquetes prueba la selección de una IP directa, de una lista y de un bloque CIDR con Nmap en bucle local. Comprueba que cada ejecución conserva su propio informe y ZIP al reiniciar.

@@ -30,6 +30,10 @@ var profileTemplates = []profileTemplate{
 		Key: "saludos", Description: "Lee los mensajes iniciales de SSH y SMTP en los puertos TCP abiertos.",
 		Form: scanProfile{Name: "Saludos SSH y SMTP", Ports: "22,25,587", ReadGreeting: true, TimeoutSeconds: 30},
 	},
+	{
+		Key: "certificados-tls", Description: "Lee certificados TLS en los puertos web 443 y 8443.",
+		Form: scanProfile{Name: "Certificados TLS", Ports: "443,8443", ReadCertificate: true, TimeoutSeconds: 30},
+	},
 }
 
 func findProfileTemplate(key string) (profileTemplate, bool) {
