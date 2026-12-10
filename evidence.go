@@ -22,14 +22,14 @@ const (
 )
 
 type storedEvidence struct {
-	Entry        historyEntry
-	Original     []byte
-	greetingData []byte
-	Report       []byte
-	XMLSHA256    string
-	HTMLSHA256   string
-	Execution    *evidenceExecution
-	Diagnostic   scanDiagnostic
+	Entry           historyEntry
+	Original        []byte
+	observationData []byte
+	Report          []byte
+	XMLSHA256       string
+	HTMLSHA256      string
+	Execution       *evidenceExecution
+	Diagnostic      scanDiagnostic
 }
 
 type evidenceSummary struct {
@@ -89,7 +89,7 @@ func (store *historyStore) evidence(ctx context.Context, id string, includeHTML 
 		&entry.Source, &entry.Version, &recordedAt, &entry.Hosts, &entry.OpenPorts,
 		&evidence.XMLSHA256, &evidence.Original, &evidence.Report, &evidence.HTMLSHA256,
 		&run.ID, &run.Target, &run.Profile, &ports, &startedAt, &finishedAt, &run.State,
-		&evidence.Diagnostic.ExitCode, &evidence.Diagnostic.Output, &evidence.Diagnostic.Truncated, &run.ReadGreeting, &run.ReadCertificate, &invocation, &evidence.greetingData)
+		&evidence.Diagnostic.ExitCode, &evidence.Diagnostic.Output, &evidence.Diagnostic.Truncated, &run.ReadGreeting, &run.ReadCertificate, &invocation, &evidence.observationData)
 	if err != nil {
 		return storedEvidence{}, err
 	}
@@ -198,7 +198,7 @@ func reportWithEvidenceLinks(report []byte, includeDiagnosticFile bool) []byte {
 }
 
 func (evidence storedEvidence) normalizedJSON(includeDiagnostic bool) ([]byte, bool, error) {
-	inv, err := readReportInventory(evidence.Original, evidence.greetingData)
+	inv, err := readReportInventory(evidence.Original, evidence.observationData)
 	if err != nil {
 		return nil, false, err
 	}

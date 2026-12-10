@@ -13,7 +13,7 @@ import (
 )
 
 func (evidence storedEvidence) reportCSV() ([]byte, error) {
-	inventory, err := verifiedReportInventory(evidence.Original, evidence.greetingData, evidence.XMLSHA256)
+	inventory, err := verifiedReportInventory(evidence.Original, evidence.observationData, evidence.XMLSHA256)
 	if err != nil {
 		return nil, err
 	}

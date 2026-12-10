@@ -19,10 +19,17 @@ Actualizado el 10 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.175
+
+- Se incorpora la huella revisada de `ssl-cert` del paquete de Nmap 7.94SVN de Mint. La revisión pierde vigencia si cambia la copia. Las evidencias nuevas identifican la copia y el analizador calcula desde el certificado la huella ausente cuando corresponde.
+- `scripts/verify-packages.py --tls-fixture` coteja el certificado contra un servicio propio de bucle local y compara las evidencias recuperadas tras reiniciar.
+- El recorrido del paquete cotejó el certificado, el XML y la copia restaurada en Windows y Kali con Nmap 7.991, y en Mint con Nmap 7.94SVN. Pasaron seis tandas de 117 pruebas en Windows y de 116 en Kali.
+
 ### Candidato local rc.174
 
 - `scripts/verify-packages.py --local-protection` verifica la sesión, el origen, el Host y CSRF del ejecutable empaquetado. Comprueba el HTML sin conexión, sus enlaces relativos y la detección de un XML modificado dentro del ZIP.
 - La compactación reserva un plazo breve para consolidar el WAL tras confirmar la operación. Si un lector conserva una instantánea, el historial informa de que queda un WAL pendiente. El recorrido completo del paquete pasó en Windows 11 y Linux Mint 22.1 instalado en disco.
+- Kali Rolling completó también el recorrido integral del paquete y la recuperación de una copia de rc.173.
 
 ### Candidato local rc.173
 

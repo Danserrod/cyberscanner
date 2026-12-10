@@ -286,7 +286,7 @@ func (a *app) downloadReportPDF(w http.ResponseWriter, r *http.Request) {
 }
 
 func (evidence storedEvidence) reportPDF() ([]byte, error) {
-	inv, err := verifiedReportInventory(evidence.Original, evidence.greetingData, evidence.XMLSHA256)
+	inv, err := verifiedReportInventory(evidence.Original, evidence.observationData, evidence.XMLSHA256)
 	if isArtifactError(err) {
 		return nil, err
 	}

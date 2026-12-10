@@ -345,7 +345,7 @@ func TestHistoryBackupOpensInSeparateDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	spec.ProfileName, spec.ReadGreeting, spec.ReadCertificate = profile.Name, profile.ReadGreeting, profile.ReadCertificate
-	spec.certificateDataDir = filepath.Join(filepath.Dir(store.path), "Ruta de Nmap")
+	spec.certificate.directory = filepath.Join(filepath.Dir(store.path), "Ruta de Nmap")
 	started := time.Now().UTC()
 	job := scanJob{ID: "ejecucion-copia", Spec: spec, State: "en curso", StartedAt: started,
 		Invocation: &scanInvocation{Args: spec.nmapArgs(), ConfirmedAt: started, Platform: "windows/amd64", TimeoutSeconds: profile.TimeoutSeconds}}

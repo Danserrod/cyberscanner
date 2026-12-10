@@ -356,7 +356,8 @@ def run_local_inventory(candidate, root, request, profile, port, target, selecti
             execution["requested_tcp_ports"] == [port] and invocation["profile_id"] == profile["id"] and
             invocation["profile_revision"] == profile["revision"], "La evidencia perdió el alcance o la revisión confirmados.")
     args = invocation["nmap_args"]
-    require(args[-1] == address and " ".join(args).encode() in review, "Los argumentos guardados difieren de los revisados.")
+    displayed = " ".join(json.dumps(arg, ensure_ascii=False) if any(ch in arg for ch in ' \t\r\n"') else arg for arg in args)
+    require(args[-1] == address and displayed in unescape(review.decode()), "Los argumentos guardados difieren de los revisados.")
     for key, value in expected.items():
         require(invocation.get(key) == value, f"La evidencia perdió el dato de alcance {key}.")
     opened = [(item["protocol"], item["number"]) for host in evidence["hosts"] for item in host.get("ports", [])
@@ -418,6 +419,57 @@ def exercise_local_inventory(candidate, root, check_scope=False):
     if check_scope:
         result["ejecuciones_independientes"] = len(plans)
     return result
+
+
+def exercise_tls_inventory(candidate, root, fixture):
+    data = root / "historial de certificado local"
+    name = "Certificado de bucle local"
+    options = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
+    with subprocess.Popen([fixture.resolve()], stdout=subprocess.PIPE, stderr=subprocess.PIPE, **options) as service:
+        ready = queue.Queue()
+        threading.Thread(target=lambda: ready.put(service.stdout.readline()), daemon=True).start()
+        try:
+            line = ready.get(timeout=8)
+            if not line:
+                error = service.communicate(timeout=2)[1].decode("utf-8", "replace").strip()
+                raise ValueError(f"No arrancó el servicio TLS de prueba. {error}")
+            sample = json.loads(line)
+            port = sample["port"]
+            with web_session(candidate, data) as request:
+                request("/perfiles/crear", form={
+                    "csrf": read_csrf(request("/perfiles")), "name": name, "ports": str(port),
+                    "timeout_seconds": "15", "read_certificate": "yes",
+                })
+            profiles = json.loads(command(candidate, "-data-dir", data, "-list-profiles"))["profiles"]
+            matches = [profile for profile in profiles if profile["name"] == name]
+            require(len(matches) == 1, "No se guardó el perfil del certificado de bucle local.")
+            with web_session(candidate, data) as request:
+                run, original, exported, archive, version = run_local_inventory(
+                    candidate, root, request, matches[0], port, "127.0.0.1", "", {}, {})
+        finally:
+            service.kill()
+            service.wait(timeout=8)
+
+    evidence = json.loads(exported)
+    observed = [item["tls_certificate"] for host in evidence["hosts"] for item in host.get("ports", [])
+                if item.get("tls_certificate")]
+    require(len(observed) == 1 and observed[0].get("subject") == sample["subject"] and
+            observed[0].get("sha256") == sample["sha256"], "El inventario no recogió el certificado presentado por el servicio local.")
+    invocation = evidence["execution"]["invocation"]
+    script = invocation.get("certificate_script_sha256", "")
+    require(re.fullmatch(r"[0-9a-f]{64}", script), "La evidencia perdió la huella de ssl-cert.")
+    report_route = f"/informes/{run['report_id']}"
+    with web_session(candidate, data) as request:
+        require(request(report_route + "/inventario.json") == exported and request(report_route + "/xml") == original and
+                request(report_route + "/evidencias.zip") == archive.read_bytes(), "La evidencia TLS cambió tras reiniciar.")
+        require(sample["sha256"].encode() in request(report_route), "El informe HTML perdió la huella del certificado.")
+    backup = root / "copia del historial TLS"
+    command(candidate, "-data-dir", data, "-backup-dir", backup)
+    with web_session(candidate, root / "historial TLS recuperado", "-restore", str(backup), "-backup-evidence") as request:
+        require(request(report_route + "/inventario.json") == exported,
+                "La recuperación de la copia cambió el inventario del certificado.")
+    return {"version_nmap": version, "huella_script": script, "huella_certificado_verificada": True,
+            "evidencias_recuperadas": True, "copia_restaurada": True}
 
 
 def fixture_process_running(pid):
@@ -3054,6 +3106,7 @@ def main():
     checks.add_argument("--local-scope", action="store_true", help="probar una IP directa, una lista y un bloque CIDR con el mismo servicio local")
     checks.add_argument("--local-protection", action="store_true", help="comprobar la sesión, el origen y el informe sin conexión con datos ficticios")
     checks.add_argument("--process-fixture", type=Path, help="ejecutable simulado para probar cancelación, tiempo agotado y cierre forzado")
+    checks.add_argument("--tls-fixture", type=Path, help="servicio TLS de bucle local para cotejar el certificado con el informe")
     features = {
         "retention-removal": "verificar la retirada manual en el candidato",
         "import-without-temp": "importar un lote XML mayor de 4 MiB con la carpeta temporal ausente",
@@ -3146,6 +3199,7 @@ def main():
     local_inventory = None
     process_lifecycle = None
     local_protection = None
+    tls_inventory = None
     try:
         with tempfile.TemporaryDirectory(prefix="cyberscanner-qa-") as folder:
             root = Path(folder)
@@ -3159,6 +3213,8 @@ def main():
                 local_inventory = exercise_local_inventory(candidate, root, args.local_scope)
             if args.process_fixture:
                 process_lifecycle = exercise_process_lifecycle(candidate, root, args.process_fixture)
+            if args.tls_fixture:
+                tls_inventory = exercise_tls_inventory(candidate, root, args.tls_fixture)
             if args.import_without_temp:
                 exercise_import_without_temp(candidate, root)
             if args.report_host_terms:
@@ -3256,6 +3312,7 @@ def main():
                       "arranque_limpio_y_persistencia": True, "inventario_bucle_local": local_inventory,
                       "ciclo_proceso_local": process_lifecycle,
                       "proteccion_http_y_evidencia": local_protection,
+                      "inventario_certificado_tls": tls_inventory,
                       "importacion_multiple": True, "comparacion_pdf_y_json": True,
                       "importacion_multiple_sin_temporales": args.import_without_temp,
                       "evidencias_verificadas": True, "auditoria_detecta_cambio": True,

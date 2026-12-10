@@ -1,5 +1,10 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.175 · 2026-12-10
+
+- La lectura de certificados TLS admite también la copia revisada de `ssl-cert` que distribuye Linux Mint 22.1 con Nmap 7.94SVN. Los informes calculan la huella SHA-256 cuando esa copia devuelve el certificado y omite la huella.
+- Las nuevas ejecuciones TLS conservan la huella del script en la revisión y en las evidencias. El verificador de paquetes coteja el certificado informado con el de un servicio creado en bucle local.
+
 ## v0.1.0-rc.174 · 2026-12-10
 
 - El verificador de paquetes comprueba la protección de las solicitudes locales, los enlaces del informe sin conexión y la detección de un XML modificado en un ZIP de evidencias.

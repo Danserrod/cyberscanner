@@ -1,6 +1,14 @@
 package main
 
 import (
+	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"math/big"
 	"net/http"
 	"net/url"
 	"os"
@@ -9,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestCertificateScriptRejectsModifiedCopy(t *testing.T) {
@@ -19,14 +28,17 @@ func TestCertificateScriptRejectsModifiedCopy(t *testing.T) {
 	if err := os.WriteFile(path, approved, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := verifyCertificateScript(path, digest); err != nil {
-		t.Fatal(err)
+	if got, err := readCertificateScriptSHA256(path); err != nil || got != digest {
+		t.Fatalf("copia original: %s (%v)", got, err)
 	}
 	if err := os.WriteFile(path, []byte("copia modificada"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := verifyCertificateScript(path, digest); err != errCertificateScript {
-		t.Fatalf("copia modificada: %v", err)
+	if got, err := readCertificateScriptSHA256(path); err != nil || got == digest || isReviewedCertificateScript(got) {
+		t.Fatalf("copia modificada: %s (%v)", got, err)
+	}
+	if !isReviewedCertificateScript(reviewedCertificateScript) || !isReviewedCertificateScript(reviewedMintCertificateScript) {
+		t.Fatal("faltan las huellas de las copias revisadas")
 	}
 }
 
@@ -59,6 +71,52 @@ func TestInventoryReadsStructuredCertificateOnOpenTCP(t *testing.T) {
 	}
 }
 
+func TestMintCertificateFingerprintPersistsWithoutReinterpretingAnImport(t *testing.T) {
+	t.Parallel()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	template := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "tls.fixture"},
+		NotBefore: now.Add(-time.Hour), NotAfter: now.Add(time.Hour)}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	certificate := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	xml := []byte(`<nmaprun scanner="nmap" version="7.94SVN"><host><address addr="127.0.0.1" addrtype="ipv4"/><ports>` +
+		`<port protocol="tcp" portid="443"><state state="open"/><script id="ssl-cert">` +
+		`<table key="subject"><elem key="commonName">tls.fixture</elem></table><elem key="pem">` + string(certificate) +
+		`</elem></script></port></ports></host><runstats><finished exit="success"/></runstats></nmaprun>`)
+	want := sha256Hex(der)
+	imported, err := compileReport("inventario importado", xml, nil)
+	if err != nil || bytes.Contains(imported.html, []byte(want)) || len(imported.entry.observationData) != 0 {
+		t.Fatalf("la importación cambió el tratamiento del certificado: %v", err)
+	}
+	job := scanJob{Invocation: &scanInvocation{CertificateScriptSHA256: reviewedMintCertificateScript}}
+	completed, err := compileReport("inventario revisado", xml, &job)
+	if err != nil || !bytes.Contains(completed.html, []byte(want)) {
+		t.Fatalf("falta el SHA-256 en el informe nuevo: %v", err)
+	}
+	for _, test := range []struct {
+		metadata []byte
+		want     string
+	}{{imported.entry.observationData, ""}, {completed.entry.observationData, want}} {
+		inv, err := readReportInventory(xml, test.metadata)
+		if err != nil {
+			t.Fatal(err)
+		}
+		result := inv.Hosts[0].Ports[0].TLSCertificate
+		if result == nil || result.SHA256 != test.want {
+			t.Errorf("certificado recuperado: %+v, se esperaba la huella %q", result, test.want)
+		}
+	}
+	if got := certificatePEMFingerprint([]nseElement{{Key: "pem", Value: string(certificate) + string(certificate)}}); got != "" {
+		t.Fatalf("se aceptaron dos certificados en un solo campo: %q", got)
+	}
+}
+
 func TestCertificateProfileRequiresReviewAfterCapabilityChanges(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -69,14 +127,14 @@ func TestCertificateProfileRequiresReviewAfterCapabilityChanges(t *testing.T) {
 	defer history.db.Close()
 	a := newApp(history, "127.0.0.1:8080")
 	defer a.scanner.shutdown()
-	available, approvedDir := true, t.TempDir()
+	available, approvedDir, digest := true, t.TempDir(), reviewedCertificateScript
 	a.scanner.resolve = func() (string, error) { return "nmap-fixture", nil }
 	a.scanner.probeVersion = writeFixtureVersion
-	a.scanner.certificateDirectory = func(string) (string, error) {
+	a.scanner.certificateSource = func(string) (certificateInstallation, error) {
 		if !available {
-			return "", errCertificateScript
+			return certificateInstallation{}, errCertificateScript
 		}
-		return approvedDir, nil
+		return certificateInstallation{directory: approvedDir, scriptSHA256: digest}, nil
 	}
 	call := localTestHandler(a)
 	form := url.Values{
@@ -97,6 +155,11 @@ func TestCertificateProfileRequiresReviewAfterCapabilityChanges(t *testing.T) {
 	}
 	assertResponse(t, call(http.MethodPost, "/escaneos/revisar", input).Result(), http.StatusOK, "--script ssl-cert.nse")
 	start := url.Values{"csrf": {a.csrfKey}, "review": {a.scanner.review.ID}, "authorized": {"yes"}}
+	digest = reviewedMintCertificateScript
+	assertResponse(t, call(http.MethodPost, "/escaneos/iniciar", start).Result(), http.StatusConflict, errCertificateReview.Error())
+	digest = reviewedCertificateScript
+	assertResponse(t, call(http.MethodPost, "/escaneos/revisar", input).Result(), http.StatusOK, "--script ssl-cert.nse")
+	start.Set("review", a.scanner.review.ID)
 	available = false
 	assertResponse(t, call(http.MethodPost, "/escaneos/iniciar", start).Result(), http.StatusConflict, errCertificateReview.Error())
 	available = true

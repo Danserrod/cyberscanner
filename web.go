@@ -70,9 +70,9 @@ func newApp(history *historyStore, host string) *app {
 	}
 	a.scanner = &scanner{
 		store: history, timeout: time.Minute, resolve: findNmap, run: runNmap,
-		certificateDirectory: certificateDataDirectory,
-		probeVersion:         runNmapProcess,
-		lookupIP:             net.DefaultResolver.LookupNetIP,
+		certificateSource: detectCertificateInstallation,
+		probeVersion:      runNmapProcess,
+		lookupIP:          net.DefaultResolver.LookupNetIP,
 		save: func(ctx context.Context, job scanJob, data []byte) (string, error) {
 			return a.persistReport(ctx, "Nmap · "+job.Spec.Target.String(), data, &job)
 		},
@@ -296,7 +296,14 @@ type compiledReport struct {
 }
 
 func compileReport(source string, data []byte, job *scanJob) (compiledReport, error) {
-	inv, err := readInventory(data)
+	var observations reportObservations
+	if job != nil {
+		observations.serviceGreetings = job.Greetings
+		if job.Invocation != nil && job.Invocation.CertificateScriptSHA256 == reviewedMintCertificateScript {
+			observations.CertificateScriptSHA256 = job.Invocation.CertificateScriptSHA256
+		}
+	}
+	inv, err := readInventoryWithCertificates(data, observations.CertificateScriptSHA256 != "")
 	if err != nil {
 		return compiledReport{}, errInvalidInventory
 	}
@@ -309,12 +316,12 @@ func compileReport(source string, data []byte, job *scanJob) (compiledReport, er
 		ObservedAt: inv.startTime(),
 		HostSearch: inventoryHostSearch(inv),
 	}
-	if job != nil && len(job.Greetings.Services) != 0 {
-		entry.greetingData, err = json.Marshal(job.Greetings)
+	if len(observations.Services) != 0 || observations.CertificateScriptSHA256 != "" {
+		entry.observationData, err = json.Marshal(observations)
 		if err != nil {
 			return compiledReport{}, err
 		}
-		job.Greetings.apply(&inv)
+		observations.apply(&inv)
 	}
 	for _, host := range inv.Hosts {
 		for _, port := range host.Ports {

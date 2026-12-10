@@ -163,13 +163,13 @@ func (store *historyStore) hostHistory(ctx context.Context, request hostHistoryR
 		if err := rows.Scan(&report.ID, &report.Source, &recordedAt); err != nil {
 			return page, err
 		}
-		var xml, greetingData []byte
+		var xml, metadata []byte
 		var hash string
 		if err := tx.QueryRowContext(ctx, `SELECT original_xml, greeting_services, xml_sha256 FROM imports WHERE id = ?`, report.ID).
-			Scan(&xml, &greetingData, &hash); err != nil {
+			Scan(&xml, &metadata, &hash); err != nil {
 			return page, err
 		}
-		inv, err := verifiedReportInventory(xml, greetingData, hash)
+		inv, err := verifiedReportInventory(xml, metadata, hash)
 		if err != nil {
 			if !lookahead {
 				page.Unreadable++

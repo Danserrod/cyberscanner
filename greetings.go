@@ -25,6 +25,11 @@ type serviceGreetings struct {
 	Services map[uint16]string `json:"services"`
 }
 
+type reportObservations struct {
+	serviceGreetings
+	CertificateScriptSHA256 string `json:"certificate_script_sha256,omitempty"`
+}
+
 func collectServiceGreetings(ctx context.Context, spec scanSpec, inv inventory) serviceGreetings {
 	ports := greetingPorts(spec, inv)
 	if len(ports) == 0 {
@@ -141,16 +146,16 @@ func (g serviceGreetings) apply(inv *inventory) {
 }
 
 func readReportInventory(xml, metadata []byte) (inventory, error) {
-	inv, err := readInventory(xml)
+	var observations reportObservations
+	if len(metadata) > 1024 || (len(metadata) > 0 && json.Unmarshal(metadata, &observations) != nil) {
+		return inventory{}, errors.New("Los datos de las observaciones guardadas no son válidos.")
+	}
+	inv, err := readInventoryWithCertificates(xml, observations.CertificateScriptSHA256 == reviewedMintCertificateScript)
 	if err != nil {
 		return inventory{}, errInvalidInventory
 	}
-	if len(metadata) > 0 {
-		var greetings serviceGreetings
-		if len(metadata) > 1024 || json.Unmarshal(metadata, &greetings) != nil {
-			return inventory{}, errors.New("los datos de identificación por saludo no son válidos")
-		}
-		greetings.apply(&inv)
+	if len(observations.Services) != 0 {
+		observations.apply(&inv)
 	}
 	return inv, nil
 }

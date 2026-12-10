@@ -33,15 +33,15 @@ var (
 )
 
 type scanSpec struct {
-	Target             netip.Addr
-	Ports              string
-	ProfileName        string
-	ProfileID          string
-	ProfileRevision    int64
-	ReadGreeting       bool
-	ReadCertificate    bool
-	TimeoutSeconds     int
-	certificateDataDir string
+	Target          netip.Addr
+	Ports           string
+	ProfileName     string
+	ProfileID       string
+	ProfileRevision int64
+	ReadGreeting    bool
+	ReadCertificate bool
+	TimeoutSeconds  int
+	certificate     certificateInstallation
 }
 
 func parseScan(target, ports string) (scanSpec, error) {
@@ -87,7 +87,7 @@ func (spec scanSpec) nmapArgs() []string {
 	hostTimeout := strconv.Itoa(scanTimeoutSeconds(spec.TimeoutSeconds)+15) + "s"
 	args := []string{"-sT", "-n", "-Pn", "--host-timeout", hostTimeout, "--no-stylesheet", "-p", spec.Ports, "-oX", "-"}
 	if spec.ReadCertificate {
-		args = append(args, "--datadir", spec.certificateDataDir, "--script", certificateScriptFile, "--script-timeout", "6s")
+		args = append(args, "--datadir", spec.certificate.directory, "--script", certificateScriptFile, "--script-timeout", "6s")
 	}
 	if spec.Target.Is6() {
 		args = append(args, "-6")
@@ -273,17 +273,18 @@ func (review scanReview) NmapParameters() string {
 }
 
 type scanInvocation struct {
-	Args               []string     `json:"nmap_args"`
-	ConfirmedAt        time.Time    `json:"confirmed_at"`
-	Platform           string       `json:"platform"`
-	NmapVersion        string       `json:"nmap_version,omitempty"`
-	TargetName         string       `json:"target_name,omitempty"`
-	ResolvedAddresses  []netip.Addr `json:"resolved_addresses,omitempty"`
-	RequestedAddresses []netip.Addr `json:"requested_addresses,omitempty"`
-	TargetCIDR         string       `json:"target_cidr,omitempty"`
-	TimeoutSeconds     int          `json:"timeout_seconds,omitempty"`
-	ProfileID          string       `json:"profile_id,omitempty"`
-	ProfileRevision    int64        `json:"profile_revision,omitempty"`
+	Args                    []string     `json:"nmap_args"`
+	ConfirmedAt             time.Time    `json:"confirmed_at"`
+	Platform                string       `json:"platform"`
+	NmapVersion             string       `json:"nmap_version,omitempty"`
+	CertificateScriptSHA256 string       `json:"certificate_script_sha256,omitempty"`
+	TargetName              string       `json:"target_name,omitempty"`
+	ResolvedAddresses       []netip.Addr `json:"resolved_addresses,omitempty"`
+	RequestedAddresses      []netip.Addr `json:"requested_addresses,omitempty"`
+	TargetCIDR              string       `json:"target_cidr,omitempty"`
+	TimeoutSeconds          int          `json:"timeout_seconds,omitempty"`
+	ProfileID               string       `json:"profile_id,omitempty"`
+	ProfileRevision         int64        `json:"profile_revision,omitempty"`
 }
 
 func (invocation scanInvocation) ConfirmedDate() string {
@@ -321,20 +322,20 @@ func (job scanJob) FinishedDate() string {
 }
 
 type scanner struct {
-	mu                   sync.Mutex
-	store                *historyStore
-	review               scanReview
-	job                  scanJob
-	cancel               context.CancelFunc
-	done                 chan struct{}
-	closed               bool
-	timeout              time.Duration
-	resolve              func() (string, error)
-	probeVersion         func(*exec.Cmd) error
-	lookupIP             func(context.Context, string, string) ([]netip.Addr, error)
-	certificateDirectory func(string) (string, error)
-	run                  func(context.Context, string, []string) ([]byte, scanDiagnostic, error)
-	save                 func(context.Context, scanJob, []byte) (string, error)
+	mu                sync.Mutex
+	store             *historyStore
+	review            scanReview
+	job               scanJob
+	cancel            context.CancelFunc
+	done              chan struct{}
+	closed            bool
+	timeout           time.Duration
+	resolve           func() (string, error)
+	probeVersion      func(*exec.Cmd) error
+	lookupIP          func(context.Context, string, string) ([]netip.Addr, error)
+	certificateSource func(string) (certificateInstallation, error)
+	run               func(context.Context, string, []string) ([]byte, scanDiagnostic, error)
+	save              func(context.Context, scanJob, []byte) (string, error)
 }
 
 var errNmapReview = errors.New("La instalación de Nmap cambió. Vuelve a revisar el escaneo.")
@@ -404,8 +405,8 @@ func (s *scanner) start(ctx context.Context, reviewID string) (string, error) {
 		return "", errNmapReview
 	}
 	if s.review.Spec.ReadCertificate {
-		directory, err := s.certificateDirectory(diagnostic.Path)
-		if err != nil || !filepath.IsAbs(directory) || directory != s.review.Spec.certificateDataDir {
+		certificate, err := s.certificateSource(diagnostic.Path)
+		if err != nil || !filepath.IsAbs(certificate.directory) || certificate != s.review.Spec.certificate {
 			s.review = scanReview{}
 			return "", errCertificateReview
 		}
@@ -421,7 +422,8 @@ func (s *scanner) start(ctx context.Context, reviewID string) (string, error) {
 			Platform: runtime.GOOS + "/" + runtime.GOARCH, NmapVersion: diagnostic.Version,
 			TargetName: destination.Name, ResolvedAddresses: destination.Addresses,
 			TimeoutSeconds: s.review.TimeoutSeconds(), ProfileID: s.review.Spec.ProfileID,
-			ProfileRevision: s.review.Spec.ProfileRevision,
+			ProfileRevision:         s.review.Spec.ProfileRevision,
+			CertificateScriptSHA256: s.review.Spec.certificate.scriptSHA256,
 		},
 	}
 	if destination.HasAddressSet() {

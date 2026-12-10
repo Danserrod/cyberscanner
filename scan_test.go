@@ -75,7 +75,7 @@ func TestScanTemplateLoadsEditableDraftBeforeReview(t *testing.T) {
 	a := newApp(store, "127.0.0.1:8080")
 	a.scanner.resolve = func() (string, error) { return "nmap de prueba", nil }
 	a.scanner.probeVersion = writeFixtureVersion
-	a.scanner.certificateDirectory = func(string) (string, error) { return "", errCertificateScript }
+	a.scanner.certificateSource = func(string) (certificateInstallation, error) { return certificateInstallation{}, errCertificateScript }
 	call := localTestHandler(a)
 	const load = "/escaneos/cargar-plantilla"
 	assertResponse(t, call(http.MethodGet, "/escaneos/nuevo", nil).Result(), http.StatusOK,
@@ -484,7 +484,7 @@ func TestLoadRecordedScanRequiresFreshReviewAndPolicy(t *testing.T) {
 	a := newApp(store, "127.0.0.1:8080")
 	a.scanner.resolve = func() (string, error) { return "nmap-fixture", nil }
 	a.scanner.probeVersion = writeFixtureVersion
-	a.scanner.certificateDirectory = func(string) (string, error) { return "", errCertificateScript }
+	a.scanner.certificateSource = func(string) (certificateInstallation, error) { return certificateInstallation{}, errCertificateScript }
 	a.scanner.run = func(context.Context, string, []string) ([]byte, scanDiagnostic, error) {
 		t.Error("se inició un escaneo antes de confirmar")
 		return nil, scanDiagnostic{}, nil

@@ -28,7 +28,7 @@ type historyEntry struct {
 	Hosts, OpenPorts    int
 	EvidenceBytes       int64
 	HostSearch          string
-	greetingData        []byte
+	observationData     []byte
 }
 
 func (entry historyEntry) Date() string {
@@ -325,7 +325,7 @@ func saveHistoryEntry(ctx context.Context, tx *sql.Tx, entry historyEntry, xmlHa
 		(id, source, version, imported_at, hosts, open_ports, xml_sha256, original_xml, report_html, html_sha256, host_search, observed_at, greeting_services)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		entry.ID, entry.Source, entry.Version, entry.ImportedAt.UnixMilli(), entry.Hosts, entry.OpenPorts,
-		xmlHash, original, report, sha256Hex(report), entry.HostSearch, observedAt, entry.greetingData)
+		xmlHash, original, report, sha256Hex(report), entry.HostSearch, observedAt, entry.observationData)
 	if err != nil {
 		return err
 	}

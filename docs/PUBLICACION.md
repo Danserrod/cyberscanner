@@ -8,7 +8,7 @@ Desde la carpeta del proyecto, con PowerShell 7 y Go instalados, ejecuta:
 go mod verify
 go test ./...
 go vet ./...
-$version = 'v0.1.0-rc.174'
+$version = 'v0.1.0-rc.175'
 pwsh -File ./scripts/package.ps1 -Version $version -OutputDirectory "./dist/paquetes/$version"
 ```
 
@@ -42,7 +42,7 @@ Si el binario viene de una carpeta compartida con VirtualBox, ejecuta las tandas
 Con Python 3.11 o posterior, pasa al verificador la carpeta que contiene ambos ZIP y su manifiesto. Ejecuta el recorrido en cada plataforma de la matriz.
 
 ```sh
-python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.174 --version v0.1.0-rc.174 --previous dist/paquetes/v0.1.0-rc.173 --previous-version v0.1.0-rc.173 --full --source .
+python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.175 --version v0.1.0-rc.175 --previous dist/paquetes/v0.1.0-rc.174 --previous-version v0.1.0-rc.174 --full --source .
 ```
 
 Coteja el candidato con la batería completa mediante `--full`. Las opciones individuales de esta sección permiten repetir una comprobación concreta junto con el recorrido básico. `--source` y la comparación con el paquete anterior necesitan las rutas correspondientes.
@@ -60,6 +60,8 @@ Con Nmap instalado, `--local-inventory` añade una comprobación real contra un 
 `--local-protection` comprueba el rechazo de solicitudes sin sesión, con otro origen, con un Host distinto o sin el campo CSRF válido. Importa un XML ficticio, comprueba cómo se muestra el texto en el informe y coteja los enlaces relativos del HTML con los archivos del ZIP. El manifiesto debe identificar el XML cuando se modifica su contenido en una segunda copia.
 
 `--process-fixture` usa el ejecutable simulado de `scripts/test-fixtures/sleeping_nmap.go`. Compílalo para el sistema de prueba con `go build -o nmap-fixture ./scripts/test-fixtures/sleeping_nmap.go` y añade `.exe` al destino en Windows. El proceso simulado produce un XML parcial y espera. El verificador comprueba que el proceso termina al cancelar, al agotar el plazo y al forzar el cierre de CyberScanner. Después de reiniciar debe quedar constancia de la interrupción y se debe poder abrir una ejecución nueva.
+
+`--tls-fixture` usa un servicio TLS con un certificado de prueba en `127.0.0.1:8443`. Compílalo con `go build -o tls-fixture ./scripts/test-fixtures/local_tls.go` y añade `.exe` al destino en Windows. La prueba requiere que ese puerto esté libre y que **Diagnóstico de Nmap** indique que la lectura TLS está disponible. El acta incluye la huella del script y comprueba la huella del certificado, el XML y el ZIP tras reiniciar.
 
 Con `--retention-removal`, verifica la retirada manual en un historial ficticio. Comprueba la confirmación, el rechazo de una revisión obsoleta, la copia anterior a la retirada y la conservación de un informe protegido.
 
@@ -201,7 +203,7 @@ Para la primera versión estable, anota el candidato, la combinación de sistema
 | CA-02 | Revisar el diagnóstico sin Nmap, con una respuesta incompatible y con una opción de inventario cuyos requisitos no se cumplan. |
 | CA-03 | Usar `--local-scope` y las pruebas de destinos para comprobar límites, direcciones excluidas y cambios de DNS después de revisar. |
 | CA-04 | Reutilizar un perfil tras reiniciar y cotejar la configuración registrada con la revisión, incluso después de editarlo o borrarlo. |
-| CA-05 | Comprobar la disponibilidad de `ssl-cert` y el rechazo de un perfil cuando haya cambiado la instalación revisada. |
+| CA-05 | Usar `--tls-fixture` para cotejar la huella del certificado. Repetir las pruebas de perfil que rechazan un cambio de la instalación revisada. |
 | CA-06 | Usar `--process-fixture` para cancelar y agotar una ejecución. Comprobar que termina su proceso y se puede iniciar otra. |
 | CA-07 | Usar `--process-fixture` para forzar el cierre y repetir las pruebas de fallo de escritura. Revisar la recuperación y el estado de las salidas parciales. |
 | CA-08 | Usar `--local-scope` para comprobar los informes independientes, el XML y el JSON. Cotejar los enlaces relativos del HTML con `--local-protection`. |

@@ -206,7 +206,7 @@ func TestProfileTemplatesOpenEditableDrafts(t *testing.T) {
 	defer store.db.Close()
 	a := newApp(store, "127.0.0.1:8080")
 	a.scanner.resolve = func() (string, error) { return "nmap de prueba", nil }
-	a.scanner.certificateDirectory = func(string) (string, error) { return "", errCertificateScript }
+	a.scanner.certificateSource = func(string) (certificateInstallation, error) { return certificateInstallation{}, errCertificateScript }
 	call := localTestHandler(a)
 	initial, err := store.profiles(ctx)
 	if err != nil {
@@ -263,7 +263,9 @@ func TestProfilePreviewPreservesSavedProfileAndScanReview(t *testing.T) {
 	a := newApp(history, "127.0.0.1:8080")
 	a.scanner.resolve = func() (string, error) { return "nmap de prueba", nil }
 	a.scanner.probeVersion = writeFixtureVersion
-	a.scanner.certificateDirectory = func(string) (string, error) { return t.TempDir(), nil }
+	a.scanner.certificateSource = func(string) (certificateInstallation, error) {
+		return certificateInstallation{directory: t.TempDir(), scriptSHA256: reviewedCertificateScript}, nil
+	}
 	a.scanner.run = func(context.Context, string, []string) ([]byte, scanDiagnostic, error) {
 		t.Error("se intentó ejecutar un escaneo al ver el perfil")
 		return nil, scanDiagnostic{}, nil
@@ -296,6 +298,6 @@ func TestProfilePreviewPreservesSavedProfileAndScanReview(t *testing.T) {
 	form.Set("ports", "443 --version")
 	assertResponse(t, call(http.MethodPost, "/perfiles/vista-previa", form).Result(), http.StatusUnprocessableEntity)
 	form.Set("ports", "443")
-	a.scanner.certificateDirectory = func(string) (string, error) { return "", errCertificateScript }
+	a.scanner.certificateSource = func(string) (certificateInstallation, error) { return certificateInstallation{}, errCertificateScript }
 	assertResponse(t, call(http.MethodPost, "/perfiles/vista-previa", form).Result(), http.StatusUnprocessableEntity, errCertificateScript.Error())
 }

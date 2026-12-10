@@ -63,6 +63,10 @@ type observedService struct {
 }
 
 func readInventory(data []byte) (inventory, error) {
+	return readInventoryWithCertificates(data, false)
+}
+
+func readInventoryWithCertificates(data []byte, fingerprintFromPEM bool) (inventory, error) {
 	decoder := xml.NewDecoder(bytes.NewReader(bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})))
 	var result inventory
 	rootSeen := false
@@ -96,7 +100,7 @@ func readInventory(data []byte) (inventory, error) {
 		for portIndex := range result.Hosts[hostIndex].Ports {
 			port := &result.Hosts[hostIndex].Ports[portIndex]
 			if port.Protocol == "tcp" && port.State.Value == "open" {
-				port.TLSCertificate = readTLSCertificate(port.ScriptResults)
+				port.TLSCertificate = readTLSCertificate(port.ScriptResults, fingerprintFromPEM)
 			}
 			port.ScriptResults = nil
 			service := &port.Service

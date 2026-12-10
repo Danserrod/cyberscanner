@@ -61,12 +61,12 @@ func readStoredComparisonReport(ctx context.Context, tx *sql.Tx, id string) (his
 	if err != nil {
 		return historyEntry{}, inventory{}, err
 	}
-	var xml, greetings []byte
+	var xml, metadata []byte
 	var digest string
 	if err := tx.QueryRowContext(ctx, `SELECT original_xml, greeting_services, xml_sha256 FROM imports WHERE id = ?`, id).
-		Scan(&xml, &greetings, &digest); err != nil {
+		Scan(&xml, &metadata, &digest); err != nil {
 		return historyEntry{}, inventory{}, err
 	}
-	result, err := verifiedReportInventory(xml, greetings, digest)
+	result, err := verifiedReportInventory(xml, metadata, digest)
 	return entry, result, err
 }

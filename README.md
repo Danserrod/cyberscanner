@@ -72,7 +72,7 @@ Cada ejecución usa una IP IPv4 o IPv6 confirmada y hasta 32 puertos TCP. Se per
 
 **Leer certificado TLS** está desactivado por defecto. Puedes activarlo en un escaneo personalizado o guardarlo en un perfil. En la revisión verás el script `ssl-cert` y los parámetros efectivos. Nmap intenta leer el certificado de los servicios TLS compatibles en los puertos abiertos de la IP confirmada. Los informes HTML, PDF y JSON muestran el nombre común, el emisor, las fechas de validez y la huella SHA-256 cuando están disponibles. La lectura registra el certificado que presenta el servicio, incluida la información de certificados autofirmados.
 
-La opción requiere una instalación de Nmap con la copia revisada de `ssl-cert.nse`. El formulario, el editor de perfiles y **Diagnóstico de Nmap** muestran si está disponible y describen sus categorías y requisitos. Si un perfil guardado requiere revisión, puedes recuperar la copia revisada o editar el perfil y desmarcar **Leer certificado TLS**. CyberScanner comprueba la huella de nuevo al revisar y al iniciar el escaneo. Si la comprobación falla al iniciar, debes generar una nueva revisión. Se ha validado con Nmap 7.991 en Windows y Kali Linux.
+La opción requiere una instalación de Nmap con una copia revisada de `ssl-cert.nse`. El formulario, el editor de perfiles y **Diagnóstico de Nmap** muestran si está disponible y describen sus categorías y requisitos. Si un perfil guardado requiere revisión, puedes recuperar una copia revisada o editar el perfil y desmarcar **Leer certificado TLS**. CyberScanner comprueba la huella del script al revisar y al iniciar el escaneo. Si la instalación cambia entre ambos pasos, debes generar una nueva revisión. Las nuevas evidencias conservan la huella exacta del script. Con la copia de Linux Mint 22.1, la aplicación puede calcular la huella SHA-256 del certificado presentado a partir de los datos devueltos por Nmap.
 
 **Identificar servicios por saludo** es opcional en los perfiles y en los escaneos personalizados. CyberScanner intenta reconocer SSH y SMTP a partir del primer mensaje que envía el servicio tras conectarse. Solo comprueba los puertos TCP abiertos de la IP revisada y espera un tiempo breve dentro del límite del escaneo. Si no reconoce el saludo, conserva el nombre estimado por Nmap. El informe, el PDF y el JSON marcan las observaciones identificadas **por saludo inicial**. El XML original se conserva tal como lo generó Nmap.
 
@@ -317,7 +317,7 @@ El paquete `v0.1.0-rc.173` se comprobó en las tres plataformas de la tabla. En 
 | Kali GNU/Linux Rolling | 7.991 | 115 en seis tandas |
 | Linux Mint 22.1 Xfce instalado en disco | 7.94SVN | 115 en seis tandas |
 
-El escaneo directo usa TCP Connect. La lectura de certificados requiere una copia revisada de `ssl-cert`. La instalación de Mint con Nmap 7.94SVN incluye una copia distinta y muestra el aviso de revisión. TCP SYN, UDP y detección de sistema operativo siguen pendientes de evaluación en la matriz. [Guía de publicación](docs/PUBLICACION.md)
+El escaneo directo usa TCP Connect. La lectura de certificados requiere una copia revisada de `ssl-cert`. Desde `rc.175`, se incluyen las huellas revisadas de las copias de Nmap 7.991 y del paquete 7.94SVN de Mint. TCP SYN, UDP y detección de sistema operativo siguen pendientes de evaluación en la matriz. [Guía de publicación](docs/PUBLICACION.md)
 
 ### Validaciones anteriores
 

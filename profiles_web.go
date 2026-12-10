@@ -152,7 +152,7 @@ func (a *app) previewProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil && page.Form.ReadCertificate {
 		spec.ReadCertificate = true
-		spec.certificateDataDir, err = a.scanner.resolveCertificateDirectory()
+		spec.certificate, err = a.scanner.resolveCertificateInstallation()
 	}
 	if err != nil {
 		page.Error = err.Error()
