@@ -19,6 +19,11 @@ Actualizado el 10 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.178
+
+- `scripts/verify-packages.py --local-greetings` comprueba la identificación de SSH y SMTP al activar la lectura de saludos en un perfil. Cada servicio es ficticio y escucha en bucle local. El recorrido comprueba también los perfiles con la opción desactivada, el contenido de la evidencia y la persistencia tras reiniciar.
+- El recorrido del paquete pasó en Windows, Kali y Mint. Se repitió la verificación de Mint tras agotarse el plazo HTTP del primer intento.
+
 ### Candidato local rc.177
 
 - Nuevo escaneo, Perfiles y el diagnóstico comprueban que Nmap responde antes de ofrecer la lectura TLS. Un perfil con esa opción puede corregirse aunque Nmap deje de estar disponible.

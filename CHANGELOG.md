@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.178 · 2026-12-10
+
+- El verificador de paquetes comprueba la lectura opcional de saludos SSH y SMTP en bucle local y que los informes conserven la identificación del servicio tras reiniciar.
+
 ## v0.1.0-rc.177 · 2026-12-10
 
 - La lectura TLS comprueba que Nmap responde también al abrir el editor, previsualizar y guardar un perfil. La revisión de un escaneo TLS muestra la huella del script que se conservará en las evidencias.

@@ -19,6 +19,7 @@ import queue
 import re
 import shutil
 import socket
+import socketserver
 import sqlite3
 import subprocess
 import sys
@@ -442,6 +443,64 @@ def exercise_local_inventory(candidate, root, check_scope=False):
     if check_scope:
         result["ejecuciones_independientes"] = len(plans)
     return result
+
+
+class LocalGreetingHandler(socketserver.BaseRequestHandler):
+    def handle(self):
+        try:
+            self.request.sendall(self.server.greeting)
+        except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
+            pass
+
+
+def exercise_local_greetings(candidate, root):
+    marker = b"CyberScannerQA-local"
+    greetings = {"ssh": b"SSH-2.0-" + marker + b"\r\n", "smtp": b"220 " + marker + b" ESMTP\r\n"}
+    versions = {}
+    for service_name, greeting in greetings.items():
+        data = root / f"historial de saludo {service_name}"
+        profiles = {False: f"Saludo {service_name} desactivado", True: f"Saludo {service_name} activo"}
+        completed = {}
+        with socketserver.TCPServer(("127.0.0.1", 0), LocalGreetingHandler) as server, ThreadPoolExecutor(1) as workers:
+            server.greeting = greeting
+            worker = workers.submit(server.serve_forever, poll_interval=0.05)
+            port = server.server_address[1]
+            try:
+                with web_session(candidate, data) as request:
+                    csrf = read_csrf(request("/perfiles"))
+                    for enabled, profile in profiles.items():
+                        request("/perfiles/crear", form={
+                            "csrf": csrf, "name": profile, "ports": str(port), "timeout_seconds": "15",
+                            "read_greeting": "yes" if enabled else "no",
+                        })
+                saved = json.loads(command(candidate, "-data-dir", data, "-list-profiles"))["profiles"]
+                saved_by_name = {item["name"]: item for item in saved}
+                with web_session(candidate, data) as request:
+                    for enabled, name in profiles.items():
+                        require(name in saved_by_name, "Falta un perfil de la prueba de saludos.")
+                        run, original, exported, archive, version = run_local_inventory(
+                            candidate, root, request, saved_by_name[name], port, "127.0.0.1", "", {}, completed)
+                        info = json.loads(exported)
+                        observed = [item.get("service", {}) for host in info["hosts"] for item in host.get("ports", [])
+                                    if item["protocol"] == "tcp" and item["number"] == port]
+                        require(len(observed) == 1 and (observed[0].get("method") == "greeting") == enabled and
+                                (not enabled or observed[0].get("name") == service_name) and
+                                info["execution"].get("read_service_greeting", False) == enabled,
+                                f"La evidencia no respetó la selección de saludo {service_name} del perfil.")
+                        require(marker not in original and marker not in exported,
+                                "La evidencia conservó el texto completo del saludo de prueba.")
+                        completed[run["id"]] = (run["report_id"], exported, archive)
+            finally:
+                server.shutdown()
+                worker.result(timeout=3)
+        with web_session(candidate, data) as request:
+            for report, exported, archive in completed.values():
+                route = f"/informes/{report}"
+                require(request(route + "/inventario.json") == exported and
+                        request(route + "/evidencias.zip") == archive.read_bytes(),
+                        "La evidencia del saludo cambió tras reiniciar.")
+        versions[service_name] = version
+    return {"version_nmap": versions, "seleccion_del_perfil_comprobada": True, "evidencias_recuperadas": True}
 
 
 def exercise_tls_inventory(candidate, root, fixture):
@@ -3177,6 +3236,7 @@ def main():
     checks.add_argument("--local-protection", action="store_true", help="comprobar la sesión, el origen y el informe sin conexión con datos ficticios")
     checks.add_argument("--process-fixture", type=Path, help="ejecutable simulado para probar cancelación, tiempo agotado y cierre forzado")
     checks.add_argument("--tls-fixture", type=Path, help="servicio TLS de bucle local para cotejar el certificado con el informe")
+    checks.add_argument("--local-greetings", action="store_true", help="comprobar la identificación opcional de SSH y SMTP en bucle local")
     checks.add_argument("--diagnostic-fixture", type=Path, help="ejecutable simulado para comprobar el diagnóstico y el bloqueo del escaneo")
     features = {
         "retention-removal": "verificar la retirada manual en el candidato",
@@ -3272,6 +3332,7 @@ def main():
     local_protection = None
     tls_inventory = None
     unavailable_nmap = None
+    local_greetings = None
     try:
         with tempfile.TemporaryDirectory(prefix="cyberscanner-qa-") as folder:
             root = Path(folder)
@@ -3287,6 +3348,8 @@ def main():
                 process_lifecycle = exercise_process_lifecycle(candidate, root, args.process_fixture)
             if args.tls_fixture:
                 tls_inventory = exercise_tls_inventory(candidate, root, args.tls_fixture)
+            if args.local_greetings:
+                local_greetings = exercise_local_greetings(candidate, root)
             if args.diagnostic_fixture:
                 unavailable_nmap = exercise_unavailable_nmap(candidate, root, args.diagnostic_fixture)
             if args.import_without_temp:
@@ -3387,6 +3450,7 @@ def main():
                       "ciclo_proceso_local": process_lifecycle,
                       "proteccion_http_y_evidencia": local_protection,
                       "inventario_certificado_tls": tls_inventory,
+                      "inventario_saludos_locales": local_greetings,
                       "diagnostico_de_dependencia": unavailable_nmap,
                       "importacion_multiple": True, "comparacion_pdf_y_json": True,
                       "importacion_multiple_sin_temporales": args.import_without_temp,
