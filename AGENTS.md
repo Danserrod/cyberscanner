@@ -11,8 +11,8 @@ Actualizado el 10 de diciembre de 2026.
 ### Preparación de la siguiente versión preliminar
 
 - **Base validada.** `v0.1.0-rc.181` corresponde al commit de código `bec26e3` de `codex/consolidar-rc16`. El recorrido completo del paquete pasó en Windows 11 Pro 26H2, Kali Rolling y Linux Mint 22.1 Xfce. También pasaron seis tandas de Go por plataforma, con 119 pruebas por tanda en Windows y 118 en cada sistema Linux.
-- **Candidato preparado.** `v0.1.0-rc.182` tiene ZIP x86-64 y manifiesto SHA-256 en `dist/paquetes/v0.1.0-rc.182` del espacio de entregas. Añade la comparación de estimaciones de sistema de XML importados y la liberación explícita del bloqueo al cerrar un escaneo. En Windows pasaron el recorrido completo y seis tandas de 120 pruebas. En Kali pasaron seis tandas de 120. En Mint pasaron cinco tandas de 120 y la sexta agotó su plazo. En ambos Linux el verificador de paquetes se detuvo por un plazo HTTP agotado en la ruta de importación. La prueba específica del descriptor de bloqueo duplicado pasó en ambos sistemas Linux.
-- **Publicación pendiente.** Queda verificar el paquete de `rc.182` en Kali y Mint y repetir en Mint la semilla `444399676`. Las actas originales están en `qa/rc182`. La primera versión estable sigue supeditada a resolver los objetivos pendientes del PRD.
+- **Candidato validado.** `v0.1.0-rc.182` tiene ZIP x86-64 y manifiesto SHA-256 en `dist/paquetes/v0.1.0-rc.182`. Pasaron el recorrido completo y seis tandas de 120 pruebas en Windows, Kali y Mint. Los recorridos de Kali y Mint pasaron en la repetición tras agotarse el plazo HTTP de la importación. La semilla `444399676` de Mint también pasó al repetirla. Las actas y el cotejo de huellas están en `qa/rc182`.
+- **Primera versión estable.** Sigue supeditada a resolver los objetivos pendientes del PRD.
 
 ### Decisiones que delimitan el candidato
 
@@ -31,6 +31,11 @@ Actualizado el 10 de diciembre de 2026.
 
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
+
+### Candidato local rc.182
+
+- La comparación muestra las diferencias entre estimaciones de sistema operativo cuando los dos XML aportan coincidencias para la misma IP. Usa la IP estable del equipo o la dirección que el usuario filtra. Los empates de porcentaje conservan su significado aunque cambie el orden.
+- El cierre libera explícitamente el bloqueo del escaneo. Una prueba de Linux comprueba que la recuperación puede adquirirlo aunque quede abierto un descriptor duplicado.
 
 ### Candidato local rc.181
 
@@ -941,7 +946,7 @@ Actualizado el 10 de diciembre de 2026.
 
 ## Tareas pendientes
 
-**Siguiente hito.** Repetir los recorridos de `rc.182` en Kali y Mint y la tanda incompleta de Mint. Con las actas aprobadas, integrar el candidato, reproducir los ZIP desde Git y publicar la versión preliminar con `SHA256SUMS`.
+**Siguiente hito.** Cerrar la matriz de métodos y requisitos del PRD. Conserva las actas de las plataformas y los límites declarados de cada opción.
 
 1. **Cotejar los criterios de aceptación del PRD.** La primera versión estable queda pendiente hasta comprobar la cobertura de los objetivos. Ejecuta el recorrido del paquete en las plataformas acordadas y conserva el acta de cada prueba.
 2. **Completar la matriz de métodos de Nmap.** Registra el alcance, los requisitos y el estado de cada opción. El PRD pide evaluar TCP SYN, UDP y detección de sistema operativo antes de declararlos compatibles.

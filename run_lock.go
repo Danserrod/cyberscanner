@@ -9,7 +9,16 @@ import (
 
 var errFileLocked = errors.New("el archivo está bloqueado")
 
-func (store *historyStore) lockScan() (*os.File, error) {
+type scanLock struct {
+	file *os.File
+}
+
+func (lock *scanLock) Close() error {
+	// Un descriptor duplicado durante el arranque de otro proceso puede sobrevivir al cierre local.
+	return errors.Join(unlockFile(lock.file), lock.file.Close())
+}
+
+func (store *historyStore) lockScan() (*scanLock, error) {
 	file, err := os.OpenFile(store.path+".escaneo.lock", os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("abrir el control de escaneos: %w", err)
@@ -21,7 +30,7 @@ func (store *historyStore) lockScan() (*os.File, error) {
 		}
 		return nil, fmt.Errorf("bloquear el historial para iniciar un escaneo: %w", err)
 	}
-	return file, nil
+	return &scanLock{file: file}, nil
 }
 
 func (store *historyStore) recoverScansOnStartup(ctx context.Context) error {

@@ -1,5 +1,10 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.182 · 2026-12-10
+
+- La comparación presenta las estimaciones de sistema operativo que difieren entre dos inventarios XML para la misma IP. El HTML, el PDF y el JSON conservan los porcentajes de ambos informes.
+- El cierre libera explícitamente el bloqueo de un escaneo para que la recuperación pueda adquirirlo en cuanto termine el titular.
+
 ## v0.1.0-rc.181 · 2026-12-10
 
 - El diagnóstico, la revisión y las evidencias muestran el SHA-256 del ejecutable de Nmap. Si se reemplaza el ejecutable por otra compilación con la misma versión, CyberScanner pide revisar de nuevo el escaneo.

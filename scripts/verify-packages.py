@@ -342,7 +342,8 @@ def exercise_imported_operating_system(candidate, root):
     <osmatch name="Estimacion fuera del intervalo" accuracy="101"/></os></host></nmaprun>'''
     marker = b"Sistema &lt;b&gt; QA"
     with web_session(candidate, data) as request:
-        markup = request("/importar", form={"csrf": read_csrf(request("/"))}, xml_files=(("estimaciones.xml", xml),))
+        form = {"csrf": read_csrf(request("/"))}
+        markup = request("/importar", form=form, xml_files=(("estimaciones.xml", xml),))
         require(marker in markup and b"Sistema <b> QA" not in markup and b"Estimaciones de sistema operativo" in markup,
                 "El informe no identificó o no escapó la estimación importada.")
         reports = json.loads(command(candidate, "-data-dir", data, "-list-reports"))["reports"]
@@ -358,6 +359,22 @@ def exercise_imported_operating_system(candidate, root):
                 "El informe cambió el protocolo o el estado declarado en el XML.")
         bundle = request(route + "/evidencias.zip")
         require(request(route + "/informe.pdf").startswith(b"%PDF-"), "No se pudo exportar a PDF la estimación importada.")
+        updated = xml.replace(b'accuracy="93"', b'accuracy="94"', 1)
+        request("/importar", form=form, xml_files=(("estimaciones-actuales.xml", updated),))
+        report_ids = {row["id"] for row in json.loads(command(candidate, "-data-dir", data, "-list-reports"))["reports"]}
+        base_id = reports[0]["id"]
+        current_id, = report_ids - {base_id}
+        comparison = "/comparar?" + urlencode({"base": base_id, "comparado": current_id, "ip": "192.0.2.10"})
+        comparison_json = request(comparison + "&formato=json")
+        differences = json.loads(comparison_json).get("os_estimate_differences", [])
+        require(len(differences) == 1 and differences[0]["address"] == "192.0.2.10" and
+                differences[0]["base"][0]["accuracy_percent"] == 93 and
+                differences[0]["compared"][0]["accuracy_percent"] == 94,
+                "La comparación perdió las estimaciones de una de las importaciones.")
+        report = request(comparison)
+        require(b"Diferencias en las estimaciones" in report and marker in report and b"Sistema <b> QA" not in report and
+                request(comparison + "&formato=pdf").startswith(b"%PDF-"),
+                "La comparación no presentó como texto las estimaciones en ambos informes.")
     path = root / "estimaciones importadas.zip"
     path.write_bytes(bundle)
     require(json.loads(command(candidate, "-verify-evidence", path))["valid"], "El ZIP perdió sus huellas.")
@@ -366,6 +383,7 @@ def exercise_imported_operating_system(candidate, root):
                 marker in archive.read("informe.html"), "El ZIP no conservó la estimación y el archivo original.")
     with web_session(candidate, data) as request:
         require(request(route + "/evidencias.zip") == bundle, "La evidencia de la importación cambió tras reiniciar.")
+        require(request(comparison + "&formato=json") == comparison_json, "La comparación cambió tras reiniciar.")
 
 
 def run_local_inventory(candidate, root, request, profile, port, target, selection_label, expected, known_runs):

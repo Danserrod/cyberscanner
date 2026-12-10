@@ -8,7 +8,7 @@ Desde la carpeta del proyecto, con PowerShell 7 y Go instalados, ejecuta:
 go mod verify
 go test ./...
 go vet ./...
-$version = 'v0.1.0-rc.181'
+$version = 'v0.1.0-rc.182'
 pwsh -File ./scripts/package.ps1 -Version $version -OutputDirectory "./dist/paquetes/$version"
 ```
 
@@ -42,14 +42,14 @@ Si el binario viene de una carpeta compartida con VirtualBox, ejecuta las tandas
 Con Python 3.11 o posterior, pasa al verificador la carpeta que contiene ambos ZIP y su manifiesto. Ejecuta el recorrido en cada plataforma de la matriz.
 
 ```sh
-python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.181 --version v0.1.0-rc.181 --previous dist/paquetes/v0.1.0-rc.180 --previous-version v0.1.0-rc.180 --full --source .
+python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.182 --version v0.1.0-rc.182 --previous dist/paquetes/v0.1.0-rc.181 --previous-version v0.1.0-rc.181 --full --source .
 ```
 
 Coteja el candidato con la batería completa mediante `--full`. Las opciones individuales de esta sección permiten repetir una comprobación concreta junto con el recorrido básico. `--source` y la comparación con el paquete anterior necesitan las rutas correspondientes.
 
 `--import-without-temp` prueba un lote de seis MiB con la carpeta temporal ausente y comprueba que un lote inválido se descarte completo.
 
-`--imported-os` verifica las estimaciones de sistema operativo de un inventario ficticio al importarlo, exportarlo y reiniciar CyberScanner. Comprueba el escape del texto, el porcentaje en JSON, el estado del puerto UDP declarado y la huella del XML original.
+`--imported-os` verifica las estimaciones de sistema operativo de inventarios ficticios al importarlos, exportarlos y reiniciar CyberScanner. Comprueba el escape del texto, los porcentajes de ambos informes en la comparación, el estado del puerto UDP declarado y la huella del XML original.
 
 Cambia las rutas por las carpetas de los paquetes que estás comprobando. Si omites `--previous` y `--previous-version`, el recorrido usa únicamente el candidato. El verificador comprueba los manifiestos, la integridad de los archivos ZIP, la arquitectura de ambos ejecutables y los avisos de cada módulo declarado. Ejecuta el binario nativo en una carpeta temporal con XML ficticios y verifica la importación, la comparación, los PDF, las evidencias y las copias. También coteja la salida del navegador y la terminal al exportar perfiles, listados de ejecuciones y evidencias parciales. Emite un acta JSON al completar las comprobaciones.
 

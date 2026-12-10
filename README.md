@@ -274,6 +274,8 @@ Usa **Descargar inventario JSON** en la página de evidencias o `-report-json ID
 
 Si una nueva importación contiene coincidencias de sistema operativo, el HTML, el PDF y `os_estimates` en el JSON muestran el nombre y el porcentaje que indica Nmap para cada equipo. Las coincidencias se ordenan por porcentaje y, si un nombre se repite, se muestra su porcentaje más alto. El ZIP conserva el XML completo. [Formato XML de Nmap](https://nmap.org/book/nmap-dtd.html)
 
+Al comparar dos informes que contienen esas estimaciones para la misma IP, la comparación muestra los candidatos y porcentajes de ambos cuando difieren. Puedes delimitarla a la IP que te interesa. El JSON presenta el resultado en `os_estimate_differences`.
+
 **Descargar inventario CSV** y `-report-csv ID -report-out "inventario.csv"` ofrecen una tabla en UTF-8 separada por comas. La tabla incluye una fila por puerto observado, los recuentos agrupados y los equipos sin puertos detallados. Se verifica la huella del XML antes de descargar.
 
 **Descargar ZIP** entrega `informe.html`, `nmap/resultado.xml`, `evidencias.json` y `hashes.sha256`. El JSON incluye la versión del formato, las fechas disponibles y las observaciones de equipos, puertos y servicios. El manifiesto contiene las huellas de los archivos exportados. En **Historial → Verificar ZIP** puedes comprobar un paquete de hasta 20 MiB y consultar el resultado por archivo.
@@ -311,13 +313,13 @@ go vet ./...
 
 Las pruebas cubren la importación y reapertura del historial, los perfiles, el flujo de escaneo, la comparación y el ZIP de evidencias. También comprueban que el informe y su estado se guarden en una misma transacción, que se reconozca una ejecución interrumpida y que una segunda instancia no marque como interrumpido un escaneo activo. Los casos automatizados de cancelación, fallo y tiempo límite usan un proceso simulado.
 
-El paquete `v0.1.0-rc.177` se comprobó en las tres plataformas de la tabla. En cada una se probaron las evidencias TCP y TLS en bucle local, el diagnóstico de Nmap, la cancelación, el cierre forzado y la recuperación de una copia de `rc.176`.
+El paquete `v0.1.0-rc.182` se comprobó en las tres plataformas de la tabla. En cada una se probaron TCP, saludos SSH y SMTP, certificados TLS, el diagnóstico de Nmap, la cancelación, el cierre forzado, la comparación de estimaciones importadas y la recuperación de una copia de `rc.181`.
 
 | Plataforma x86-64 | Nmap | Pruebas por tanda |
 |---|---|---|
-| Windows 11 Pro 26H2 | 7.991 | 117 en seis tandas |
-| Kali GNU/Linux Rolling | 7.991 | 116 en seis tandas |
-| Linux Mint 22.1 Xfce instalado en disco | 7.94SVN | 116 en seis tandas |
+| Windows 11 Pro 26H2 | 7.991 | 120 en seis tandas |
+| Kali GNU/Linux Rolling | 7.991 | 120 en seis tandas |
+| Linux Mint 22.1 Xfce instalado en disco | 7.94SVN | 120 en seis tandas |
 
 El escaneo directo usa TCP Connect. La lectura de certificados requiere una copia revisada de `ssl-cert`. Desde `rc.175`, se incluyen las huellas revisadas de las copias de Nmap 7.991 y del paquete 7.94SVN de Mint. TCP SYN, UDP y detección de sistema operativo siguen pendientes de evaluación en la matriz. [Guía de publicación](docs/PUBLICACION.md)
 

@@ -259,6 +259,18 @@ func comparisonPDF(base, current comparisonReport, result inventoryComparison, t
 			pdfParagraph(doc, "SHA-256: "+change.Current.TLSCertificate.SHA256)
 		}
 	}
+	if len(result.OperatingSystemDifferences) != 0 {
+		pdfHeading(doc, "Diferencias en las estimaciones de sistema operativo")
+		for _, difference := range result.OperatingSystemDifferences {
+			pdfParagraph(doc, difference.Address.String())
+			for _, estimate := range difference.Base {
+				pdfParagraph(doc, fmt.Sprintf("Base: %s · %d %%", estimate.Name, estimate.Accuracy))
+			}
+			for _, estimate := range difference.Compared {
+				pdfParagraph(doc, fmt.Sprintf("Comparado: %s · %d %%", estimate.Name, estimate.Accuracy))
+			}
+		}
+	}
 	if len(result.AddressesOnlyBase) > 0 || len(result.AddressesOnlyCurrent) > 0 {
 		pdfHeading(doc, "Direcciones presentes en un solo informe")
 		for _, ip := range result.AddressesOnlyBase {

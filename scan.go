@@ -460,7 +460,7 @@ func (s *scanner) start(ctx context.Context, reviewID string) (string, error) {
 	return job.ID, nil
 }
 
-func (s *scanner) execute(ctx context.Context, executable string, job scanJob, lock *os.File) {
+func (s *scanner) execute(ctx context.Context, executable string, job scanJob, lock *scanLock) {
 	data, diagnostic, err := s.run(ctx, executable, job.Invocation.Args)
 	job.Diagnostic = diagnostic
 	if err == nil && job.Spec.ReadGreeting && ctx.Err() == nil {

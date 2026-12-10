@@ -20,12 +20,19 @@ type portDifference struct {
 	CertificateChanged bool
 }
 
+type operatingSystemDifference struct {
+	Address  netip.Addr                `json:"address"`
+	Base     []operatingSystemEstimate `json:"base"`
+	Compared []operatingSystemEstimate `json:"compared"`
+}
+
 type inventoryComparison struct {
 	OnlyBase, OnlyCurrent, Updated, Same      int
 	ComparedCertificates, ChangedCertificates int
 	Differences                               []portDifference
 	AddressesOnlyBase                         []netip.Addr
 	AddressesOnlyCurrent                      []netip.Addr
+	OperatingSystemDifferences                []operatingSystemDifference
 }
 
 func (s observedService) Detail() string {
@@ -49,9 +56,10 @@ func (s observedService) MethodLabel() string {
 	}
 }
 
-func comparisonIndex(inv inventory) (map[netip.Addr]bool, map[endpoint]portObservation) {
+func comparisonIndex(inv inventory) (map[netip.Addr]bool, map[endpoint]portObservation, map[netip.Addr][]operatingSystemEstimate) {
 	addresses := make(map[netip.Addr]bool, len(inv.Hosts))
 	ports := make(map[endpoint]portObservation)
+	systems := make(map[netip.Addr][]operatingSystemEstimate)
 	for _, host := range inv.Hosts {
 		var ip netip.Addr
 		for _, addr := range host.Addresses {
@@ -71,6 +79,14 @@ func comparisonIndex(inv inventory) (map[netip.Addr]bool, map[endpoint]portObser
 		if !ip.IsValid() {
 			continue
 		}
+		if estimates := host.OperatingSystems; len(estimates) != 0 {
+			if previous, exists := systems[ip]; !exists {
+				systems[ip] = estimates
+			} else if !equalOperatingSystemEstimates(previous, estimates) {
+				// Una IP con estimaciones incompatibles dentro de un informe es ambigua.
+				systems[ip] = nil
+			}
+		}
 		for _, port := range host.Ports {
 			switch port.Protocol {
 			case "tcp", "udp", "sctp":
@@ -78,16 +94,25 @@ func comparisonIndex(inv inventory) (map[netip.Addr]bool, map[endpoint]portObser
 			}
 		}
 	}
-	return addresses, ports
+	return addresses, ports, systems
 }
 
 func compareInventories(base, current inventory) inventoryComparison {
-	baseAddresses, basePorts := comparisonIndex(base)
-	currentAddresses, currentPorts := comparisonIndex(current)
+	baseAddresses, basePorts, baseSystems := comparisonIndex(base)
+	currentAddresses, currentPorts, currentSystems := comparisonIndex(current)
 	result := inventoryComparison{
 		AddressesOnlyBase:    addressesOnlyIn(baseAddresses, currentAddresses),
 		AddressesOnlyCurrent: addressesOnlyIn(currentAddresses, baseAddresses),
 	}
+	for ip, before := range baseSystems {
+		if after := currentSystems[ip]; len(before) != 0 && len(after) != 0 && !equalOperatingSystemEstimates(before, after) {
+			result.OperatingSystemDifferences = append(result.OperatingSystemDifferences,
+				operatingSystemDifference{Address: ip, Base: before, Compared: after})
+		}
+	}
+	slices.SortFunc(result.OperatingSystemDifferences, func(left, right operatingSystemDifference) int {
+		return left.Address.Compare(right.Address)
+	})
 	for key, before := range basePorts {
 		if before.State.Value != "open" {
 			continue
@@ -138,6 +163,25 @@ func compareInventories(base, current inventory) inventoryComparison {
 		return cmp.Or(a.Endpoint.IP.Compare(b.Endpoint.IP), cmp.Compare(a.Endpoint.Protocol, b.Endpoint.Protocol), cmp.Compare(a.Endpoint.Port, b.Endpoint.Port))
 	})
 	return result
+}
+
+func equalOperatingSystemEstimates(first, second []operatingSystemEstimate) bool {
+	if len(first) != len(second) {
+		return false
+	}
+	if slices.Equal(first, second) {
+		return true
+	}
+	entries := make(map[operatingSystemEstimate]bool, len(first))
+	for _, entry := range first {
+		entries[entry] = true
+	}
+	for _, entry := range second {
+		if !entries[entry] {
+			return false
+		}
+	}
+	return true
 }
 
 func addressesOnlyIn(a, b map[netip.Addr]bool) []netip.Addr {

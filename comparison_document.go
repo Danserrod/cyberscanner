@@ -25,19 +25,20 @@ type comparisonDocumentChange struct {
 }
 
 type comparisonDocument struct {
-	SchemaVersion           int                        `json:"schema_version"`
-	Address                 netip.Addr                 `json:"address,omitzero"`
-	Base                    comparisonDocumentReport   `json:"base"`
-	Compared                comparisonDocumentReport   `json:"compared"`
-	OpenOnlyInBase          int                        `json:"open_only_in_base"`
-	OpenOnlyInCompared      int                        `json:"open_only_in_compared"`
-	ServicesChanged         int                        `json:"services_changed"`
-	CertificatesCompared    int                        `json:"certificates_compared"`
-	CertificatesChanged     int                        `json:"certificates_changed"`
-	Unchanged               int                        `json:"unchanged"`
-	AddressesOnlyInBase     []netip.Addr               `json:"addresses_only_in_base"`
-	AddressesOnlyInCompared []netip.Addr               `json:"addresses_only_in_compared"`
-	Changes                 []comparisonDocumentChange `json:"changes"`
+	SchemaVersion              int                         `json:"schema_version"`
+	Address                    netip.Addr                  `json:"address,omitzero"`
+	Base                       comparisonDocumentReport    `json:"base"`
+	Compared                   comparisonDocumentReport    `json:"compared"`
+	OpenOnlyInBase             int                         `json:"open_only_in_base"`
+	OpenOnlyInCompared         int                         `json:"open_only_in_compared"`
+	ServicesChanged            int                         `json:"services_changed"`
+	CertificatesCompared       int                         `json:"certificates_compared"`
+	CertificatesChanged        int                         `json:"certificates_changed"`
+	Unchanged                  int                         `json:"unchanged"`
+	AddressesOnlyInBase        []netip.Addr                `json:"addresses_only_in_base"`
+	AddressesOnlyInCompared    []netip.Addr                `json:"addresses_only_in_compared"`
+	Changes                    []comparisonDocumentChange  `json:"changes"`
+	OperatingSystemDifferences []operatingSystemDifference `json:"os_estimate_differences,omitempty"`
 }
 
 func comparisonJSON(base, current comparisonReport, result inventoryComparison, target netip.Addr) ([]byte, error) {
@@ -45,9 +46,10 @@ func comparisonJSON(base, current comparisonReport, result inventoryComparison, 
 		SchemaVersion: 1, Address: target, Base: comparisonReportJSON(base), Compared: comparisonReportJSON(current),
 		OpenOnlyInBase: result.OnlyBase, OpenOnlyInCompared: result.OnlyCurrent, ServicesChanged: result.Updated,
 		CertificatesCompared: result.ComparedCertificates, CertificatesChanged: result.ChangedCertificates, Unchanged: result.Same,
-		AddressesOnlyInBase:     append([]netip.Addr{}, result.AddressesOnlyBase...),
-		AddressesOnlyInCompared: append([]netip.Addr{}, result.AddressesOnlyCurrent...),
-		Changes:                 comparisonChangesJSON(result.Differences),
+		AddressesOnlyInBase:        append([]netip.Addr{}, result.AddressesOnlyBase...),
+		AddressesOnlyInCompared:    append([]netip.Addr{}, result.AddressesOnlyCurrent...),
+		Changes:                    comparisonChangesJSON(result.Differences),
+		OperatingSystemDifferences: result.OperatingSystemDifferences,
 	}
 	return json.MarshalIndent(doc, "", "  ")
 }

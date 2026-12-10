@@ -108,6 +108,21 @@
       {{else if .Result.Same}}<p class="empty">Los puertos abiertos enumerados coinciden en ambos informes.</p>
       {{else}}<p class="empty">Los informes carecen de puertos abiertos enumerados individualmente.</p>{{end}}
     </section>
+    {{with .Result.OperatingSystemDifferences}}
+    <section class="history" aria-labelledby="os-differences-title">
+      <h2 id="os-differences-title">Diferencias en las estimaciones de sistema operativo</h2>
+      <div class="table-frame" tabindex="0" role="region" aria-labelledby="os-differences-title">
+        <table>
+          <thead><tr><th scope="col">IP</th><th scope="col">Informe base</th><th scope="col">Informe comparado</th></tr></thead>
+          <tbody>{{range .}}<tr>
+            <th scope="row"><code>{{.Address}}</code></th>
+            <td><ul>{{range .Base}}<li>{{.Name}} · {{.Accuracy}} %</li>{{end}}</ul></td>
+            <td><ul>{{range .Compared}}<li>{{.Name}} · {{.Accuracy}} %</li>{{end}}</ul></td>
+          </tr>{{end}}</tbody>
+        </table>
+      </div>
+    </section>
+    {{end}}
     {{if or .Result.AddressesOnlyBase .Result.AddressesOnlyCurrent}}
     <section class="history" aria-labelledby="addresses-title">
       <h2 id="addresses-title">Direcciones presentes en un solo informe</h2>
