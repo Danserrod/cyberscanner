@@ -19,6 +19,11 @@ Actualizado el 10 de diciembre de 2026.
 - La vista previa sugiere 90 días. Los identificadores que se protejan en una revisión excluyen también sus registros vinculados. La retirada exige una revisión y confirmación web vigentes y se aplica en una transacción. La interfaz mantiene disponible la copia selectiva.
 - GitHub confirmó la activación del canal privado y mostró el botón de reporte en la página pública. El formulario requiere iniciar sesión. El 1 de diciembre se comprobó que la cuenta `Danserrod` tiene marcada la opción **Watch → Custom → Security alerts** en el repositorio.
 
+### Candidato local rc.173
+
+- `scripts/verify-packages.py --process-fixture` comprueba la cancelación, el tiempo agotado y el cierre forzado del proceso padre con un ejecutable simulado. Verifica el XML parcial, la recuperación del estado interrumpido y la capacidad de iniciar otra ejecución.
+- En Windows pasaron las comprobaciones adicionales del paquete, los tres casos de bucle local con Nmap 7.991 y el ciclo del proceso simulado.
+
 ### Candidato local rc.172
 
 - La plantilla Certificados TLS usa la comprobación de inventario existente. Perfiles y Nuevo escaneo indican cuándo la instalación de Nmap requiere revisión de `ssl-cert`.

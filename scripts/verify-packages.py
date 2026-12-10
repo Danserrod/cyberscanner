@@ -2,6 +2,8 @@
 
 import argparse
 import csv
+import ctypes
+from ctypes import wintypes
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
 import datetime
@@ -14,6 +16,7 @@ import os
 from pathlib import Path
 import queue
 import re
+import shutil
 import socket
 import sqlite3
 import subprocess
@@ -144,7 +147,7 @@ def command(binary, *args, status=0, cwd=None):
 
 
 @contextmanager
-def web_session(binary, directory, *args, environment=None, startup_timeout=12):
+def web_session(binary, directory, *args, environment=None, startup_timeout=12, on_process=None):
     options = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
     with subprocess.Popen(
         [binary, "-port", "0", "-data-dir", str(directory), *args],
@@ -161,6 +164,8 @@ def web_session(binary, directory, *args, environment=None, startup_timeout=12):
 
         threading.Thread(target=read_launch_url, daemon=True).start()
         try:
+            if on_process is not None:
+                on_process(process)
             address = urlsplit(lines.get(timeout=startup_timeout))
             require(address.scheme == "http" and address.hostname == "127.0.0.1" and
                     address.path.startswith("/inicio/"), "El programa no imprimió un enlace de sesión local.")
@@ -341,6 +346,111 @@ def exercise_local_inventory(candidate, root, check_scope=False):
     if check_scope:
         result["ejecuciones_independientes"] = len(plans)
     return result
+
+
+def fixture_process_running(pid):
+    if sys.platform == "win32":
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+        kernel.OpenProcess.restype = wintypes.HANDLE
+        kernel.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+        kernel.WaitForSingleObject.restype = wintypes.DWORD
+        kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
+        synchronize, invalid_pid = 0x00100000, 87
+        handle = kernel.OpenProcess(synchronize, False, pid)
+        if not handle:
+            code = ctypes.get_last_error()
+            if code == invalid_pid:
+                return False
+            raise ctypes.WinError(code)
+        try:
+            state = kernel.WaitForSingleObject(handle, 0)
+            if state == 0xFFFFFFFF:
+                raise ctypes.WinError(ctypes.get_last_error())
+            return state == 258
+        finally:
+            kernel.CloseHandle(handle)
+    try:
+        state = (Path("/proc") / str(pid) / "stat").read_text().rsplit(")", 1)[-1].split()[0]
+    except (FileNotFoundError, ProcessLookupError):
+        return False
+    return state != "Z"
+
+
+def wait_for_fixture(check, message, seconds=10):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        result = check()
+        if result:
+            return result
+        time.sleep(0.1)
+    raise ValueError(message)
+
+
+def fixture_jobs(request):
+    return {entry["id"]: entry for entry in json.loads(request("/escaneos?formato=json"))["runs"]}
+
+
+def start_fixture_run(request, marker, timeout):
+    before = fixture_jobs(request)
+    marker.unlink(missing_ok=True)
+    csrf = read_csrf(request("/escaneos/nuevo"))
+    review = request("/escaneos/revisar", form={
+        "csrf": csrf, "target": "127.0.0.1", "ports": "443", "timeout_seconds": str(timeout),
+    })
+    ticket = re.search(rb'name="review" value="([A-Z2-7]+)"', review)
+    require(ticket, "La revisión de la ejecución simulada no está disponible.")
+    request("/escaneos/iniciar", form={"csrf": csrf, "review": ticket.group(1).decode("ascii"), "authorized": "yes"})
+    ids = fixture_jobs(request).keys() - before.keys()
+    require(len(ids) == 1, "No se registró la ejecución simulada.")
+
+    def marker_pid():
+        try:
+            value = marker.read_text(encoding="ascii")
+        except FileNotFoundError:
+            return None
+        return int(value) if value.isdecimal() else None
+
+    pid = wait_for_fixture(marker_pid, "El proceso de prueba no llegó a iniciar.")
+    require(fixture_process_running(pid), "El proceso de prueba terminó antes de comprobar el cierre.")
+    return ids.pop(), pid
+
+
+def finish_fixture_run(request, run_id, pid, state):
+    route = f"/escaneos/{run_id}"
+    if state == "cancelado":
+        request(route + "/cancelar", form={"csrf": read_csrf(request(route))})
+    wait_for_fixture(lambda: fixture_jobs(request)[run_id]["state"] == state,
+                     f"La ejecución simulada no terminó con el estado {state}.")
+    wait_for_fixture(lambda: not fixture_process_running(pid), f"El proceso de prueba siguió activo tras {state}.")
+    require(fixture_jobs(request)[run_id]["has_partial_xml"] and
+            request(route + "/xml-parcial") == b'<nmaprun scanner="nmap"><host>', "Se perdió el XML parcial de la ejecución simulada.")
+
+
+def exercise_process_lifecycle(candidate, root, fixture):
+    data = root / "historial de ciclo del proceso"
+    path = root / "ejecutable de prueba"
+    path.mkdir()
+    nmap = path / ("nmap.exe" if sys.platform == "win32" else "nmap")
+    shutil.copyfile(fixture, nmap)
+    nmap.chmod(0o700)
+    marker = path / "proceso.txt"
+    environment = dict(os.environ, PATH=str(path) + os.pathsep + os.environ.get("PATH", ""), CYBERSCANNER_QA_CHILD=str(marker))
+    processes = []
+    with web_session(candidate, data, environment=environment, on_process=processes.append) as request:
+        run_id, pid = start_fixture_run(request, marker, 15)
+        finish_fixture_run(request, run_id, pid, "cancelado")
+        run_id, pid = start_fixture_run(request, marker, 5)
+        finish_fixture_run(request, run_id, pid, "tiempo agotado")
+        interrupted, pid = start_fixture_run(request, marker, 15)
+        processes[0].kill()
+        processes[0].wait(timeout=8)
+        wait_for_fixture(lambda: not fixture_process_running(pid), "El proceso de prueba sobrevivió al cierre forzado.")
+    with web_session(candidate, data, environment=environment) as request:
+        require(fixture_jobs(request)[interrupted]["state"] == "interrumpido", "El historial no recuperó la ejecución interrumpida.")
+        run_id, pid = start_fixture_run(request, marker, 15)
+        finish_fixture_run(request, run_id, pid, "cancelado")
+    return {"cancelacion": True, "tiempo_agotado": True, "cierre_forzado": True, "capacidad_recuperada": True}
 
 
 def exercise_backup_rejection(candidate, root, browser):
@@ -2870,6 +2980,7 @@ def main():
     checks = parser.add_argument_group("comprobaciones funcionales adicionales")
     checks.add_argument("--local-inventory", action="store_true", help="comprobar Nmap contra un servicio TCP creado en bucle local")
     checks.add_argument("--local-scope", action="store_true", help="probar una IP directa, una lista y un bloque CIDR con el mismo servicio local")
+    checks.add_argument("--process-fixture", type=Path, help="ejecutable simulado para probar cancelación, tiempo agotado y cierre forzado")
     features = {
         "retention-removal": "verificar la retirada manual en el candidato",
         "import-without-temp": "importar un lote XML mayor de 4 MiB con la carpeta temporal ausente",
@@ -2960,6 +3071,7 @@ def main():
     elif args.backup_zip:
         backup_zip = "export"
     local_inventory = None
+    process_lifecycle = None
     try:
         with tempfile.TemporaryDirectory(prefix="cyberscanner-qa-") as folder:
             root = Path(folder)
@@ -2969,6 +3081,8 @@ def main():
             exercise_clean_restart(candidate, root)
             if args.local_inventory or args.local_scope:
                 local_inventory = exercise_local_inventory(candidate, root, args.local_scope)
+            if args.process_fixture:
+                process_lifecycle = exercise_process_lifecycle(candidate, root, args.process_fixture)
             if args.import_without_temp:
                 exercise_import_without_temp(candidate, root)
             if args.report_host_terms:
@@ -3064,6 +3178,7 @@ def main():
     print(json.dumps({"resultado": "PASS", "version": args.version, "copia": args.previous_version,
                       "zip_verificados": True, "arquitecturas_verificadas": True, "avisos_de_modulos_verificados": True,
                       "arranque_limpio_y_persistencia": True, "inventario_bucle_local": local_inventory,
+                      "ciclo_proceso_local": process_lifecycle,
                       "importacion_multiple": True, "comparacion_pdf_y_json": True,
                       "importacion_multiple_sin_temporales": args.import_without_temp,
                       "evidencias_verificadas": True, "auditoria_detecta_cambio": True,

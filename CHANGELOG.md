@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.173 · 2026-12-10
+
+- El verificador de paquetes comprueba la terminación de un proceso simulado al cancelar, vencer el plazo o cerrar CyberScanner a la fuerza. También comprueba la recuperación del historial y del turno de ejecución.
+
 ## v0.1.0-rc.172 · 2026-12-10
 
 - Perfiles y Nuevo escaneo incluyen una plantilla editable de certificados TLS e indican cuándo la instalación requiere revisar `ssl-cert`.

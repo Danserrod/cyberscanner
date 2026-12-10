@@ -8,7 +8,7 @@ Desde la carpeta del proyecto, con PowerShell 7 y Go instalados, ejecuta:
 go mod verify
 go test ./...
 go vet ./...
-$version = 'v0.1.0-rc.172'
+$version = 'v0.1.0-rc.173'
 pwsh -File ./scripts/package.ps1 -Version $version -OutputDirectory "./dist/paquetes/$version"
 ```
 
@@ -42,7 +42,7 @@ Si el binario viene de una carpeta compartida con VirtualBox, ejecuta las tandas
 Con Python 3.11 o posterior, pasa al verificador la carpeta que contiene ambos ZIP y su manifiesto. Ejecuta el recorrido en cada plataforma de la matriz.
 
 ```sh
-python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.172 --version v0.1.0-rc.172 --previous dist/paquetes/v0.1.0-rc.171 --previous-version v0.1.0-rc.171 --full --source .
+python scripts/verify-packages.py dist/paquetes/v0.1.0-rc.173 --version v0.1.0-rc.173 --previous dist/paquetes/v0.1.0-rc.172 --previous-version v0.1.0-rc.172 --full --source .
 ```
 
 Coteja el candidato con la batería completa mediante `--full`. Las opciones individuales de esta sección permiten repetir una comprobación concreta junto con el recorrido básico. `--source` y la comparación con el paquete anterior necesitan las rutas correspondientes.
@@ -56,6 +56,8 @@ El recorrido también arranca el binario desde el ZIP extraído con un historial
 Con Nmap instalado, `--local-inventory` añade una comprobación real contra un servicio TCP temporal que el propio verificador crea en `127.0.0.1`. Comprueba la reutilización del perfil, la confirmación del alcance, la detección del puerto y la persistencia del informe y de su XML tras reiniciar. El acta registra la versión de Nmap comprobada en `inventario_bucle_local`. Activa esta opción de forma explícita cuando quieras verificar el ejecutable de Nmap.
 
 `--local-scope` aplica la misma comprobación con una IP directa, una lista y un bloque CIDR. Las tres ejecuciones eligen el mismo servicio en bucle local. El verificador comprueba que los informes y sus ZIP siguen disponibles por separado tras reiniciar.
+
+`--process-fixture` usa el ejecutable simulado de `scripts/test-fixtures/sleeping_nmap.go`. Compílalo para el sistema de prueba con `go build -o nmap-fixture ./scripts/test-fixtures/sleeping_nmap.go` y añade `.exe` al destino en Windows. El proceso simulado produce un XML parcial y espera. El verificador comprueba que el proceso termina al cancelar, al agotar el plazo y al forzar el cierre de CyberScanner. Después de reiniciar debe quedar constancia de la interrupción y se debe poder abrir una ejecución nueva.
 
 Con `--retention-removal`, verifica la retirada manual en un historial ficticio. Comprueba la confirmación, el rechazo de una revisión obsoleta, la copia anterior a la retirada y la conservación de un informe protegido.
 
@@ -198,8 +200,8 @@ Para la primera versión estable, anota el candidato, la combinación de sistema
 | CA-03 | Usar `--local-scope` y las pruebas de destinos para comprobar límites, direcciones excluidas y cambios de DNS después de revisar. |
 | CA-04 | Reutilizar un perfil tras reiniciar y cotejar la configuración registrada con la revisión, incluso después de editarlo o borrarlo. |
 | CA-05 | Comprobar la disponibilidad de `ssl-cert` y el rechazo de un perfil cuando haya cambiado la instalación revisada. |
-| CA-06 | Cancelar y agotar una ejecución con el proceso de prueba. Comprobar que termina y se puede iniciar otra. |
-| CA-07 | Forzar el cierre y simular el fallo de escritura. Revisar la recuperación y el estado de las salidas parciales. |
+| CA-06 | Usar `--process-fixture` para cancelar y agotar una ejecución. Comprobar que termina su proceso y se puede iniciar otra. |
+| CA-07 | Usar `--process-fixture` para forzar el cierre y repetir las pruebas de fallo de escritura. Revisar la recuperación y el estado de las salidas parciales. |
 | CA-08 | Usar `--local-scope` para comprobar los informes independientes, el XML y el JSON. Revisar los enlaces del HTML extraído sin conexión. |
 | CA-09 | Verificar un manifiesto con un archivo modificado y comprobar la eliminación y la retirada de evidencias. |
 | CA-10 | Verificar la escucha en bucle local, las solicitudes sin sesión, el rechazo de otro origen y el escape del texto HTML. |
