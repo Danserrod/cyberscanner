@@ -4,8 +4,8 @@
 
 Actualizado el 10 de diciembre de 2026.
 
-- **Versión previa publicada.** `v0.1.0-rc.77` está disponible en GitHub desde el 2 de diciembre de 2026 con los ZIP x86-64 de Windows y Linux y el manifiesto `SHA256SUMS`. Se descargaron los tres archivos públicos y se verificaron sus huellas. [Versión previa en GitHub](https://github.com/Danserrod/cyberscanner/releases/tag/v0.1.0-rc.77)
-- **Fuente y compilación.** La etiqueta `v0.1.0-rc.77` apunta a `75c65b6` en la rama de desarrollo `codex/consolidar-rc16`. Los 129 archivos del commit coincidieron con la fuente validada. Los ZIP se reprodujeron con la caché vacía. Los paquetes locales están en `dist/paquetes/v0.1.0-rc.77` del espacio de entregas.
+- **Versión preliminar publicada.** `v0.1.0-rc.182` está disponible en GitHub desde el 10 de diciembre de 2026 con los ZIP x86-64 de Windows y Linux y `SHA256SUMS`. Los tres archivos se descargaron tras publicar y sus huellas coincidieron con los originales. [Publicación en GitHub](https://github.com/Danserrod/cyberscanner/releases/tag/v0.1.0-rc.182)
+- **Fuente y compilación.** La etiqueta `v0.1.0-rc.182` apunta a `f0aac36` de `codex/consolidar-rc16`. Los ZIP y el manifiesto se reprodujeron desde ese commit. Las actas de validación, reproducibilidad y descarga están en `qa/rc182` del espacio de entregas.
 
 
 ### Preparación de la siguiente versión preliminar
