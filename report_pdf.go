@@ -89,6 +89,17 @@ func pdfText(text string) string {
 	}, text)
 }
 
+func pdfAddressList(doc *fpdf.Fpdf, label string, addresses []netip.Addr) {
+	if len(addresses) == 0 {
+		return
+	}
+	values := make([]string, len(addresses))
+	for i, address := range addresses {
+		values[i] = address.String()
+	}
+	pdfParagraph(doc, label+strings.Join(values, ", "))
+}
+
 func inventoryPDF(evidence storedEvidence, inv inventory) ([]byte, error) {
 	doc := newReportPDF("Informe de inventario")
 	entry := evidence.Entry
@@ -108,13 +119,8 @@ func inventoryPDF(evidence storedEvidence, inv inventory) ([]byte, error) {
 			if invocation.TargetName != "" {
 				pdfParagraph(doc, "Nombre DNS revisado: "+invocation.TargetName)
 			}
-			if len(invocation.ResolvedAddresses) != 0 {
-				addresses := make([]string, len(invocation.ResolvedAddresses))
-				for i, address := range invocation.ResolvedAddresses {
-					addresses[i] = address.String()
-				}
-				pdfParagraph(doc, "Direcciones resueltas: "+strings.Join(addresses, ", "))
-			}
+			pdfAddressList(doc, "Direcciones resueltas: ", invocation.ResolvedAddresses)
+			pdfAddressList(doc, "Direcciones de la lista introducida\n", invocation.RequestedAddresses)
 			if invocation.NmapVersion != "" {
 				pdfParagraph(doc, "Versión de Nmap comprobada: "+invocation.NmapVersion)
 			}

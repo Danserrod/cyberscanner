@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"net/netip"
-	"slices"
 	"strings"
 	"unicode"
 )
@@ -24,16 +23,10 @@ func parseScanPolicy(input string) (scanPolicy, error) {
 	if len(fields) > maxPolicyAddresses {
 		return "", errors.New("Introduce hasta 64 direcciones IP, una por línea.")
 	}
-	addresses := make([]netip.Addr, 0, len(fields))
-	for _, field := range fields {
-		address, err := netip.ParseAddr(field)
-		if err != nil || !scanIPAllowed(address) {
-			return "", errors.New("La lista admite direcciones IPv4 o IPv6 individuales, sin rangos.")
-		}
-		addresses = append(addresses, address.Unmap())
+	addresses, err := normalizeTargetAddresses(fields)
+	if err != nil {
+		return "", errors.New("La lista admite direcciones IPv4 o IPv6 individuales, sin rangos.")
 	}
-	slices.SortFunc(addresses, netip.Addr.Compare)
-	addresses = slices.Compact(addresses)
 	lines := make([]string, len(addresses))
 	for index, address := range addresses {
 		lines[index] = address.String()

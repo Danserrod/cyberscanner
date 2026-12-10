@@ -1,5 +1,9 @@
 # Cambios de CyberScanner
 
+## v0.1.0-rc.169 · 2026-12-10
+
+- Nuevo escaneo admite listas de hasta 16 direcciones individuales. Indica los duplicados, aplica la política del historial y permite revisar y confirmar una dirección para la ejecución.
+
 ## v0.1.0-rc.168 · 2026-12-10
 
 - El verificador de paquetes puede probar Nmap con un servicio TCP temporal en bucle local. Registra la versión de Nmap y comprueba el perfil, las huellas y el historial tras reiniciar.

@@ -17,11 +17,14 @@ var (
 	errTargetAnswers = errors.New("La resolución contiene demasiadas direcciones o incluye una dirección fuera del alcance admitido.")
 	errTargetChoice  = errors.New("Elige una dirección de la lista obtenida ahora.")
 	errTargetReview  = errors.New("La resolución DNS cambió o dejó de estar disponible. Vuelve a revisar el escaneo.")
+	errTargetList    = errors.New("La lista admite direcciones IPv4 o IPv6 individuales separadas por comas.")
+	errTargetListMax = errors.New("Introduce como máximo 16 direcciones en la lista.")
 )
 
 type scanDestination struct {
-	Name      string
-	Addresses []netip.Addr
+	Name, ListInput string
+	Addresses       []netip.Addr
+	Duplicates      int
 }
 
 func normalizeTargetName(input string) (string, error) {
@@ -87,23 +90,20 @@ func (s *scanner) resolveDestination(ctx context.Context, name string) (scanDest
 }
 
 func (s *scanner) scanTarget(ctx context.Context, target, choice string) (netip.Addr, scanDestination, error) {
-	if addr, err := netip.ParseAddr(strings.TrimSpace(target)); err == nil {
+	target = strings.TrimSpace(target)
+	if addr, err := netip.ParseAddr(target); err == nil {
 		if !scanIPAllowed(addr) {
 			return netip.Addr{}, scanDestination{}, errScanAddress
 		}
 		return addr.Unmap(), scanDestination{}, nil
 	}
 
-	name, err := normalizeTargetName(target)
-	if err != nil {
-		return netip.Addr{}, scanDestination{}, err
-	}
-	destination, err := s.resolveDestination(ctx, name)
+	destination, err := s.targetOptions(ctx, target)
 	if err != nil {
 		return netip.Addr{}, scanDestination{}, err
 	}
 	if choice == "" {
-		if len(destination.Addresses) == 1 {
+		if destination.ListInput == "" && len(destination.Addresses) == 1 {
 			return destination.Addresses[0], destination, nil
 		}
 		return netip.Addr{}, destination, nil
@@ -113,4 +113,36 @@ func (s *scanner) scanTarget(ctx context.Context, target, choice string) (netip.
 		return netip.Addr{}, destination, errTargetChoice
 	}
 	return addr.Unmap(), destination, nil
+}
+
+func (s *scanner) targetOptions(ctx context.Context, target string) (scanDestination, error) {
+	if strings.Contains(target, ",") {
+		fields := strings.Split(target, ",")
+		if len(fields) > maxTargetAddresses {
+			return scanDestination{}, errTargetListMax
+		}
+		addresses, err := normalizeTargetAddresses(fields)
+		if err != nil {
+			return scanDestination{}, errTargetList
+		}
+		return scanDestination{ListInput: target, Addresses: addresses, Duplicates: len(fields) - len(addresses)}, nil
+	}
+	name, err := normalizeTargetName(target)
+	if err != nil {
+		return scanDestination{}, err
+	}
+	return s.resolveDestination(ctx, name)
+}
+
+func normalizeTargetAddresses(fields []string) ([]netip.Addr, error) {
+	addresses := make([]netip.Addr, 0, len(fields))
+	for _, field := range fields {
+		address, err := netip.ParseAddr(strings.TrimSpace(field))
+		if err != nil || !scanIPAllowed(address) {
+			return nil, errScanAddress
+		}
+		addresses = append(addresses, address.Unmap())
+	}
+	slices.SortFunc(addresses, netip.Addr.Compare)
+	return slices.Compact(addresses), nil
 }

@@ -16,7 +16,8 @@ type scanForm struct {
 	Target, Ports, CSRF, Error, Dependency string
 	ProfileID, FromRun, Notice             string
 	ReviewedProfileRevision                int64
-	ResolvedAddresses                      []netip.Addr
+	Destination                            scanDestination
+	SelectableAddresses                    []netip.Addr
 	ReadGreeting                           bool
 	ReadCertificate                        bool
 	CertificateIssue                       string
@@ -97,7 +98,10 @@ func editableScanReview(review scanReview) scanForm {
 	}
 	spec := review.Spec
 	target := spec.Target.String()
-	if review.Destination.Name != "" {
+	switch {
+	case review.Destination.ListInput != "":
+		target = review.Destination.ListInput
+	case review.Destination.Name != "":
 		target = review.Destination.Name
 	}
 	return scanForm{
@@ -193,8 +197,9 @@ func (a *app) reviewScan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ip, destination, err := a.scanner.scanTarget(r.Context(), form.Target, r.PostForm.Get("target_ip"))
-	form.ResolvedAddresses = slices.DeleteFunc(slices.Clone(destination.Addresses), func(addr netip.Addr) bool { return !policy.Allows(addr) })
-	if err == nil && ((ip.IsValid() && !policy.Allows(ip)) || (!ip.IsValid() && len(form.ResolvedAddresses) == 0)) {
+	form.Destination = destination
+	form.SelectableAddresses = slices.DeleteFunc(slices.Clone(destination.Addresses), func(addr netip.Addr) bool { return !policy.Allows(addr) })
+	if err == nil && ((ip.IsValid() && !policy.Allows(ip)) || (!ip.IsValid() && len(form.SelectableAddresses) == 0)) {
 		err = errScanPolicyTarget
 	}
 	if err != nil {

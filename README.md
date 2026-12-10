@@ -51,6 +51,8 @@ El límite de duración admite valores enteros de 5 a 60 segundos. Con el campo 
 
 Puedes introducir una dirección IP o un nombre DNS completo. Si el DNS devuelve varias direcciones, elige una. La revisión muestra el nombre y la IP seleccionada. Nmap recibe esa IP como objetivo. CyberScanner consulta de nuevo la resolución al confirmar y pide una nueva revisión si cambia el conjunto de direcciones.
 
+Puedes introducir hasta 16 direcciones IPv4 o IPv6 individuales separadas por comas. CyberScanner muestra cuántas son únicas, cuántas se pueden elegir según la política del historial y cuántas están duplicadas. Selecciona una dirección, revisa sus parámetros y confirma el permiso para esa dirección. El historial conserva la lista normalizada y la IP efectiva.
+
 1. Abre **Diagnóstico de Nmap** para comprobar el ejecutable, la versión y la plataforma detectados. Allí aparecen las opciones de inventario, los avisos de la comprobación y la guía oficial de instalación para el sistema. CyberScanner busca primero en `PATH`. En Windows, también comprueba la carpeta de instalación habitual en Archivos de programa.
 2. Abre el enlace de sesión que imprime CyberScanner y selecciona **Nuevo escaneo**.
 3. Introduce una IP propia o autorizada. Elige un perfil guardado o selecciona **Personalizado** para indicar puertos o rangos cortos separados por comas. Por ejemplo, `443,8000-8003`. La revisión enumera los puertos efectivos y aplica el mismo límite de 32 puertos distintos. Para una primera prueba en tu propio equipo puedes usar `127.0.0.1`. Los puertos abiertos dependen de los servicios que tengas en ejecución.
@@ -64,7 +66,7 @@ Puedes introducir una dirección IP o un nombre DNS completo. Si el DNS devuelve
 
    Si CyberScanner encuentra un fallo de escritura al terminar, la página de estado ofrece un ZIP con los datos que todavía conserva en memoria e indica cuándo se agotó el espacio del historial. Descárgalo antes de iniciar otro escaneo o cerrar la aplicación. El ZIP indica si incluye XML de la sesión o un estado que no pudo guardarse.
 
-El formulario admite una IP IPv4 o IPv6 individual y hasta 32 puertos TCP. Se permite un escaneo activo por carpeta de datos y CyberScanner aplica un límite de 60 segundos. Se usa TCP Connect y los nombres de servicio pueden estar estimados por puerto. [Documentación de TCP Connect](https://nmap.org/book/scan-methods-connect-scan.html)
+Cada ejecución usa una IP IPv4 o IPv6 confirmada y hasta 32 puertos TCP. Se permite un escaneo activo por carpeta de datos y CyberScanner aplica un límite de 60 segundos. Se usa TCP Connect y los nombres de servicio pueden estar estimados por puerto. [Documentación de TCP Connect](https://nmap.org/book/scan-methods-connect-scan.html)
 
 **Leer certificado TLS** está desactivado por defecto. Puedes activarlo en un escaneo personalizado o guardarlo en un perfil. En la revisión verás el script `ssl-cert` y los parámetros efectivos. Nmap intenta leer el certificado de los servicios TLS compatibles en los puertos abiertos de la IP confirmada. Los informes HTML, PDF y JSON muestran el nombre común, el emisor, las fechas de validez y la huella SHA-256 cuando están disponibles. La lectura registra el certificado que presenta el servicio, incluida la información de certificados autofirmados.
 

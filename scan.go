@@ -273,15 +273,16 @@ func (review scanReview) NmapParameters() string {
 }
 
 type scanInvocation struct {
-	Args              []string     `json:"nmap_args"`
-	ConfirmedAt       time.Time    `json:"confirmed_at"`
-	Platform          string       `json:"platform"`
-	NmapVersion       string       `json:"nmap_version,omitempty"`
-	TargetName        string       `json:"target_name,omitempty"`
-	ResolvedAddresses []netip.Addr `json:"resolved_addresses,omitempty"`
-	TimeoutSeconds    int          `json:"timeout_seconds,omitempty"`
-	ProfileID         string       `json:"profile_id,omitempty"`
-	ProfileRevision   int64        `json:"profile_revision,omitempty"`
+	Args               []string     `json:"nmap_args"`
+	ConfirmedAt        time.Time    `json:"confirmed_at"`
+	Platform           string       `json:"platform"`
+	NmapVersion        string       `json:"nmap_version,omitempty"`
+	TargetName         string       `json:"target_name,omitempty"`
+	ResolvedAddresses  []netip.Addr `json:"resolved_addresses,omitempty"`
+	RequestedAddresses []netip.Addr `json:"requested_addresses,omitempty"`
+	TimeoutSeconds     int          `json:"timeout_seconds,omitempty"`
+	ProfileID          string       `json:"profile_id,omitempty"`
+	ProfileRevision    int64        `json:"profile_revision,omitempty"`
 }
 
 func (invocation scanInvocation) ConfirmedDate() string {
@@ -421,6 +422,10 @@ func (s *scanner) start(ctx context.Context, reviewID string) (string, error) {
 			TimeoutSeconds: s.review.TimeoutSeconds(), ProfileID: s.review.Spec.ProfileID,
 			ProfileRevision: s.review.Spec.ProfileRevision,
 		},
+	}
+	if destination.ListInput != "" {
+		job.Invocation.RequestedAddresses = destination.Addresses
+		job.Invocation.ResolvedAddresses = nil
 	}
 	if err := s.store.markInterruptedScans(ctx); err != nil {
 		lock.Close()
